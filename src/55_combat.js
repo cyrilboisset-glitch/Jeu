@@ -1,0 +1,446 @@
+/* ============================================================ Ennemis */
+const ENEMY = {
+  drone:   { name: 'Drone', hp: 30, speed: 68, turn: 2.3, rate: 1.8, burst: 1, spread: 0, dmg: 8, r: 2.8, scale: 2.2, bounty: 40 },
+  fighter: { name: 'Chasseur', hp: 80, speed: 88, turn: 1.8, rate: 2.0, burst: 3, spread: 0, dmg: 8, r: 4.4, scale: 2.3, bounty: 120 },
+  bomber:  { name: 'Canonnière', hp: 320, speed: 46, turn: .9, rate: 2.9, burst: 1, spread: 5, dmg: 13, r: 8.5, scale: 2.9, bounty: 350 }
+};
+const factionCache = {};
+function factionModel(faction, type) {
+  const key = faction + type;
+  if (!factionCache[key]) {
+    const saved = { ...C };
+    if (faction === 'consortium') Object.assign(C, { H1: [.52, .53, .66], H2: [.85, .84, .95], HR: [.3, .32, .46], MG: [3.2, .16, .2], OR: [.4, 2.2, 3.0] });
+    factionCache[key] = ({ drone: droneModel, fighter: fighterModel, bomber: bomberModel })[type]();
+    Object.assign(C, saved);
+  }
+  return factionCache[key];
+}
+const enemyNeon = neonMaterial();
+const enemyGlow = { pirates: glowMaterial('#ff5a18', 1.1), consortium: glowMaterial('#30b8ff', 1.1) };
+const enemies = [];
+const aggression = () => 1 + Math.min(G.story, 11) * .07;
+let ally = null;                 // cargo escorté ou station à défendre
+
+function spawnEnemy(type, pos, faction = 'pirates', opts = {}) {
+  const t = ENEMY[type], m = factionModel(faction, type);
+  const mat = hullMaterial(faction === 'pirates' ? [.75, .12, .03] : [.12, .45, .85]);
+  const group = new THREE.Group();
+  const glow = new THREE.Mesh(quadGeo, enemyGlow[faction]);
+  glow.position.z = -1.15; glow.scale.setScalar(2.1);
+  group.add(new THREE.Mesh(m.hull, mat), new THREE.Mesh(m.neon, enemyNeon), glow);
+  group.scale.setScalar(t.scale);
+  group.position.copy(pos);
+  actors.add(group);
+  const hp = t.hp * (1 + Math.min(G.story, 11) * .045);
+  const e = { kind: 'enemy', type, t, alive: true, p: group.position, v: new V3(), dir: new V3(), hp, max: hp, r: t.r, group, mat,
+              flash: 0, state: 'attack', timer: 0, fireT: rand(1.2, 2.8), burst: 0, burstT: 0, away: new V3(), name: t.name, dmgK: 1, ...opts };
+  e.dir.subVectors(player.pos, pos).normalize();
+  enemies.push(e);
+  return e;
+}
+function removeEnemy(e) {
+  e.alive = false;
+  actors.remove(e.group);
+  e.mat.dispose();
+  const i = enemies.indexOf(e);
+  if (i >= 0) enemies.splice(i, 1);
+}
+/* fait apparaître un groupe devant le joueur (ou autour d'un point) */
+function spawnGroup(types, faction, center, spread = 90, opts) {
+  return types.map((type, i) => {
+    const p = tmp4.randomDirection().multiplyScalar(spread * (.35 + .65 * (i + 1) / types.length)).add(center).clone();
+    if (env === 'surface') p.y = Math.max(p.y, heightAt(p.x, p.z) + 45);
+    return spawnEnemy(type, p, faction, opts);
+  });
+}
+function pointAhead(dist, lift = 0) {
+  forwardOf(player.q, fwdV);
+  return new V3().copy(player.pos).addScaledVector(fwdV, dist).add(new V3(0, lift, 0));
+}
+
+const lastVel = new V3(), accel = new V3();
+function trackAccel(dt) {
+  if (dt <= 0) return;
+  accel.lerp(tmp4.subVectors(player.vel, lastVel).divideScalar(dt).clampLength(0, 160), Math.min(1, dt * 6));
+  lastVel.copy(player.vel);
+}
+function enemyShoot(e, tp, tv, spread) {
+  const origin = tmp3.copy(e.p).addScaledVector(e.dir, e.r * 1.1);
+  const speed = 270;
+  const time = origin.distanceTo(tp) / speed;
+  tmp4.copy(tp).addScaledVector(tv, time * rand(.88, 1.05));
+  if (tp === player.pos) tmp4.addScaledVector(accel, time * time * rand(0, .65));
+  tmp4.sub(origin).normalize();
+  tmp4.x += rand(-.012, .012); tmp4.y += rand(-.012, .012); tmp4.z += rand(-.012, .012);
+  const dmg = e.t.dmg * aggression() * e.dmgK, color = e.faction === 'consortium' ? 2 : 0;
+  if (!spread) spawnBolt(origin, tmp.copy(tmp4).normalize().multiplyScalar(speed), color, 1, dmg);
+  else for (let k = -2; k <= 2; k++) spawnBolt(origin, tmp.copy(tmp4).applyAxisAngle(UP, k * .075).normalize().multiplyScalar(speed * .85), 1, 1.4, dmg);
+}
+function updateEnemies(dt) {
+  trackAccel(dt);
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    e.timer -= dt;
+    e.flash = Math.max(0, e.flash - dt * 7);
+    e.mat.emissive.setScalar(e.flash * .9);
+    const prey = e.prey && ally && ally.alive ? ally : null;
+    const tp = prey ? prey.p : player.pos, tv = prey ? prey.v : player.vel;
+    const to = tmp.subVectors(tp, e.p), dist = to.length() || 1;
+    const aim = tmp2;
+    if (e.state === 'attack') {
+      aim.copy(tp).addScaledVector(tv, Math.min(1.1, dist / 240));
+      if (dist < (prey ? prey.r : 6) + 48) {
+        e.state = 'break'; e.timer = rand(1.3, 2.8);
+        e.away.randomDirection().addScaledVector(to, -.8 / dist).normalize();
+      }
+    } else {
+      aim.copy(e.p).addScaledVector(e.away, 100);
+      if (e.timer <= 0) e.state = 'attack';
+    }
+    aim.sub(e.p).normalize();
+    for (const o of enemies) {
+      if (o === e) continue;
+      tmp3.subVectors(e.p, o.p);
+      const d2 = tmp3.lengthSq();
+      if (d2 < 500 && d2 > .01) aim.addScaledVector(tmp3, 7 / d2);
+    }
+    e.dir.lerp(aim.normalize(), Math.min(1, e.t.turn * dt)).normalize();
+    const speed = e.t.speed * (dist > 700 ? 2.4 : dist > 380 ? 1.35 : 1);
+    e.v.lerp(tmp3.copy(e.dir).multiplyScalar(speed), 1 - Math.exp(-3 * dt));
+    e.p.addScaledVector(e.v, dt);
+    if (env === 'surface') {
+      const floor = heightAt(e.p.x, e.p.z) + 14;
+      if (e.p.y < floor) { e.p.y = floor; e.dir.y = Math.abs(e.dir.y) + .2; e.away.y = 1; }
+    }
+    lookQuat(tmp3.copy(e.p).add(e.dir), e.p, e.group.quaternion);     // le nez des ennemis est vers +Z
+
+    if (dist > 9000) { removeEnemy(e); continue; }
+    e.fireT -= dt;
+    if (e.burst > 0 && (e.burstT -= dt) <= 0) { e.burst--; e.burstT = .14; enemyShoot(e, tp, tv, 0); }
+    if (e.fireT <= 0 && player.alive) {
+      apRel.subVectors(tp, e.p);
+      if (dist < 520 && apRel.dot(e.dir) / dist > .88) {
+        e.fireT = e.t.rate * rand(.85, 1.35) / aggression();
+        if (e.t.spread) enemyShoot(e, tp, tv, e.t.spread);
+        else { e.burst = e.t.burst; e.burstT = 0; }
+        if (dist < 380) Sound.fx.enemyShot();
+      } else e.fireT = .25;
+    }
+  }
+}
+function hurtEnemy(e, dmg, at) {
+  if (!e.alive) return;
+  e.hp -= dmg; e.flash = 1;
+  if (at) for (let i = 0; i < 3; i++) sparks.spawn(at.x, at.y, at.z, rand(-18, 18), rand(-18, 18), rand(-18, 18), rand(.12, .3), .5, 1, .6, .25, 3);
+  Sound.fx.hit();
+  if (e.state === 'attack' && e.type !== 'bomber' && Math.random() < .1) { e.state = 'break'; e.timer = rand(.5, 1.3); e.away.randomDirection(); }
+  if (e.hp <= 0) killEnemy(e);
+}
+function killEnemy(e) {
+  const big = e.type === 'bomber';
+  explode(e.p, big ? 2.4 : e.type === 'fighter' ? 1.5 : 1.1, big);
+  Sound.fx.boom(big ? 2 : 1.1);
+  G.stats.kills++;
+  if (!e.noBounty) { earn(e.t.bounty); popup('+' + e.t.bounty + ' CR', e.p, '#ff9a2e'); }
+  removeEnemy(e);
+  emit('kill', e);
+}
+
+/* ============================================================ Visée et tir du joueur */
+let lockTarget = null;
+function findLock() {
+  forwardOf(player.q, fwdV);
+  let best = null, bestScore = 1e9;
+  const consider = (t, cone, maxD, bias) => {
+    apRel.subVectors(t.p, player.pos);
+    const d = apRel.length();
+    if (d > maxD || d < 1) return;
+    const ang = Math.acos(clamp(apRel.dot(fwdV) / d, -1, 1)), size = Math.atan(t.r / d);
+    if (ang > cone + size) return;
+    const score = Math.max(0, ang - size) * 600 + d * .25 + bias;
+    if (score < bestScore) { bestScore = score; best = t; }
+  };
+  for (const e of enemies) if (e.alive) consider(e, .17, 650, e === lockTarget ? -15 : 0);
+  if (boss.active) for (const p of boss.parts) if (p.alive && !(p.core && boss.shielded)) consider(p, .12, 900, -25);
+  if (env === 'space') {
+    for (const m of mines) if (m.alive) consider(m, .09, 420, 20);
+    if (!best) for (const r of rocks) if (r.ore !== 'plain') consider(r, .035, 320, 60);
+  }
+  return best;
+}
+function leadPoint(t, out) {
+  const d = player.pos.distanceTo(t.p);
+  out.copy(t.p);
+  if (t.v) out.addScaledVector(tmp4.subVectors(t.v, player.vel), d / 560);
+  else if (!t.ore) out.addScaledVector(player.vel, -d / 560);
+  else out.addScaledVector(player.vel, -d / 560);
+  return out;
+}
+const aimPt = new V3(), gunPt = new V3(), shotDir = new V3();
+function fireGuns(dt, pressed) {
+  player.fireT -= dt;
+  player.missileT -= dt;
+  let wants = pressed;
+  if (!wants && settings.autofire && lockTarget) wants = player.pos.distanceTo(lockTarget.p) < (lockTarget.ore ? 270 : 540);
+  if (!wants || player.fireT > 0 || player.cruise !== 'off' || !player.alive) return;
+  player.fireT = Math.max(.075, ST.fireInterval);
+  shipRoot.updateMatrixWorld(true);
+  forwardOf(player.q, fwdV);
+  if (lockTarget) leadPoint(lockTarget, aimPt); else aimPt.copy(player.pos).addScaledVector(fwdV, 320);
+  const color = G.up.canons >= 3 ? 1 : 0;
+  const count = ST.fourGuns ? 4 : 2;
+  for (let i = 0; i < count; i++) {
+    gunPt.copy(i < 2 ? shipDef.guns[i] : shipDef.guns2[i - 2]);
+    shipBody.localToWorld(gunPt);
+    shotDir.subVectors(aimPt, gunPt).normalize();
+    spawnLaser(gunPt, shotDir, player.vel, color, ST.dmg);
+  }
+  Sound.fx.laser();
+}
+
+/* distance d'une sphère au segment parcouru pendant l'image */
+function segHit(a, b, c, r) {
+  const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
+  const len = abx * abx + aby * aby + abz * abz;
+  const t = len > 0 ? clamp(((c.x - a.x) * abx + (c.y - a.y) * aby + (c.z - a.z) * abz) / len, 0, 1) : 0;
+  const dx = a.x + abx * t - c.x, dy = a.y + aby * t - c.y, dz = a.z + abz * t - c.z;
+  return dx * dx + dy * dy + dz * dz < r * r;
+}
+function sparkAt(p, r, g, b, n = 4, speed = 16) {
+  for (let i = 0; i < n; i++) sparks.spawn(p.x, p.y, p.z, rand(-speed, speed), rand(-speed, speed), rand(-speed, speed), rand(.1, .3), .5, r, g, b, 3);
+}
+function laserHits(L) {
+  if (boss.active && bossLaser(L)) return true;
+  for (const e of enemies) if (e.alive && segHit(L.prev, L.p, e.p, e.r + 1.2)) { hurtEnemy(e, L.dmg, L.p); return true; }
+  if (env === 'surface') {
+    if (L.p.y < heightAt(L.p.x, L.p.z)) { sparkAt(L.p, .9, .6, .3); return true; }
+    return false;
+  }
+  for (const m of mines) if (m.alive && segHit(L.prev, L.p, m.p, m.r + 1.4)) {
+    m.hp -= L.dmg;
+    sparkAt(L.p, 1, .4, .2);
+    if (m.hp <= 0) popMine(m);
+    return true;
+  }
+  for (const r of rocks) {
+    const reach = r.r + 14;
+    if (Math.abs(r.p.x - L.p.x) > reach || Math.abs(r.p.y - L.p.y) > reach || Math.abs(r.p.z - L.p.z) > reach) continue;
+    if (!segHit(L.prev, L.p, r.p, r.r * .95)) continue;
+    r.hp -= L.dmg;
+    rockDamage.set(r.id, r.hp);
+    if (r.ore === 'cristal') sparkAt(L.p, .2, .8, 1); else sparkAt(L.p, 1, .55, .15, 3);
+    Sound.fx.clink();
+    if (r.hp <= 0) destroyRock(r);
+    return true;
+  }
+  return false;
+}
+function updateLasers(dt) {
+  for (const L of lasers) {
+    if (!L.alive) continue;
+    L.age += dt;
+    L.prev.copy(L.p);
+    L.p.addScaledVector(L.v, dt);
+    if ((L.life -= dt) <= 0 || laserHits(L)) L.alive = false;
+  }
+  drawLasers();
+}
+function updateBolts(dt) {
+  for (const b of bolts) {
+    if (!b.alive) continue;
+    b.t += dt;
+    b.prev.copy(b.p);
+    b.p.addScaledVector(b.v, dt);
+    if ((b.life -= dt) <= 0) { b.alive = false; continue; }
+    if (player.alive) {                 // test dans le repère du joueur, qui bouge vite lui aussi
+      tmp.copy(b.prev).addScaledVector(player.vel, dt);
+      if (segHit(tmp, b.p, player.pos, (G.ship === 'atlas' ? 4 : 3) + b.size * .5)) {
+        b.alive = false; sparkAt(b.p, 1, .4, .5, 5); damagePlayer(b.dmg); continue;
+      }
+    }
+    if (ally && ally.alive && segHit(b.prev, b.p, ally.p, ally.r)) {
+      b.alive = false; sparkAt(b.p, 1, .5, .2, 4);
+      ally.hp -= b.dmg; continue;
+    }
+    if (env === 'surface' && b.p.y < heightAt(b.p.x, b.p.z)) b.alive = false;
+  }
+  drawBolts();
+}
+
+/* ============================================================ Missiles */
+function nearestHostile(range, cone = -1) {
+  forwardOf(player.q, fwdV);
+  let best = null, bd = range;
+  const consider = t => {
+    apRel.subVectors(t.p, player.pos);
+    const d = apRel.length();
+    if (d < bd && apRel.dot(fwdV) / d > cone) { bd = d; best = t; }
+  };
+  for (const e of enemies) if (e.alive) consider(e);
+  if (boss.active) for (const p of boss.parts) if (p.alive && !(p.core && boss.shielded)) consider(p);
+  return best;
+}
+function fireMissile() {
+  if (mode !== 'flight' || !player.alive || player.cruise !== 'off' || player.missileT > 0) return;
+  if (!ST.missiles) { toast('Pas de lance-missiles : voyez l’atelier d’une station'); Sound.fx.deny(); return; }
+  if (player.missiles <= 0) { toast('Plus de missiles : amarrez-vous pour recharger'); Sound.fx.deny(); return; }
+  const m = freeSlot(missiles);
+  if (!m) return;
+  player.missiles--;
+  player.missileT = .45;
+  forwardOf(player.q, fwdV);
+  m.alive = true; m.life = 4.5; m.spd = player.speed + 70;
+  m.target = lockTarget && !lockTarget.ore ? lockTarget : nearestHostile(800, .5);
+  m.p.copy(player.pos).addScaledVector(fwdV, 3).add(tmp.set(0, -.9, 0).applyQuaternion(player.q));
+  m.v.copy(fwdV).multiplyScalar(m.spd);
+  Sound.fx.missile();
+}
+function blastMissile(m) {
+  m.alive = false;
+  explode(m.p, 1.2, false);
+  Sound.fx.boom(1.2);
+  const dmg = ST.missileDmg;
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    if (e && e.p.distanceTo(m.p) < e.r + 20) hurtEnemy(e, e === m.target ? dmg : dmg * .6);
+  }
+  for (const x of mines) if (x.alive && x.p.distanceTo(m.p) < 26) popMine(x);
+  if (boss.active) for (const p of boss.parts) if (p.alive && p.p.distanceTo(m.p) < p.r + 6) { hurtBoss(p, dmg, m.p); break; }
+}
+function updateMissiles(dt) {
+  for (const m of missiles) {
+    if (!m.alive) continue;
+    m.life -= dt;
+    m.spd = Math.min(m.spd + 240 * dt, Math.max(330, m.spd));
+    const t = m.target;
+    if (t && t.alive !== false) {
+      apRel.subVectors(t.p, m.p).normalize().multiplyScalar(m.spd);
+      m.v.lerp(apRel, 1 - Math.exp(-5.5 * dt)).setLength(m.spd);
+    } else m.v.setLength(m.spd);
+    m.p.addScaledVector(m.v, dt);
+    sparks.spawn(m.p.x, m.p.y, m.p.z, rand(-4, 4), rand(-4, 4), rand(-4, 4), rand(.2, .45), .8, 1, .45, .12, 2);
+    let hit = t && t.alive !== false && m.p.distanceTo(t.p) < t.r + 4;
+    if (!hit) hit = enemies.some(e => m.p.distanceTo(e.p) < e.r + 3);
+    if (hit || m.life <= 0) blastMissile(m);
+  }
+  drawMissiles();
+}
+
+/* ============================================================ Mines et collisions */
+function popMine(m) {
+  m.alive = false;
+  explode(m.p, 1.3, false);
+  Sound.fx.boom(1.2);
+}
+function updateMineAI(dt) {
+  for (const m of mines) {
+    if (!m.alive) continue;
+    const d = m.p.distanceTo(player.pos);
+    if (d > 80 || !player.alive) continue;
+    m.p.addScaledVector(tmp.subVectors(player.pos, m.p).normalize(), 16 * dt);
+    if (d < m.r + 3.5) { popMine(m); damagePlayer(30 * aggression()); }
+  }
+}
+function pushOut(center, min, damageK) {
+  apRel.subVectors(player.pos, center);
+  const d = apRel.length();
+  if (d >= min || d < .001) return false;
+  apRel.divideScalar(d);
+  player.pos.copy(center).addScaledVector(apRel, min);
+  const into = player.vel.dot(apRel);
+  if (into < 0) {
+    player.vel.addScaledVector(apRel, -into * 1.35);
+    if (damageK && -into > 18 && player.invuln <= 0) { damagePlayer(clamp(-into * damageK, 3, 35)); player.invuln = .7; sparkAt(player.pos, 1, .6, .3, 14, 30); }
+  }
+  if (player.cruise === 'on') dropCruise('Croisière coupée : obstacle');
+  return true;
+}
+let sunTick = 0;
+function collideSpace(dt) {
+  if (player.cruise !== 'on') for (const r of rocks) {
+    const min = r.r * .92 + 2.2, reach = min + 2;
+    if (Math.abs(r.p.x - player.pos.x) > reach || Math.abs(r.p.y - player.pos.y) > reach || Math.abs(r.p.z - player.pos.z) > reach) continue;
+    pushOut(r.p, min, .16);
+  }
+  for (const s of stationObjs) pushOut(s.pos, s.radius + 2, .08);
+  for (const m of moonObjs) pushOut(m.def.pos, m.def.R * 1.03, .1);
+  pushOut(derelict.position, 17, .06);
+  const sd = player.pos.length();
+  if (sd < SUN_R * 1.6) {
+    fx.heat = Math.max(fx.heat, clamp((SUN_R * 1.6 - sd) / (SUN_R * .4), 0, .8));
+    if ((sunTick -= dt) <= 0) { sunTick = .6; damagePlayer(9); toast('Température critique : éloignez-vous du soleil'); }
+    pushOut(ORIGIN, SUN_R * 1.18, 0);
+  }
+  for (const e of enemies) {
+    if (e.p.distanceTo(player.pos) < e.r + 2 && player.invuln <= 0) {
+      damagePlayer(14); player.invuln = .8;
+      hurtEnemy(e, 40, player.pos);
+      break;
+    }
+  }
+}
+let ceilingWarn = 0;
+function collideSurface(dt) {
+  const p = player.pos;
+  let ground = heightAt(p.x, p.z);
+  if (surfType === 'terra') ground = Math.max(ground, 1.2);
+  if (surfType === 'gas') ground = Math.max(ground, -70);
+  const floor = ground + 3.4;
+  forwardOf(player.q, fwdV);
+  if (p.y < floor) {
+    const sink = -player.vel.y;
+    p.y = floor;
+    if (sink > 34 && player.invuln <= 0) { damagePlayer(sink * .22); player.invuln = .8; sparkAt(p, .8, .6, .4, 14, 24); }
+    player.vel.y = Math.max(player.vel.y, 0);
+    if (fwdV.y < 0) player.q.multiply(tmpQ.setFromAxisAngle(AXX, Math.min(-fwdV.y, 2.2 * dt)));
+  }
+  ceilingWarn -= dt;
+  if (p.y > 720) {
+    p.y = 720; player.vel.y = Math.min(0, player.vel.y);
+    if (ceilingWarn <= 0) { ceilingWarn = 5; toast('Pour quitter la planète : REGAGNER L’ESPACE'); }
+  }
+  if (Math.hypot(p.x, p.z) > 2100) {
+    lookQuat(p, apPt.set(0, p.y, 0), tmpQ2);
+    player.q.rotateTowards(tmpQ2, dt * 1.3);
+    if (ceilingWarn <= 0) { ceilingWarn = 4; toast('Limite de la zone : demi-tour'); }
+  }
+}
+
+/* ============================================================ Drone d'escorte */
+const buddy = new THREE.Group();
+meshPair(buddy, [paint(new THREE.OctahedronGeometry(.55, 0).scale(.8, .6, 1.5), C.H2), paint(box(2.2, .09, .5, 0, 0, .2), C.H1)],
+         [paint(bar([-1.1, 0, -.05], [-1.1, 0, .5], .05), C.GN), paint(bar([1.1, 0, -.05], [1.1, 0, .5], .05), C.GN), paint(ball(.16, 0, 0, .8), C.GN)], [.1, .8, .4]);
+buddy.visible = false;
+buddy.scale.setScalar(.5);
+actors.add(buddy);
+let buddyCool = 1;
+function updateBuddy(dt) {
+  const lvl = G.up.drone;
+  buddy.visible = lvl > 0 && player.alive;
+  if (!buddy.visible) return;
+  const t = worldTime * 1.1;
+  tmp.set(Math.cos(t) * 4.2, 1.6 + Math.sin(t * 2.1) * .5, Math.sin(t) * 2.4 - 1).applyQuaternion(player.q).add(player.pos);
+  if (player.cruise === 'on' || buddy.position.distanceTo(tmp) > 60) buddy.position.copy(tmp);
+  else buddy.position.lerp(tmp, 1 - Math.exp(-9 * dt)).addScaledVector(player.vel, dt * .6);
+  buddy.quaternion.copy(player.q);
+  if ((buddyCool -= dt) > 0 || mode !== 'flight' || player.cruise !== 'off') return;
+  const target = nearestHostile(380);
+  if (!target) return;
+  buddyCool = 1.15 - lvl * .22;
+  shotDir.copy(target.p);
+  if (target.v) shotDir.addScaledVector(target.v, buddy.position.distanceTo(target.p) / 560);
+  shotDir.sub(buddy.position).normalize();
+  spawnLaser(buddy.position, shotDir, tmp.set(0, 0, 0), 3, 6 + 6 * lvl);
+}
+
+function clearProjectiles() {
+  for (const L of lasers) L.alive = false;
+  for (const b of bolts) b.alive = false;
+  for (const m of missiles) m.alive = false;
+  laserMesh.count = boltMesh.count = missileHull.count = missileNeon.count = 0;
+}
+function clearCombat() {
+  for (const e of [...enemies]) removeEnemy(e);
+  clearProjectiles();
+  lockTarget = null;
+}

@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>NÉON DÉRIVE</title>
+<meta name="claude:search" content="NÉON DÉRIVE, jeu d'aventure spatiale en 3D (space trading et combat, dans l'esprit d'Elite ou de Freelancer). On pilote librement un vaisseau dans un système solaire, on atterrit sur les planètes, on accepte des missions et des contrats, on commerce, on améliore ou change de vaisseau et on suit une histoire avec boss et fin au choix. Style néon cinématographique, jouable au doigt, à la souris ou au clavier.">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  :root { --cy:#27f3ff; --mg:#ff2fc4; --or:#ff9a2e; --gr:#4dffa6; --rd:#ff3a5e;
+    --sat:env(safe-area-inset-top); --sab:env(safe-area-inset-bottom); --sal:env(safe-area-inset-left); --sar:env(safe-area-inset-right);
+    --mono:ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  html, body { width:100%; height:100%; overflow:hidden; background:#000; overscroll-behavior:none;
+    font-family:"Segoe UI", system-ui, -apple-system, sans-serif; color:#dff; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+  canvas#view3d { position:fixed; inset:0; display:block; width:100%; height:100%; touch-action:none; }
+  body.flying canvas#view3d { cursor:crosshair; }
+  .hidden { display:none !important; }
+  button { font:700 12px/1.1 system-ui, sans-serif; letter-spacing:.14em; text-transform:uppercase; color:#cff; cursor:pointer;
+    background:rgba(2,12,24,.66); border:1px solid rgba(39,243,255,.4); padding:11px 14px; touch-action:manipulation;
+    box-shadow:0 0 10px rgba(39,243,255,.14), inset 0 0 10px rgba(39,243,255,.07); transition:background .15s, box-shadow .15s, transform .08s;
+    clip-path:polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+  button:hover { background:rgba(10,40,60,.8); }
+  button:active { transform:scale(.96); }
+  button:focus-visible { outline:2px solid var(--mg); outline-offset:-4px; }
+  button:disabled { opacity:.38; cursor:default; transform:none; }
+  button.on { border-color:var(--mg); color:#ffd6f4; background:rgba(60,4,44,.65); box-shadow:inset 0 0 14px rgba(255,47,196,.35); }
+  button.off { opacity:.45; text-decoration:line-through; }
+  button.primary { font-size:15px; padding:16px 40px; color:#fff; border-color:var(--cy); min-width:230px;
+    background:linear-gradient(100deg, rgba(0,200,230,.42), rgba(230,20,170,.42)); box-shadow:inset 0 0 22px rgba(120,230,255,.45), 0 0 30px rgba(39,243,255,.3); }
+  button.primary:hover { background:linear-gradient(100deg, rgba(0,220,250,.62), rgba(250,40,190,.62)); }
+  .label { font-size:9px; font-weight:700; letter-spacing:.3em; color:#7fb9c8; }
+
+  /* ---------- Affichage de vol ---------- */
+  #hud { position:fixed; inset:0; pointer-events:none; z-index:3; transition:opacity .35s; }
+  #hud.dim { opacity:0; }
+  #hud.dim * { pointer-events:none !important; }
+  #tl { position:absolute; top:calc(var(--sat) + 10px); left:calc(var(--sal) + 14px); }
+  #credits { font:800 22px/1.05 var(--mono); color:#fff; text-shadow:0 0 14px var(--or); font-variant-numeric:tabular-nums; }
+  #credits small { font-size:11px; color:var(--or); margin-left:4px; }
+  #cargo { margin-top:4px; font:700 10px var(--mono); letter-spacing:.14em; color:#bfe; text-shadow:0 0 6px #000; }
+  #place { margin-top:2px; font-size:10px; font-weight:800; letter-spacing:.28em; color:var(--cy); text-shadow:0 0 8px #000, 0 0 8px var(--cy); }
+  #tc { position:absolute; top:calc(var(--sat) + 8px); left:50%; transform:translateX(-50%); width:min(46vw, 440px); text-align:center; }
+  #objective { pointer-events:auto; display:block; width:100%; padding:6px 10px; background:rgba(2,10,22,.55); border:0; border-bottom:1px solid rgba(39,243,255,.45);
+    text-transform:none; letter-spacing:normal; clip-path:none; box-shadow:none; }
+  #objtitle { display:block; font-size:9px; font-weight:800; letter-spacing:.28em; color:var(--or); text-transform:uppercase; }
+  #objtext { display:block; margin-top:3px; font-size:12px; font-weight:600; color:#fff; line-height:1.3; }
+  #objective.contract #objtitle { color:var(--gr); }
+  #allybox, #bossbox { margin-top:8px; }
+  #allyname, #bossname { font-size:9px; font-weight:800; letter-spacing:.4em; margin-bottom:3px; }
+  #bossname { color:var(--mg); text-shadow:0 0 10px var(--mg); }
+  #allyname { color:var(--gr); text-shadow:0 0 10px var(--gr); }
+  .bar { height:7px; background:rgba(255,255,255,.08); transform:skewX(-24deg); overflow:hidden; border:1px solid rgba(255,255,255,.18); }
+  .bar i { display:block; height:100%; width:100%; transform-origin:left; }
+  #bossfill { background:linear-gradient(90deg, var(--mg), var(--or)); box-shadow:0 0 12px var(--mg); }
+  #allyfill { background:var(--gr); box-shadow:0 0 12px var(--gr); }
+  #timer { margin-top:6px; font:800 18px var(--mono); color:var(--or); text-shadow:0 0 10px var(--or); }
+  #tr { position:absolute; top:calc(var(--sat) + 10px); right:calc(var(--sar) + 12px); display:flex; gap:7px; pointer-events:auto; }
+  #tr button { width:44px; height:40px; padding:0; letter-spacing:0; font-size:11px; }
+  #fps { position:absolute; top:calc(var(--sat) + 56px); right:calc(var(--sar) + 12px); font:10px var(--mono); color:#678; }
+  #bl { position:absolute; left:calc(var(--sal) + 14px); bottom:calc(var(--sab) + 12px); width:min(30vw, 220px); display:flex; flex-direction:column; gap:6px; }
+  #bl .label { display:flex; justify-content:space-between; margin-bottom:3px; }
+  #bl .label b { color:#fff; font-size:10px; }
+  #shieldfill { background:repeating-linear-gradient(90deg, var(--cy) 0 9px, transparent 9px 11px); box-shadow:0 0 12px var(--cy); }
+  #hullfill { background:repeating-linear-gradient(90deg, var(--or) 0 9px, transparent 9px 11px); box-shadow:0 0 10px var(--or); }
+  #bl.low #hullfill { background:repeating-linear-gradient(90deg, var(--rd) 0 9px, transparent 9px 11px); animation:blink .5s steps(2) infinite; }
+  #boostfill { background:var(--mg); box-shadow:0 0 8px var(--mg); }
+  #bl .thin { height:4px; }
+  @keyframes blink { 50% { opacity:.35; } }
+  #bc { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(var(--sab) + 8px); text-align:center; }
+  #radar { display:block; width:128px; height:128px; opacity:.9; }
+  #speed { font:800 12px var(--mono); color:#fff; text-shadow:0 0 8px var(--cy); margin-top:-4px; }
+  #speed small { font-size:9px; color:#7fb9c8; margin-left:4px; letter-spacing:.2em; }
+  #action { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(var(--sab) + 164px); pointer-events:auto; white-space:nowrap;
+    border-color:var(--or); color:#fff; background:rgba(60,28,0,.7); box-shadow:0 0 18px rgba(255,154,46,.5), inset 0 0 14px rgba(255,154,46,.3); font-size:13px; padding:13px 24px; animation:breathe 1.2s ease-in-out infinite; }
+  @keyframes breathe { 50% { box-shadow:0 0 34px rgba(255,154,46,.85), inset 0 0 20px rgba(255,154,46,.5); } }
+  #action kbd { font:800 11px var(--mono); border:1px solid rgba(255,255,255,.5); padding:1px 5px; margin-left:8px; }
+  #toast { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(var(--sab) + 214px); font-size:11px; font-weight:800; letter-spacing:.2em; color:#fff;
+    text-shadow:0 0 8px var(--cy), 0 0 3px #000; text-align:center; width:80vw; opacity:0; transition:opacity .25s; }
+  #toast.show { opacity:1; }
+
+  /* commandes tactiles */
+  #br { position:absolute; right:calc(var(--sar) + 62px); bottom:calc(var(--sab) + 14px); display:grid; grid-template-columns:repeat(2, 60px); gap:10px; pointer-events:auto; }
+  #br button { width:60px; height:60px; border-radius:50%; clip-path:none; padding:0; font-size:9px; letter-spacing:.06em; touch-action:none; }
+  #br button.held { background:rgba(39,243,255,.35); }
+  #btnfire { border-color:var(--mg); }
+  #throttle { position:absolute; right:calc(var(--sar) + 10px); bottom:calc(var(--sab) + 14px); width:40px; height:170px; pointer-events:auto; touch-action:none;
+    border:1px solid rgba(39,243,255,.4); background:rgba(2,12,24,.55); }
+  #thrfill { position:absolute; left:3px; right:3px; bottom:3px; top:3px; transform-origin:bottom; background:linear-gradient(0deg, rgba(39,243,255,.25), rgba(39,243,255,.75)); }
+  #throttle span { position:absolute; left:0; right:0; top:-15px; text-align:center; font:700 9px var(--mono); color:#8cc; }
+  body:not(.touch) #br, body:not(.touch) #throttle { display:none; }
+  #stick { position:fixed; width:120px; height:120px; margin:-60px 0 0 -60px; border-radius:50%; border:1px solid rgba(39,243,255,.45);
+    background:radial-gradient(circle, rgba(39,243,255,.1), transparent 70%); pointer-events:none; z-index:3; }
+  #stick i { position:absolute; left:50%; top:50%; width:48px; height:48px; margin:-24px 0 0 -24px; border-radius:50%; background:rgba(39,243,255,.35); box-shadow:0 0 14px var(--cy); }
+
+  /* repères */
+  #markers { position:fixed; inset:0; pointer-events:none; z-index:2; overflow:hidden; }
+  .mk { position:absolute; left:0; top:0; white-space:nowrap; font:700 10px var(--mono); letter-spacing:.08em; text-align:center; color:var(--c, #27f3ff); text-shadow:0 0 4px #000, 0 0 3px #000; will-change:transform; }
+  .mk i { display:block; width:13px; height:13px; margin:0 auto 3px; border:2px solid var(--c, #27f3ff); box-shadow:0 0 8px var(--c, #27f3ff); }
+  .mk.obj i { transform:rotate(45deg); width:15px; height:15px; }
+  .mk.obj { --c:#ffb23e; font-size:11px; }
+  .mk.enemy i { border-radius:2px; width:26px; height:26px; border-width:1px; box-shadow:none; opacity:.75; margin-bottom:0; }
+  .mk.place i { border-radius:50%; width:8px; height:8px; border-width:1px; }
+  .mk.arrow i { width:0; height:0; border:0; border-left:8px solid transparent; border-right:8px solid transparent; border-bottom:15px solid var(--c); box-shadow:none; filter:drop-shadow(0 0 5px var(--c)); }
+  #crosshair, #lead, #mouseaim { position:absolute; left:0; top:0; pointer-events:none; }
+  #crosshair { width:46px; height:46px; margin:-23px 0 0 -23px; }
+  #crosshair.lock { filter:drop-shadow(0 0 6px var(--mg)); }
+  #lead { width:22px; height:22px; margin:-11px 0 0 -11px; border:2px solid var(--mg); border-radius:50%; box-shadow:0 0 8px var(--mg); }
+  #mouseaim { width:8px; height:8px; margin:-4px 0 0 -4px; border-radius:50%; background:#fff; box-shadow:0 0 8px var(--cy); opacity:.8; }
+
+  #popups { position:fixed; inset:0; pointer-events:none; z-index:3; overflow:hidden; }
+  #popups span { position:absolute; left:0; top:0; font:italic 800 15px system-ui, sans-serif; color:#fff; text-shadow:0 0 8px var(--c,#27f3ff), 0 0 3px #000; white-space:nowrap; opacity:0; }
+  #banner { position:fixed; left:0; right:0; top:25%; text-align:center; pointer-events:none; z-index:4; opacity:0; }
+  #banner svg { max-width:86vw; height:clamp(24px, 6vw, 48px); overflow:visible; }
+  #banner .sub { margin-top:12px; font-size:11px; font-weight:700; letter-spacing:.28em; color:#fff; text-shadow:0 0 10px var(--c, var(--cy)), 0 0 4px #000; padding:0 16px; }
+
+  /* communications */
+  #comms { position:fixed; z-index:6; left:50%; transform:translateX(-50%); top:calc(var(--sat) + 86px); width:min(92vw, 560px); display:flex; gap:12px; align-items:flex-start;
+    padding:10px 12px; background:linear-gradient(100deg, rgba(4,14,30,.9), rgba(4,8,20,.72)); border:1px solid var(--c, var(--cy)); box-shadow:0 0 18px rgba(0,0,0,.6), inset 0 0 18px rgba(39,243,255,.08); cursor:pointer; }
+  #cportrait { width:52px; height:52px; flex:none; border:1px solid var(--c); box-shadow:0 0 10px var(--c); background:#02060d; }
+  #cportrait svg { width:100%; height:100%; display:block; }
+  #cname { font-size:9px; font-weight:800; letter-spacing:.3em; color:var(--c); }
+  #ctext { margin-top:4px; font-size:13px; line-height:1.45; color:#fff; min-height:38px; }
+  #cnext { position:absolute; right:10px; bottom:4px; font-size:9px; color:#789; letter-spacing:.2em; }
+  #hud.grounded #br, #hud.grounded #throttle, #hud.grounded #radar, #hud.grounded #speed { display:none; }
+  body.docked #comms { top:auto; bottom:calc(var(--sab) + 72px); }
+  body.docked.talking #sbody { padding-bottom:150px; }
+  @media (min-width:1040px) {
+    body.docked #comms { left:auto; right:24px; transform:none; bottom:24px; width:min(480px, calc(100vw - 700px)); }
+    body.docked.talking #sbody { padding-bottom:8px; }
+  }
+
+  /* ---------- Écrans ---------- */
+  .screen { position:fixed; inset:0; z-index:5; display:flex; flex-direction:column; align-items:center; text-align:center; overflow-y:auto;
+    padding:calc(var(--sat) + 18px) 16px calc(var(--sab) + 18px); gap:11px; animation:fadein .5s both; }
+  @keyframes fadein { from { opacity:0; } }
+  .screen > :first-child { margin-top:auto; }
+  .screen > :last-child { margin-bottom:auto; }
+  #title { background:linear-gradient(rgba(0,0,6,.5), transparent 30%, transparent 44%, rgba(0,0,6,.86) 84%); }
+  #title > :first-child { margin-top:0; }
+  #title > #titlebtns { margin-top:auto; }
+  #title > :last-child { margin-bottom:0; }
+  #pause, #dead, #choice, #ending, #help { background:radial-gradient(circle at 50% 45%, rgba(8,4,28,.7), rgba(0,0,4,.93)); }
+  #map { z-index:7 !important; }
+  #pause, #help { z-index:8; }
+  #logo svg { width:min(80vw, 420px); height:auto; overflow:visible; }
+  #logo .second { margin-top:6px; }
+  .tag { font-size:11px; letter-spacing:.42em; color:#cdf; text-shadow:0 0 8px #000, 0 0 3px #000; }
+  .screen h2 svg { height:clamp(26px, 6vw, 44px); max-width:88vw; overflow:visible; }
+  .row { display:flex; flex-wrap:wrap; justify-content:center; gap:7px; }
+  .opts { display:flex; flex-direction:column; align-items:center; gap:8px; }
+  .opts button { font-size:10px; padding:8px 11px; }
+  .note { font-size:11px; line-height:1.7; letter-spacing:.04em; color:#9ab9c8; max-width:560px; text-shadow:0 0 4px #000; }
+  .note b { color:#dff; }
+  #titlebtns { display:flex; flex-direction:column; align-items:center; gap:10px; }
+  .story { max-width:560px; font-size:14px; line-height:1.75; color:#dcf; }
+  .choices { display:flex; flex-wrap:wrap; gap:14px; justify-content:center; }
+  .choices button { max-width:300px; text-transform:none; letter-spacing:.02em; padding:16px; line-height:1.5; font-weight:600; }
+  .choices button b { display:block; letter-spacing:.2em; text-transform:uppercase; color:#fff; margin-bottom:6px; }
+
+  /* station */
+  #station { position:fixed; inset:0; z-index:5; display:flex; flex-direction:column; align-items:stretch; padding:calc(var(--sat) + 10px) calc(var(--sar) + 10px) calc(var(--sab) + 10px) calc(var(--sal) + 10px); animation:fadein .5s both; }
+  #station .panel { display:flex; flex-direction:column; min-height:0; width:min(100%, 640px); height:100%; background:linear-gradient(160deg, rgba(3,12,28,.9), rgba(5,4,18,.84)); border:1px solid rgba(39,243,255,.35); box-shadow:0 0 30px rgba(0,0,0,.6), inset 0 0 40px rgba(39,243,255,.05); }
+  #shead { display:flex; justify-content:space-between; align-items:flex-end; gap:10px; padding:12px 14px 8px; }
+  #sname { font-size:16px; font-weight:900; letter-spacing:.24em; color:#fff; text-shadow:0 0 12px var(--cy); text-transform:uppercase; }
+  #sdesc { font-size:11px; color:#8ab; margin-top:3px; }
+  #scredits { font:800 18px var(--mono); color:var(--or); text-shadow:0 0 10px var(--or); white-space:nowrap; }
+  #sstats { padding:0 14px 8px; display:flex; flex-wrap:wrap; gap:4px 14px; font:700 10px var(--mono); color:#9cd; letter-spacing:.08em; }
+  #stabs { display:flex; gap:2px; padding:0 10px; border-bottom:1px solid rgba(39,243,255,.25); }
+  #stabs button { flex:1; border:0; border-bottom:2px solid transparent; clip-path:none; background:transparent; box-shadow:none; padding:11px 4px; font-size:11px; color:#8ab; }
+  #stabs button.on { border-bottom-color:var(--mg); color:#fff; background:rgba(255,47,196,.1); }
+  #sbody { flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:12px; display:flex; flex-direction:column; gap:9px; text-align:left; touch-action:pan-y; }
+  #sfoot { display:flex; gap:8px; justify-content:space-between; padding:10px 12px; border-top:1px solid rgba(39,243,255,.25); }
+  #sfoot button.primary { min-width:0; flex:1; padding:13px; }
+  .card { border:1px solid rgba(39,243,255,.22); background:rgba(2,16,30,.6); padding:10px 12px; }
+  .card.story-card { border-color:rgba(255,154,46,.6); background:rgba(50,24,0,.35); }
+  .card.active-card { border-color:var(--gr); }
+  .card h3 { font-size:13px; font-weight:800; color:#fff; letter-spacing:.06em; display:flex; justify-content:space-between; gap:8px; }
+  .card h3 em { font:800 12px var(--mono); font-style:normal; color:var(--or); white-space:nowrap; }
+  .card p { font-size:12px; line-height:1.5; color:#abd; margin-top:4px; }
+  .card .foot { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:8px; font-size:10px; color:#7ab; letter-spacing:.08em; }
+  .card button { font-size:10px; padding:9px 12px; }
+  .pips { display:inline-flex; gap:3px; margin-left:6px; vertical-align:middle; }
+  .pips i { width:12px; height:5px; background:rgba(255,255,255,.14); transform:skewX(-20deg); }
+  .pips i.f { background:var(--cy); box-shadow:0 0 6px var(--cy); }
+  table.market { width:100%; border-collapse:collapse; font-size:12px; }
+  table.market th { font-size:9px; letter-spacing:.2em; color:#7ab; text-align:left; padding:4px 3px; font-weight:700; }
+  table.market td { padding:7px 3px; border-top:1px solid rgba(39,243,255,.14); color:#dff; }
+  table.market td.num { font-family:var(--mono); }
+  table.market button { font-size:10px; padding:7px 9px; margin-left:3px; letter-spacing:.04em; }
+  .good { color:var(--gr) !important; } .bad { color:var(--rd) !important; }
+
+  /* carte */
+  #map { position:fixed; inset:0; z-index:5; background:radial-gradient(circle at 50% 50%, rgba(3,12,30,.93), rgba(0,0,6,.97)); animation:fadein .25s both; }
+  #mapcanvas { position:absolute; inset:0; width:100%; height:100%; touch-action:none; cursor:pointer; }
+  #maphead { position:absolute; top:calc(var(--sat) + 12px); left:calc(var(--sal) + 14px); pointer-events:none; }
+  #maphead b { display:block; font-size:13px; letter-spacing:.3em; color:var(--cy); text-shadow:0 0 10px var(--cy); }
+  #maphead span { font-size:11px; color:#89a; }
+  #mapclose { position:absolute; top:calc(var(--sat) + 10px); right:calc(var(--sar) + 12px); }
+  #mapinfo { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(var(--sab) + 12px); width:min(94vw, 460px); padding:12px 14px; background:rgba(3,12,28,.94); border:1px solid rgba(39,243,255,.4); text-align:center; }
+  #mapinfo h3 { font-size:14px; letter-spacing:.2em; text-transform:uppercase; color:#fff; }
+  #mapinfo p { font-size:12px; color:#9bc; margin:5px 0 9px; line-height:1.5; }
+
+  @media (max-height:520px) {
+    .screen { gap:7px; padding-top:calc(var(--sat) + 8px); padding-bottom:calc(var(--sab) + 8px); }
+    #logo { display:flex; gap:18px; align-items:center; justify-content:center; }
+    #logo svg { width:min(34vw, 270px); }
+    #logo .second { margin-top:0; }
+    #title .tag { font-size:9px; }
+    button.primary { padding:11px 32px; font-size:13px; }
+    #titlebtns { flex-direction:row; flex-wrap:wrap; justify-content:center; }
+    #title .opts { flex-direction:row; flex-wrap:wrap; justify-content:center; }
+    #title .note { display:none; }
+    #banner { top:30%; }
+    #comms { top:calc(var(--sat) + 58px); width:min(62vw, 500px); }
+    #ctext { font-size:12px; min-height:34px; }
+    #cportrait { width:40px; height:40px; }
+    #radar { width:92px; height:92px; }
+    #action { bottom:calc(var(--sab) + 126px); padding:10px 18px; }
+    #toast { bottom:calc(var(--sab) + 172px); }
+    #br { grid-template-columns:repeat(2, 50px); gap:7px; }
+    #br button { width:50px; height:50px; }
+    #throttle { height:120px; }
+    #station { align-items:center; }
+    #shead { padding:7px 12px 3px; } #sdesc { display:none; } #sstats { padding-bottom:3px; }
+    #stabs button { padding:8px 4px; } #sfoot { padding:6px 10px; } #sfoot button.primary { padding:9px; }
+  }
+  @media (max-height:520px) and (min-width:700px) {
+    /* téléphone couché : radar en haut à droite, station à gauche, dialogues à côté */
+    #bc { left:auto; transform:none; right:calc(var(--sar) + 12px); top:calc(var(--sat) + 70px); bottom:auto; }
+    #radar { width:88px; height:88px; }
+    #station { align-items:flex-start; }
+    #station .panel { width:min(64vw, 560px); }
+    body.docked #comms { left:auto; right:calc(var(--sar) + 10px); transform:none; top:auto; bottom:calc(var(--sab) + 10px); width:calc(36vw - 24px); }
+    body.docked.talking #sbody { padding-bottom:8px; }
+  }
+  @media (max-width:520px) {
+    #tc { top:calc(var(--sat) + 66px); width:74vw; }
+    #comms { top:calc(var(--sat) + 160px); }
+    #bl { width:36vw; bottom:calc(var(--sab) + 156px); }
+    #bc { left:calc(var(--sal) + 14px); transform:none; }
+    #action { bottom:calc(var(--sab) + 230px); }
+    #toast { bottom:calc(var(--sab) + 282px); }
+    #br { grid-template-columns:repeat(2, 56px); right:calc(var(--sar) + 60px); }
+    #br button { width:56px; height:56px; }
+  }
+
+  #loading { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:24px;
+    background:#000; color:#7ff6ff; letter-spacing:.3em; font-size:12px; transition:opacity .6s; z-index:20; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="loading">GÉNÉRATION DU SYSTÈME ORPHÉE…</div>
+
+<div id="markers">
+  <svg id="crosshair" class="hidden" viewBox="0 0 46 46" fill="none" stroke="#7ff6ff" stroke-width="1.4"><circle cx="23" cy="23" r="12" opacity=".55"/><path d="M23 4v9M23 33v9M4 23h9M33 23h9"/><circle cx="23" cy="23" r="1.4" fill="#fff" stroke="none"/></svg>
+  <div id="lead" class="hidden"></div>
+  <div id="mouseaim" class="hidden"></div>
+</div>
+
+<div id="hud" class="hidden">
+  <div id="tl"><div id="credits">0<small>CR</small></div><div id="cargo"></div><div id="place"></div></div>
+  <div id="tc">
+    <button id="objective"><span id="objtitle"></span><span id="objtext"></span></button>
+    <div id="allybox" class="hidden"><div id="allyname"></div><div class="bar"><i id="allyfill"></i></div></div>
+    <div id="bossbox" class="hidden"><div id="bossname"></div><div class="bar"><i id="bossfill"></i></div></div>
+    <div id="timer" class="hidden"></div>
+  </div>
+  <div id="tr"><button id="mapbtn" aria-label="Carte">CARTE</button><button id="pausebtn" aria-label="Pause">❚❚</button></div>
+  <div id="fps"></div>
+  <div id="bl">
+    <div><div class="label"><span>BOUCLIER</span><b id="shieldnum"></b></div><div class="bar"><i id="shieldfill"></i></div></div>
+    <div><div class="label"><span>COQUE</span><b id="hullnum"></b></div><div class="bar"><i id="hullfill"></i></div></div>
+    <div><div class="bar thin"><i id="boostfill"></i></div></div>
+  </div>
+  <div id="bc"><canvas id="radar" width="256" height="256"></canvas><div id="speed"></div></div>
+  <div id="toast"></div>
+  <button id="action" class="hidden"></button>
+  <div id="br">
+    <button id="btncruise">CROIS.</button><button id="btnmissile">MISSILE</button>
+    <button id="btnboost">BOOST</button><button id="btnfire">TIR</button>
+  </div>
+  <div id="throttle"><span>GAZ</span><i id="thrfill"></i></div>
+</div>
+<div id="stick" class="hidden"><i></i></div>
+<div id="popups"></div>
+<div id="banner"></div>
+<div id="comms" class="hidden"><div id="cportrait"></div><div><div id="cname"></div><div id="ctext"></div></div><div id="cnext">▶</div></div>
+
+<div id="title" class="screen hidden">
+  <div id="logo"></div>
+  <div class="tag">L'HÉRITAGE DE SACHA</div>
+  <div id="titlebtns">
+    <button class="primary" id="continue">Continuer</button>
+    <button class="primary" id="newgame">Nouvelle partie</button>
+  </div>
+  <div class="note" id="saveinfo"></div>
+  <div class="opts" id="titleopts"></div>
+  <div class="row"><button id="helpbtn">Commandes</button></div>
+</div>
+
+<div id="pause" class="screen hidden">
+  <h2 id="pausetitle"></h2>
+  <button class="primary" id="resume">Reprendre</button>
+  <div class="row"><button id="pausehelp">Commandes</button><button id="quit">Menu principal</button></div>
+  <div class="opts" id="pauseopts"></div>
+</div>
+
+<div id="help" class="screen hidden">
+  <h2 id="helptitle"></h2>
+  <div class="note" id="helptext"></div>
+  <button class="primary" id="helpclose">Compris</button>
+</div>
+
+<div id="station" class="hidden">
+  <div class="panel">
+    <div id="shead"><div><div id="sname"></div><div id="sdesc"></div></div><div id="scredits"></div></div>
+    <div id="sstats"></div>
+    <div id="stabs">
+      <button data-tab="missions">Missions</button><button data-tab="atelier">Atelier</button><button data-tab="marche">Marché</button><button data-tab="hangar">Hangar</button>
+    </div>
+    <div id="sbody"></div>
+    <div id="sfoot"><button id="smenu">Menu</button><button id="smap">Carte</button><button class="primary" id="undock">Décoller</button></div>
+  </div>
+</div>
+
+<div id="map" class="hidden">
+  <canvas id="mapcanvas"></canvas>
+  <div id="maphead"><b>SYSTÈME ORPHÉE</b><span>Touchez une destination</span></div>
+  <button id="mapclose">Fermer</button>
+  <div id="mapinfo" class="hidden"><h3 id="mapname"></h3><p id="mapdesc"></p><div class="row"><button class="primary" id="mapgo">Pilote automatique</button></div></div>
+</div>
+
+<div id="dead" class="screen hidden">
+  <h2 id="deadtitle"></h2>
+  <div class="story" id="deadtext"></div>
+  <button class="primary" id="respawn">Reprendre à la station</button>
+</div>
+
+<div id="choice" class="screen hidden">
+  <h2 id="choicetitle"></h2>
+  <div class="story" id="choicetext"></div>
+  <div class="choices" id="choices"></div>
+</div>
+
+<div id="ending" class="screen hidden">
+  <h2 id="endtitle"></h2>
+  <div class="story" id="endtext"></div>
+  <div class="note" id="endstats"></div>
+  <button class="primary" id="endcontinue">Continuer à explorer</button>
+</div>
+
+<script>
+  // Message lisible si le CDN est injoignable ou si le navigateur est trop ancien.
+  setTimeout(function () {
+    var l = document.getElementById('loading');
+    if (l && !window.__started) l.textContent = 'Chargement impossible. Vérifiez la connexion (Three.js vient du CDN jsDelivr) et la prise en charge de WebGL 2.';
+  }, 20000);
+</script>
+
+<script type="module">
+/*@@CODE@@*/
+</script>
+</body>
+</html>
