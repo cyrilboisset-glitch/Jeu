@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>NÉON DÉRIVE</title>
-<meta name="claude:search" content="NÉON DÉRIVE, jeu d'aventure spatiale en 3D (space trading et combat, dans l'esprit d'Elite ou de Freelancer). On pilote librement un vaisseau dans un système solaire, on atterrit sur les planètes, on accepte des missions et des contrats, on commerce, on améliore ou change de vaisseau et on suit une histoire avec boss et fin au choix. Style néon cinématographique, jouable au doigt, à la souris ou au clavier.">
+<meta name="claude:search" content="NÉON DÉRIVE, jeu spatial en 3D (aventure, commerce et combat, plus une arène de survie). On pilote librement un vaisseau très détaillé, on esquive en tonneau, on change d’arme et de vue (dont cockpit), on atterrit sur les planètes, on remplit missions et contrats, on commerce, on ramasse des modules, on monte en niveau, on améliore et repeint son vaisseau, avec une histoire, des boss et deux fins. Néon cinématographique ; doigt, souris, clavier ou manette.">
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   :root { --cy:#27f3ff; --mg:#ff2fc4; --or:#ff9a2e; --gr:#4dffa6; --rd:#ff3a5e;
@@ -124,6 +124,10 @@
   #ctext { margin-top:4px; font-size:13px; line-height:1.45; color:#fff; min-height:38px; }
   #cnext { position:absolute; right:10px; bottom:4px; font-size:9px; color:#789; letter-spacing:.2em; }
   #hud.grounded #br, #hud.grounded #throttle, #hud.grounded #radar, #hud.grounded #speed { display:none; }
+  @media (orientation:landscape) {
+    #hud.cockpit #bl, #hud.cockpit #speed { display:none; }
+    body:not(.touch) #hud.cockpit #bc { left:calc(var(--sal) + 14px); transform:none; }
+  }
   body.docked #comms { top:auto; bottom:calc(var(--sab) + 72px); }
   body.docked.talking #sbody { padding-bottom:150px; }
   @media (min-width:1040px) {
@@ -154,6 +158,7 @@
   .note { font-size:11px; line-height:1.7; letter-spacing:.04em; color:#9ab9c8; max-width:560px; text-shadow:0 0 4px #000; }
   .note b { color:#dff; }
   #titlebtns { display:flex; flex-direction:column; align-items:center; gap:10px; }
+  @media (min-width:700px) { #titlebtns { flex-direction:row; flex-wrap:wrap; justify-content:center; } #title .opts .row { max-width:640px; } }
   .story { max-width:560px; font-size:14px; line-height:1.75; color:#dcf; }
   .choices { display:flex; flex-wrap:wrap; gap:14px; justify-content:center; }
   .choices button { max-width:300px; text-transform:none; letter-spacing:.02em; padding:16px; line-height:1.5; font-weight:600; }
@@ -213,6 +218,7 @@
     #title .opts { flex-direction:row; flex-wrap:wrap; justify-content:center; }
     #title .note { display:none; }
     #banner { top:30%; }
+    body.talking #banner { top:44%; }
     #comms { top:calc(var(--sat) + 58px); width:min(62vw, 500px); }
     #ctext { font-size:12px; min-height:34px; }
     #cportrait { width:40px; height:40px; }
@@ -246,6 +252,66 @@
     #br button { width:56px; height:56px; }
   }
 
+  /* retours de combat */
+  #hitmark { position:absolute; left:0; top:0; width:46px; height:46px; margin:-23px 0 0 -23px; opacity:0; pointer-events:none; }
+  #hitmark::before, #hitmark::after { content:''; position:absolute; left:21px; top:9px; width:3px; height:28px; transform:rotate(45deg);
+    background:linear-gradient(#fff 0 30%, transparent 30% 70%, #fff 70%); box-shadow:0 0 6px var(--cy); }
+  #hitmark::after { transform:rotate(-45deg); }
+  #hitmark.kill::before, #hitmark.kill::after { background:linear-gradient(var(--rd) 0 34%, transparent 34% 66%, var(--rd) 66%); box-shadow:0 0 10px var(--rd); }
+  #popups span.dmg { font:800 13px var(--mono); font-style:normal; color:#fff; text-shadow:0 0 4px #000, 0 0 7px var(--or); }
+  #popups span.dmg.big { font-size:19px; color:#ffd84a; }
+  #dmgdir { position:fixed; inset:0; pointer-events:none; z-index:2; overflow:hidden; }
+  #dmgdir i { position:absolute; left:50%; top:46%; width:46vmin; height:46vmin; margin:-23vmin 0 0 -23vmin; border-radius:50%; opacity:0;
+    border:5px solid transparent; border-top-color:var(--rd); filter:drop-shadow(0 0 8px var(--rd)); }
+  .mk b { display:block; width:34px; height:4px; margin:3px auto 1px; background:rgba(0,0,0,.65); }
+  .mk b u { display:block; height:100%; background:var(--c, #ff6a2a); box-shadow:0 0 6px var(--c, #ff6a2a); }
+  .mk.ace i { width:34px; height:34px; border-width:2px; opacity:1; transform:rotate(45deg); }
+  .mk.ace { font-size:11px; }
+  .mk.loot i { width:9px; height:9px; transform:rotate(45deg); background:var(--c); }
+  #tr button { width:auto; min-width:44px; padding:0 7px; }
+  #btndodge { position:relative; border-color:var(--gr); }
+  #btndodge.cooling { background:linear-gradient(0deg, rgba(77,255,166,.3) var(--cd), rgba(2,12,24,.7) var(--cd)); opacity:.7; }
+  body:not(.touch) #btnview small, body:not(.touch) #btnpilot small { display:inline; }
+  #btnpilot.alert { border-color:var(--gr); color:#d6ffe9; box-shadow:0 0 14px rgba(77,255,166,.6); animation:blink 1s steps(2) infinite; }
+
+  /* panneau du pilote */
+  #pilot { position:fixed; inset:0; z-index:8; display:flex; justify-content:center; padding:calc(var(--sat) + 10px) calc(var(--sar) + 10px) calc(var(--sab) + 10px) calc(var(--sal) + 10px);
+    background:radial-gradient(circle at 50% 40%, rgba(8,4,28,.82), rgba(0,0,4,.95)); animation:fadein .25s both; }
+  #pilot .panel { display:flex; flex-direction:column; min-height:0; width:min(100%, 640px); height:100%; border:1px solid rgba(39,243,255,.35); background:rgba(3,12,28,.9); }
+  #phead { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 14px 6px; }
+  #plevel { font-size:18px; font-weight:900; letter-spacing:.24em; color:#fff; text-shadow:0 0 12px var(--gr); text-transform:uppercase; }
+  #pxp { padding:0 14px 8px; } #pxpfill { background:var(--gr); box-shadow:0 0 10px var(--gr); } #pxpnum { font:700 10px var(--mono); color:#9cd; margin-top:4px; }
+  #ptabs { display:flex; gap:2px; padding:0 10px; border-bottom:1px solid rgba(39,243,255,.25); }
+  #ptabs button { flex:1; border:0; border-bottom:2px solid transparent; clip-path:none; background:transparent; box-shadow:none; padding:11px 2px; font-size:10px; letter-spacing:.08em; color:#8ab; }
+  #ptabs button.on { border-bottom-color:var(--mg); color:#fff; background:rgba(255,47,196,.1); }
+  #pbody { flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:12px; display:flex; flex-direction:column; gap:9px; text-align:left; touch-action:pan-y; }
+  .hint { font-size:11px; color:#8ab; letter-spacing:.04em; }
+  .card.mod { border-left:4px solid var(--c); } .card.mod h3 em { color:var(--c); }
+  h4.sect { font-size:10px; font-weight:800; letter-spacing:.34em; color:var(--cy); text-transform:uppercase; margin-top:6px; }
+  .swatches { display:grid; grid-template-columns:repeat(auto-fill, minmax(128px, 1fr)); gap:8px; }
+  .swatches button { display:flex; flex-direction:column; align-items:stretch; gap:6px; padding:8px; letter-spacing:.05em; text-transform:none; font-size:11px; }
+  .swatches i { display:block; height:22px; border:1px solid rgba(255,255,255,.3); }
+  .swatches button.on { border-color:var(--gr); }
+  .swatches small { font:700 10px var(--mono); color:var(--or); }
+
+  /* admirer son vaisseau */
+  body.admire #station .panel { display:none; }
+  body.admire #station { pointer-events:none; }
+  #admireclose { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(var(--sab) + 18px); z-index:6; }
+  body:not(.admire) #admireclose { display:none; }
+
+  /* arène */
+  #perks, #arenaover { background:radial-gradient(circle at 50% 45%, rgba(8,4,28,.72), rgba(0,0,4,.93)); }
+  #perks h2 svg { height:clamp(20px, 4.5vw, 36px); }
+  #perklist { display:flex; flex-wrap:wrap; justify-content:center; gap:12px; width:100%; max-width:720px; }
+  #perklist button { flex:1 1 180px; max-width:230px; display:flex; flex-direction:column; gap:8px; padding:18px 14px; border-color:var(--c); box-shadow:0 0 16px -2px var(--c), inset 0 0 18px -6px var(--c); text-transform:none; letter-spacing:.02em; }
+  #perklist b { font-size:15px; letter-spacing:.16em; text-transform:uppercase; color:#fff; }
+  #perklist span { font-size:12px; font-weight:500; color:#cde; line-height:1.5; }
+  #perklist em { font:700 9px var(--mono); font-style:normal; letter-spacing:.2em; color:var(--c); text-transform:uppercase; }
+  #overscore { font:900 clamp(40px, 12vw, 72px)/1 var(--mono); color:#fff; text-shadow:0 0 24px var(--mg); }
+  #arenabtn { min-width:230px; border-color:var(--mg); color:#ffd6f4; }
+  @media (max-height:520px) { #perklist button { flex-basis:150px; padding:10px; gap:5px; } #perklist span { font-size:11px; } }
+
   #loading { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:24px;
     background:#000; color:#7ff6ff; letter-spacing:.3em; font-size:12px; transition:opacity .6s; z-index:20; }
 </style>
@@ -267,6 +333,8 @@
   <div id="mouseaim" class="hidden"></div>
 </div>
 
+<div id="dmgdir"></div>
+
 <div id="hud" class="hidden">
   <div id="tl"><div id="credits">0<small>CR</small></div><div id="cargo"></div><div id="place"></div></div>
   <div id="tc">
@@ -275,7 +343,7 @@
     <div id="bossbox" class="hidden"><div id="bossname"></div><div class="bar"><i id="bossfill"></i></div></div>
     <div id="timer" class="hidden"></div>
   </div>
-  <div id="tr"><button id="mapbtn" aria-label="Carte">CARTE</button><button id="pausebtn" aria-label="Pause">❚❚</button></div>
+  <div id="tr"><button id="btnview" aria-label="Changer de vue">VUE</button><button id="btnpilot" aria-label="Pilote">PILOTE</button><button id="mapbtn" aria-label="Carte">CARTE</button><button id="pausebtn" aria-label="Pause">❚❚</button></div>
   <div id="fps"></div>
   <div id="bl">
     <div><div class="label"><span>BOUCLIER</span><b id="shieldnum"></b></div><div class="bar"><i id="shieldfill"></i></div></div>
@@ -286,6 +354,7 @@
   <div id="toast"></div>
   <button id="action" class="hidden"></button>
   <div id="br">
+    <button id="btnweapon">ARME</button><button id="btndodge">ESQUIVE</button>
     <button id="btncruise">CROIS.</button><button id="btnmissile">MISSILE</button>
     <button id="btnboost">BOOST</button><button id="btnfire">TIR</button>
   </div>
@@ -302,6 +371,7 @@
   <div id="titlebtns">
     <button class="primary" id="continue">Continuer</button>
     <button class="primary" id="newgame">Nouvelle partie</button>
+    <button class="primary" id="arenabtn">Arène (survie)</button>
   </div>
   <div class="note" id="saveinfo"></div>
   <div class="opts" id="titleopts"></div>
@@ -331,6 +401,32 @@
     <div id="sbody"></div>
     <div id="sfoot"><button id="smenu">Menu</button><button id="smap">Carte</button><button class="primary" id="undock">Décoller</button></div>
   </div>
+</div>
+
+<button id="admireclose">Retour au hangar</button>
+
+<div id="pilot" class="hidden">
+  <div class="panel">
+    <div id="phead"><div id="plevel"></div><button id="pclose">Fermer</button></div>
+    <div id="pxp"><div class="bar"><i id="pxpfill"></i></div><div id="pxpnum"></div></div>
+    <div id="ptabs"><button data-tab="skills">Compétences</button><button data-tab="loot">Modules</button><button data-tab="trophies">Trophées</button><button data-tab="logs">Journaux</button></div>
+    <div id="pbody"></div>
+  </div>
+</div>
+
+<div id="perks" class="screen hidden">
+  <h2 id="perktitle"></h2>
+  <div class="tag">CHOISISSEZ UNE AMÉLIORATION</div>
+  <div id="perklist"></div>
+</div>
+
+<div id="arenaover" class="screen hidden">
+  <h2 id="overtitle"></h2>
+  <div id="overscore"></div>
+  <div class="story" id="overtext"></div>
+  <div class="note" id="overperks"></div>
+  <button class="primary" id="overagain">Rejouer</button>
+  <button id="overquit">Menu principal</button>
 </div>
 
 <div id="map" class="hidden">

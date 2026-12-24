@@ -101,6 +101,12 @@ const Sound = (() => {
       tone({ f: 140, f1: 28, dur: .3 + k * .3, vol: .22 + k * .12 });
       if (k > 1.4) burst({ type: 'bandpass', f: 800, f1: 180, q: 1.4, dur: 1.4, vol: .2, when: .08, send: .9 });
     },
+    spread() { if (ready('spread', .15)) { burst({ type: 'bandpass', f: 1500, f1: 300, q: .8, dur: .18, vol: .2 }); tone({ type: 'square', f: 260, f1: 60, dur: .14, vol: .07, lp: 1600 }); } },
+    ion() { if (ready('ion', .2)) { tone({ type: 'sawtooth', f: 320, f1: 48, dur: .3, vol: .11, lp: 2200 }); tone({ f: 1400, f1: 200, dur: .22, vol: .05 }); } },
+    dodge() { if (ready('dodge', .3)) burst({ type: 'bandpass', f: 300, f1: 2600, q: 1.6, dur: .42, vol: .22, attack: .18 }); },
+    perfect() { if (ready('perfect', .5)) arpeggio([81, 88, 93], .05, .1); },
+    loot(rarity = 0) { if (ready('loot', .2)) arpeggio([76, 80, 83, 88, 92, 95].slice(0, 3 + rarity), .06, .1); },
+    level() { if (ready('level', .8)) arpeggio([67, 72, 76, 79, 84, 88], .07, .12, 'square'); },
     enemyShot() { if (ready('eshot', .09)) tone({ type: 'sawtooth', f: 520, f1: 230, dur: .13, vol: .03, lp: 1800 }); },
     shield() {
       if (!ready('shield', .08)) return;

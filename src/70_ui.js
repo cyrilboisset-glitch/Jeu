@@ -120,13 +120,13 @@ function updatePopups(dt) {
 /* ============================================================ Repères et radar */
 const markPool = [];
 let markCount = 0;
-function mark(p, cls, label, color, edge, withDist = true) {
+function mark(p, cls, label, color, edge, withDist = true, hp) {
   let m = markPool[markCount];
   if (!m) {
     const el = document.createElement('div');
-    el.innerHTML = '<i></i><span></span>';
+    el.innerHTML = '<i></i><b><u></u></b><span></span>';
     $('markers').append(el);
-    m = markPool[markCount] = { el, icon: el.firstChild, text: el.lastChild, cls: '', label: '', color: '' };
+    m = markPool[markCount] = { el, icon: el.firstChild, bar: el.children[1], fill: el.children[1].firstChild, text: el.lastChild, cls: '', label: '', color: '' };
   }
   const s = project(p);
   let x = s.x, y = s.y, arrow = false, angle = 0;
@@ -149,6 +149,8 @@ function mark(p, cls, label, color, edge, withDist = true) {
   if (m.color !== color) { m.color = color; if (color) m.el.style.setProperty('--c', color); else m.el.style.removeProperty('--c'); }
   if (m.label !== full) m.label = m.text.textContent = full;
   m.icon.style.transform = arrow ? `rotate(${angle}rad)` : '';
+  m.bar.style.display = hp === undefined || arrow ? 'none' : '';
+  if (hp !== undefined) m.fill.style.width = clamp(hp * 100, 0, 100) + '%';
   m.el.style.display = '';
   m.el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -8px)`;
 }
@@ -169,11 +171,14 @@ function drawMarkers() {
         const d = e.p.distanceTo(player.pos);
         if (d > 1600) continue;
         const locked = e === lockTarget;
-        mark(e.p, 'enemy', locked ? `${e.name} ${Math.ceil(e.hp / e.max * 100)} %` : '', e.faction === 'consortium' ? '#ff5a78' : '#ff6a2a', d < 900, locked);
+        const hp = e.hp < e.max || e.ace ? e.hp / e.max : undefined;
+        mark(e.p, e.ace ? 'enemy ace' : 'enemy', locked || e.ace ? e.name : '', e.ace ? '#ffc040' : e.faction === 'consortium' ? '#ff5a78' : '#ff6a2a', d < 900 || e.ace, locked, hp);
       }
       if (boss.active && boss.phase === 'fight') for (const p of boss.parts) if (p.alive && !(p.core && boss.shielded))
-        mark(p.p, 'enemy', p === lockTarget ? `${Math.ceil(p.hp / p.max * 100)} %` : '', '#ff2fc4', true, false);
-      if (env === 'space' && !boss.active && !enemies.length) {
+        mark(p.p, 'enemy', '', '#ff2fc4', true, false, p.hp / p.max);
+      for (const c of crates) if (c.alive) mark(c.p, 'loot', c.item.power ? POWERS[c.item.power].name : MODULES[c.item.t].name, c.item.color || RARITIES[c.item.r].color, !!c.item.power || c.item.r > 1);
+      if (capsule.log) mark(capsule.group.position, 'loot', 'JOURNAL', '#b88cff', true);
+      if (env === 'space' && !boss.active && !enemies.length && !G.arena) {
         const busy = [...taskMarks(RT.story), ...taskMarks(RT.contract)];
         const free = p => !busy.some(b => b.p.distanceTo(p) < 1500);
         for (const s of stationObjs) if (free(s.pos) && s.pos.distanceTo(player.pos) > 250) mark(s.pos, 'place', s.def.name, '#27f3ff', false);
@@ -262,6 +267,7 @@ function updateHud(dt) {
   $('hud').classList.toggle('hidden', !visible);
   $('hud').classList.toggle('dim', mode === 'cine');
   $('hud').classList.toggle('grounded', mode === 'landed');
+  $('hud').classList.toggle('cockpit', mode === 'flight' && settings.view === 'cockpit');
   document.body.classList.toggle('flying', mode === 'flight');
   $('stick').classList.toggle('hidden', mode !== 'flight' || !input.stick);
   if (!visible) { $('toast').classList.toggle('show', false); return; }
@@ -292,6 +298,11 @@ function updateHud(dt) {
   setText('cargo', `SOUTE ${cargoUsed()}/${ST.cargo}${goods.length ? ' · ' + goods.join(' · ') : ''}`);
   setText('place', placeName());
   setText('btnmissile', ST.missiles ? `MISSILE ${player.missiles}` : 'MISSILE');
+  setText('btnweapon', G.weapon === 'eclateur' ? 'ÉCLAT.' : G.weapon === 'ions' ? 'IONS' : 'LASER');
+  $('btnpilot').classList.toggle('alert', G.points > 0 && !G.arena);
+  $('btnpilot').classList.toggle('hidden', !!G.arena);
+  $('mapbtn').classList.toggle('hidden', !!G.arena);
+  if (G.arena) return arenaHud();
   if (G.track === 'contract' && !G.contract) G.track = 'story';
   if (G.track === 'story' && !G.active && G.contract) G.track = 'contract';
   const contract = G.track === 'contract';
@@ -334,7 +345,7 @@ function workshopHtml() {
     html += `<div class="card"><h3>${u.name} ${pips(lvl, max)}<em>${lvl < max ? fmt(cost) + ' CR' : 'MAX'}</em></h3><p>${u.desc}</p>` +
       (lvl < max ? `<div class="foot"><span>NIVEAU ${lvl} → ${lvl + 1}</span>${btn('upgrade', 'Installer', key, G.credits < cost)}</div>` : '') + '</div>';
   }
-  return html;
+  return html + weaponsHtml();
 }
 function marketHtml() {
   let rows = '';
@@ -345,13 +356,30 @@ function marketHtml() {
   }
   return `<div class="note">Soute ${cargoUsed()} / ${ST.cargo}. Un prix vert est une bonne affaire : achetez ici, revendez là où la station en manque.</div><table class="market"><tr><th>MARCHANDISE</th><th>ACHAT</th><th>VENTE</th><th>SOUTE</th><th></th></tr>${rows}</table>`;
 }
+function weaponsHtml() {
+  return '<h4 class="sect">Armes principales</h4>' + WEAPONS.map(w => {
+    const owned = G.weapons.includes(w.id), current = G.weapon === w.id;
+    return `<div class="card ${current ? 'active-card' : ''}"><h3>${w.name}<em>${owned ? (current ? 'ÉQUIPÉE' : 'EN SOUTE') : fmt(w.price) + ' CR'}</em></h3><p>${w.desc}</p>` +
+      (current ? '' : `<div class="foot"><span>${isTouch ? 'Bouton ARME en vol' : `Touche ${WEAPONS.indexOf(w) + 1} en vol`}</span>${owned ? btn('wuse', 'Équiper', w.id) : btn('wbuy', 'Acheter', w.id, G.credits < w.price)}</div>`) + '</div>';
+  }).join('');
+}
+function paintsHtml() {
+  const hex = c => '#' + c.toString(16).padStart(6, '0');
+  return '<h4 class="sect">Peintures</h4><div class="swatches">' + PAINTS.map(p => {
+    const owned = G.paints.includes(p.id), current = G.paint === p.id, locked = !owned && p.price < 0;
+    const neon = `rgb(${p.neon.map(v => Math.min(255, v * 90)).join(',')})`;
+    return `<button data-act="paint" data-arg="${p.id}" class="${current ? 'on' : ''}" ${locked || (!owned && G.credits < p.price) ? 'disabled' : ''}>` +
+      `<i style="background:linear-gradient(90deg, ${hex(p.hull)} 0 34%, ${hex(p.armor)} 34% 62%, ${hex(p.accent)} 62% 86%, ${neon} 86%)"></i>${p.name}` +
+      `<small>${current ? 'APPLIQUÉE' : owned ? 'Appliquer' : locked ? p.hint : fmt(p.price) + ' CR'}</small></button>`;
+  }).join('') + '</div>';
+}
 function hangarHtml() {
-  return Object.entries(SHIPS).map(([id, s]) => {
+  return '<button data-act="admire">Admirer mon vaisseau</button>' + Object.entries(SHIPS).map(([id, s]) => {
     const st = shipStats(id, G.up), owned = G.owned.includes(id), current = G.ship === id;
     return `<div class="card ${current ? 'active-card' : ''}"><h3>${s.name}<em>${owned ? (current ? 'ÉQUIPÉ' : 'AU HANGAR') : fmt(s.price) + ' CR'}</em></h3><p>${s.desc}</p>` +
       `<p>Coque ${st.hull} · Bouclier ${st.shield} · Vitesse ${Math.round(st.speed)} · Soute ${st.cargo} · Feu ×${s.dmg.toFixed(2).replace('.', ',')}</p>` +
       `<div class="foot"><span>Vos améliorations suivent d’un vaisseau à l’autre</span>${current ? '' : owned ? btn('equip', 'Équiper', id) : btn('ship', 'Acheter', id, G.credits < s.price)}</div></div>`;
-  }).join('');
+  }).join('') + paintsHtml();
 }
 function renderStation() {
   const def = stationById(dockedAt);
@@ -370,6 +398,19 @@ function stationAction(act, arg) {
   else if (act === 'contract') acceptContract(contractOffers(dockedAt)[+arg]);
   else if (act === 'abandon') abandonContract();
   else if (act === 'track') G.track = arg;
+  else if (act === 'admire') return setAdmire(true);
+  else if (act === 'wbuy') {
+    const w = WEAPONS.find(x => x.id === arg);
+    if (!w || G.weapons.includes(arg) || G.credits < w.price) return;
+    G.credits -= w.price; G.weapons.push(arg); G.weapon = arg; Sound.fx.cash();
+  } else if (act === 'wuse') { if (G.weapons.includes(arg)) G.weapon = arg; }
+  else if (act === 'paint') {
+    const p = PAINTS.find(x => x.id === arg);
+    if (!p) return;
+    if (!G.paints.includes(arg)) { if (p.price < 0 || G.credits < p.price) return; G.credits -= p.price; G.paints.push(arg); Sound.fx.cash(); }
+    G.paint = arg;
+    refreshShip();
+  }
   else if (act === 'repair') {
     const cost = Math.min(G.credits, repairCost());
     G.credits -= cost;
@@ -381,7 +422,7 @@ function stationAction(act, arg) {
     G.credits -= cost; G.up[arg]++;
     const missing = ST.hull - player.hull;
     applyShip();
-    player.hull = ST.hull - missing;
+    player.hull = Math.max(1, ST.hull - missing);
     player.shield = ST.shield; player.boost = ST.boost; player.missiles = ST.missiles;
     Sound.fx.cash();
   } else if (act === 'buy' || act === 'buymax') {
@@ -414,6 +455,7 @@ function openStation(id) {
   $('sbody').scrollTop = 0;
 }
 function closeStation() {
+  if (admire) setAdmire(false);
   document.body.classList.remove('docked');
   $('station').classList.add('hidden');
 }
@@ -491,6 +533,7 @@ function drawMap() {
 }
 function openMap() {
   if (mode !== 'flight' && mode !== 'station') return;
+  if (G.arena) { toast('Pas de carte dans l’arène'); Sound.fx.deny(); return; }
   if (env !== 'space') { toast('Regagnez l’espace pour consulter la carte'); Sound.fx.deny(); return; }
   mapFrom = mode; mode = 'map'; mapSel = null;
   $('map').classList.remove('hidden');
@@ -527,8 +570,8 @@ function goToSelection() {
 /* ============================================================ Menus et écrans */
 const show = (id, on) => $(id).classList.toggle('hidden', !on);
 const HELP = isTouch
-  ? '<b>Diriger</b> : glissez le doigt sur l’écran.<br><b>GAZ</b> : curseur à droite. <b>TIR</b> (automatique sur les cibles), <b>BOOST</b>, <b>MISSILE</b>.<br><b>CROIS.</b> : voyage rapide. <b>CARTE</b> : choisissez une destination, le pilote automatique vous y mène.<br>Le bouton orange sert à s’amarrer, se poser, entrer dans une atmosphère et repartir.<br>Touchez l’objectif en haut pour suivre l’histoire ou le contrat.'
-  : '<b>Diriger</b> : souris ou flèches. <b>Tirer</b> : clic ou Espace. <b>Missile</b> : clic droit ou F.<br><b>Gaz</b> : molette, Z / S (W / S). <b>Tonneau</b> : Q / D (A / D). <b>Postcombustion</b> : Maj. <b>Stop</b> : X.<br><b>Croisière</b> : C. <b>Carte</b> et pilote automatique : M. <b>Action</b> (amarrer, se poser, atterrir) : E.<br><b>Objectif suivi</b> : Tab. <b>Passer un dialogue</b> : Entrée. <b>Pause</b> : P ou Échap. <b>Son</b> : N.';
+  ? '<b>Diriger</b> : glissez le doigt. <b>GAZ</b> : curseur à droite.<br><b>TIR</b> (automatique sur les cibles), <b>BOOST</b>, <b>MISSILE</b>, <b>ARME</b> pour changer d’arme.<br><b>ESQUIVE</b> : tonneau qui traverse les tirs. Juste à temps, c’est une esquive parfaite.<br><b>CROIS.</b> : voyage rapide. <b>CARTE</b> : pilote automatique. <b>VUE</b> : poursuite, large ou cockpit.<br><b>PILOTE</b> : compétences, modules, trophées et journaux.<br>Le bouton orange sert à s’amarrer, se poser et repartir.'
+  : '<b>Diriger</b> : souris ou flèches. <b>Tirer</b> : clic ou Espace. <b>Missile</b> : clic droit ou F.<br><b>Esquive</b> : deux fois Q ou D (A ou D), ou R. Les tirs passent au travers.<br><b>Armes</b> : 1, 2, 3 ou T. <b>Vue</b> (poursuite, large, cockpit) : V.<br><b>Gaz</b> : molette, Z / S (W / S). <b>Tonneau lent</b> : Q / D. <b>Postcombustion</b> : Maj. <b>Stop</b> : X.<br><b>Croisière</b> : C. <b>Carte</b> : M. <b>Action</b> : E. <b>Pilote</b> (compétences, butin, trophées) : I.<br><b>Pause</b> : P ou Échap. <b>Son</b> : N. Une manette fonctionne aussi.';
 let helpFrom = 'title';
 function openHelp(from) {
   helpFrom = from;
@@ -539,11 +582,22 @@ function openHelp(from) {
 }
 function closeHelp() { show('help', false); show(helpFrom, true); }
 
+function arenaHud() {
+  const A = G.arena, buffs = Object.keys(A.buff).filter(k => A.buff[k] > 0).map(k => `${POWERS[k].name} ${Math.ceil(A.buff[k])} s`);
+  setText('credits', `${fmt(A.score)}<small>PTS</small>`);
+  setText('cargo', `${A.combo > 1 ? 'COMBO ×' + A.combo + ' · ' : ''}${weaponDef().name.toUpperCase()}${buffs.length ? ' · ' + buffs.join(' · ') : ''}`);
+  setText('place', `ARÈNE · RECORD ${fmt(arenaBest().score)}`);
+  const left = enemies.filter(e => e.alive).length;
+  $('objective').classList.remove('contract');
+  setText('objtitle', A.wave ? `Vague ${A.wave}` : 'Arène');
+  setText('objtext', boss.active ? 'Abattez le cuirassé' : A.phase === 'fight' ? `${left} ennemi${left > 1 ? 's' : ''} restant${left > 1 ? 's' : ''}` : A.phase === 'jump' ? 'Saut hyperespace' : 'Préparez-vous');
+}
 function renderOptions() {
   const html = `<div class="row">${['low', 'medium', 'ultra'].map(q => `<button data-opt="q" data-arg="${q}" class="${settings.quality === q ? 'on' : ''}">${{ low: 'Bas', medium: 'Moyen', ultra: 'Ultra' }[q]}</button>`).join('')}</div>` +
     `<div class="row">${[['easy', 'Facile'], ['normal', 'Normal'], ['hard', 'Difficile']].map(([k, n]) => `<button data-opt="diff" data-arg="${k}" class="${settings.difficulty === k ? 'on' : ''}">${n}</button>`).join('')}</div>` +
     `<div class="row"><button data-opt="sfx" class="${Sound.sfxOn ? '' : 'off'}">Son</button><button data-opt="music" class="${Sound.musicOn ? '' : 'off'}">Musique</button><button data-opt="voice" class="${settings.voice ? 'on' : ''}">Voix</button></div>` +
-    `<div class="row"><button data-opt="autofire" class="${settings.autofire ? 'on' : ''}">Tir auto</button><button data-opt="invert" class="${settings.invertY ? 'on' : ''}">Inverser Y</button>${document.fullscreenEnabled ? '<button data-opt="full">Plein écran</button>' : ''}</div>`;
+    `<div class="row"><button data-opt="autofire" class="${settings.autofire ? 'on' : ''}">Tir auto</button><button data-opt="invert" class="${settings.invertY ? 'on' : ''}">Inverser Y</button>` +
+    `<button data-opt="sens">Sensibilité ${settings.sens < .9 ? 'douce' : settings.sens > 1.1 ? 'vive' : 'normale'}</button><button data-opt="dmgnum" class="${settings.damageNumbers ? 'on' : ''}">Dégâts chiffrés</button>${document.fullscreenEnabled ? '<button data-opt="full">Plein écran</button>' : ''}</div>`;
   $('titleopts').innerHTML = html;
   $('pauseopts').innerHTML = html;
 }
@@ -559,6 +613,8 @@ function optionClick(e) {
   else if (o === 'voice') { settings.voice = !settings.voice; store.set('nd2.voice', settings.voice ? '1' : '0'); if (!settings.voice) window.speechSynthesis?.cancel(); }
   else if (o === 'autofire') { settings.autofire = !settings.autofire; store.set('nd2.autofire', settings.autofire ? '1' : '0'); }
   else if (o === 'invert') { settings.invertY = !settings.invertY; store.set('nd2.invertY', settings.invertY ? '1' : '0'); }
+  else if (o === 'sens') { settings.sens = settings.sens < .9 ? 1 : settings.sens > 1.1 ? .7 : 1.35; store.set('nd3.sens', settings.sens); }
+  else if (o === 'dmgnum') { settings.damageNumbers = !settings.damageNumbers; store.set('nd3.dmgnum', settings.damageNumbers ? '1' : '0'); }
   else if (o === 'full') { if (document.fullscreenElement) document.exitFullscreen?.(); else document.documentElement.requestFullscreen?.().catch(() => {}); }
   renderOptions();
 }
@@ -569,6 +625,8 @@ function renderTitle() {
   newArmed = false;
   $('logo').innerHTML = `<div>${neonText('NÉON', '#27f3ff')}</div><div class="second">${neonText('DÉRIVE', '#ff2fc4')}</div>`;
   show('continue', !!s);
+  const best = arenaBest();
+  $('arenabtn').textContent = best.score ? `Arène · record ${fmt(best.score)}` : 'Arène (survie)';
   $('newgame').textContent = 'Nouvelle partie';
   $('saveinfo').innerHTML = s
     ? `Sauvegarde : ${s.story >= STORY.length ? 'histoire terminée' : 'chapitre ' + (s.story + 1)} · ${fmt(s.credits)} CR · ${SHIPS[s.ship].name}`

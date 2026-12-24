@@ -1,10 +1,10 @@
 /* ============================================================ Partie en cours */
 const UP_ZERO = () => ({ canons: 0, bouclier: 0, coque: 0, moteurs: 0, soute: 0, missiles: 0, tracteur: 0, drone: 0 });
 const newGame = () => ({
-  v: 2, credits: 600, ship: 'pie', owned: ['pie'], up: UP_ZERO(), cargo: {},
+  v: 2, credits: 600, ship: 'pie', paint: 'origine', paints: ['origine'], weapon: 'laser', weapons: ['laser'], level: 1, xp: 0, points: 0, skills: {}, inv: [], ach: {}, logs: [], owned: ['pie'], up: UP_ZERO(), cargo: {},
   story: 0, active: true, step: 0, data: {}, contract: null, contractSeq: 0,
   station: 'port', hull: null, track: 'story',
-  stats: { kills: 0, earned: 0, deaths: 0, time: 0, contracts: 0 }, flags: {}
+  stats: { kills: 0, earned: 0, deaths: 0, time: 0, contracts: 0, bosses: 0, perfect: 0, rocks: 0, aces: 0, legend: 0, landed: {} }, flags: {}
 });
 let G = newGame();
 let ST = shipStats(G.ship, G.up);
@@ -24,7 +24,9 @@ function loadSave() {
     const s = JSON.parse(store.get(SAVE_KEY));
     if (!s || s.v !== 2 || !SHIPS[s.ship]) return null;
     const base = newGame();
-    return Object.assign(base, s, { up: Object.assign(UP_ZERO(), s.up), stats: Object.assign(base.stats, s.stats), flags: s.flags || {} });
+    const stats = Object.assign(base.stats, s.stats);
+    stats.landed = stats.landed || {};
+    return Object.assign(base, s, { up: Object.assign(UP_ZERO(), s.up), stats, flags: s.flags || {} });
   } catch { return null; }
 }
 
@@ -57,7 +59,9 @@ let shieldPulse = 0;
 
 function applyShip() {
   ST = shipStats(G.ship, G.up);
-  buildPlayerShip(G.ship, G.up);
+  applyProgress();
+  if (G.arena) applyArena();
+  buildPlayerShip(G.ship, G.up, G.paint);
   shieldBubble.scale.setScalar(G.ship === 'atlas' ? 1.35 : 1);
   player.hull = Math.min(player.hull, ST.hull);
   player.shield = Math.min(player.shield, ST.shield);
@@ -80,11 +84,12 @@ function steering() {
     const l = Math.hypot(mx, my), dead = .07;
     if (l > dead) { const k = Math.pow(Math.min(1, (l - dead) / (1 - dead)), 1.3) / l; x = mx * k; y = my * k; }
   }
+  if (pad.x || pad.y) { x = pad.x; y = pad.y; }
   return {
     x, y,
-    roll: (isDown('KeyD') ? 1 : 0) - (isDown('KeyA') ? 1 : 0),
-    boost: input.boost || isDown('ShiftLeft', 'ShiftRight'),
-    fire: input.fire || input.mouseFire || isDown('Space')
+    roll: (isDown('KeyD') ? 1 : 0) - (isDown('KeyA') ? 1 : 0) + pad.roll,
+    boost: input.boost || pad.boost || isDown('ShiftLeft', 'ShiftRight'),
+    fire: input.fire || input.mouseFire || pad.fire || isDown('Space')
   };
 }
 
@@ -111,6 +116,7 @@ function hostilesNear(range) {
 }
 function toggleCruise() {
   if (env !== 'space' || mode !== 'flight') return;
+  if (G.arena) { toast('Pas de croisière dans l’arène'); Sound.fx.deny(); return; }
   if (player.cruise !== 'off') { player.auto = null; dropCruise('Croisière coupée'); return; }
   if (hostilesNear(800)) { toast('Croisière impossible : hostiles à proximité'); Sound.fx.deny(); return; }
   player.cruise = 'spool'; player.cruiseT = 0;
@@ -196,7 +202,7 @@ function levelShip(dt, rate) {
 }
 function fly(dt, inp) {
   const surface = env === 'surface';
-  const turn = ST.agility * (player.cruise === 'on' ? .45 : 1);
+  const turn = ST.agility * (player.cruise === 'on' ? .45 : 1) * settings.sens;
   if (isDown('KeyW')) player.throttle = Math.min(1, player.throttle + dt * .8);
   if (isDown('KeyS')) player.throttle = Math.max(0, player.throttle - dt * .8);
   if (player.auto) { inp.x = inp.y = 0; }
@@ -215,10 +221,12 @@ function fly(dt, inp) {
   player.q.normalize();
 
   updateCruise(dt);
-  const boostOn = inp.boost && player.boost > 1 && player.cruise === 'off';
+  updateDodge(dt);
+  const turbo = buffed('turbo');
+  const boostOn = (inp.boost || turbo) && player.boost > 1 && player.cruise === 'off';
   if (boostOn && !player.boosting) Sound.fx.missile();
   player.boosting = boostOn;
-  player.boost = clamp(player.boost + (boostOn ? -30 : 16) * dt, 0, ST.boost);
+  player.boost = clamp(player.boost + (turbo ? 0 : boostOn ? -30 : 16) * dt, 0, ST.boost);
   forwardOf(player.q, fwdV);
   if (player.cruise === 'on') player.vel.copy(fwdV).multiplyScalar(player.cruiseV);
   else {
@@ -234,22 +242,34 @@ function fly(dt, inp) {
 function drawShip(dt, time) {
   shipRoot.position.copy(player.pos);
   shipRoot.quaternion.copy(player.q);
-  shipBody.rotation.z = damp(shipBody.rotation.z, player.yr * .42, 6, dt);
+  bank = damp(bank, player.yr * .42, 6, dt);
+  shipBody.rotation.z = bank + (mode === 'flight' ? dodge.roll : 0);
+  shipBody.visible = !(settings.view === 'cockpit' && mode === 'flight');
   shipBody.rotation.x = damp(shipBody.rotation.x, player.pr * .09, 6, dt);
   const thrust = mode === 'flight' ? (player.boosting ? 1 : player.cruise === 'on' ? 1 : player.throttle) : mode === 'landed' ? .03 : .45;
   const boost = player.cruise === 'on' || player.boosting ? 1 : 0;
   updateFlames(time, thrust, damp(flameMat.uniforms.uBoost.value, boost, 5, dt));
-  if (mode !== 'landed') emitExhaust(dt, boost, player.cruise === 'on' ? tmp4.set(0, 0, 0).copy(player.vel) : player.vel);
+  updateRig(dt, time);
+  if (mode !== 'landed' && shipBody.visible) emitExhaust(dt, boost, player.cruise === 'on' ? tmp4.set(0, 0, 0).copy(player.vel) : player.vel);
 }
 const camQ = new Quat();
+let bank = 0;
 function chaseCamera(dt, snap) {
-  if (snap) camQ.copy(player.q); else camQ.slerp(player.q, 1 - Math.exp(-7 * dt));
+  const cockpitView = settings.view === 'cockpit';
+  if (snap) camQ.copy(player.q); else camQ.slerp(player.q, 1 - Math.exp(-(cockpitView ? 20 : 7) * dt));
   const portrait = innerHeight > innerWidth;
   const far = player.cruise === 'on' ? 1.4 : player.boosting ? 1.1 : 0;
-  const d = (portrait ? 11 : 8.4) * (G.ship === 'atlas' ? 1.2 : 1) + far;
-  camera.position.set(0, portrait ? 2.6 : 2.0, d).applyQuaternion(camQ).add(player.pos);
-  camera.quaternion.copy(camQ);
-  const fov = (portrait ? 74 : 62) + (player.boosting ? 9 : 0) + (player.cruise === 'on' ? 17 : player.cruise === 'spool' ? -4 : 0);
+  if (cockpitView) {
+    camera.position.copy(shipDef.cockpit).multiplyScalar(shipDef.scale).applyQuaternion(player.q).add(player.pos);
+    camera.quaternion.copy(camQ);
+    if (dodge.t > 0) camera.rotateZ(-dodge.dir * .5 * Math.sin(Math.PI * clamp(1 - dodge.t / DODGE_T, 0, 1)));
+  } else {
+    const wide = settings.view === 'far' ? 1.75 : 1;
+    const d = ((portrait ? 11 : 8.4) * (G.ship === 'atlas' ? 1.2 : 1) + far) * wide;
+    camera.position.set(0, (portrait ? 2.6 : 2.0) * wide, d).applyQuaternion(camQ).add(player.pos);
+    camera.quaternion.copy(camQ);
+  }
+  const fov = (portrait ? 74 : 62) + (cockpitView ? 6 : 0) + (player.boosting ? 9 : 0) + (player.cruise === 'on' ? 17 : player.cruise === 'spool' ? -4 : 0);
   camera.fov = snap ? fov : damp(camera.fov, fov, 3.5, dt);
   camera.updateProjectionMatrix();
 }
@@ -262,8 +282,9 @@ function orbitCamera(center, radius, height, angle, lookUp = 0) {
 
 /* ---------- Dégâts ---------- */
 const DIFFICULTY = { easy: .5, normal: 1, hard: 1.7 };
-function damagePlayer(dmg) {
+function damagePlayer(dmg, from) {
   if (!player.alive || player.invuln > 0 || mode !== 'flight' || G.flags.god) return;
+  if (from) damageFrom(from);
   dmg *= DIFFICULTY[settings.difficulty] || 1;
   player.shieldDelay = 4.4 - G.up.bouclier * .4;
   let rest = dmg;

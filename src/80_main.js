@@ -220,6 +220,7 @@ function landed() {
   vibrate(30);
   stationAngle = Math.atan2(camera.position.x, camera.position.z);
   syncTasks();
+  note('landed', planetHere.id);
   const story = taskOf('story'), contract = taskOf('contract');
   const wanted = [story, contract].some(t => t && t.type === 'land' && t.planet === planetHere.id);
   const contractFull = contract?.type === 'land' && contract.planet === planetHere.id && contract.load && cargoFree() < contract.load[1];
@@ -276,6 +277,7 @@ function showDead() {
   $('deadtext').textContent = `La capsule de survie vous ramène à ${stationById(G.station).name}. L’assurance prélève ${fmt(deathCost)} CR et remet le vaisseau à neuf.`;
   show('dead', true);
 }
+function showDeadScreen() { if (G.arena) arenaOver(); else showDead(); }
 function respawn() {
   show('dead', false);
   G.credits -= deathCost;
@@ -292,6 +294,8 @@ function resetWorld() {
   if (env !== 'space') { setEnv('space'); disposeSurface(); }
   deadRocks.clear(); rockDamage.clear(); lastRockBuild.set(1e9, 0, 0);
   for (const c of chunks) c.alive = false;
+  clearCrates();
+  events.t = 50; dodge.t = dodge.cd = dodge.roll = 0;
   Object.assign(fx, { trauma: 0, flash: 0, aberr: 0, slow: 0, damage: 0, heat: 0, fade: 0, warp: 0 });
   Object.assign(player, { alive: true, boosting: false, pr: 0, yr: 0, rr: 0, invuln: 1, shieldDelay: 0, fireT: 0, missileT: 0, cruise: 'off', auto: null, throttle: .6 });
   player.vel.set(0, 0, 0);
@@ -299,7 +303,7 @@ function resetWorld() {
   cine = null; loadingCargo = null; pendingDest = null;
   bannerDur = 0; toastT = 0;
   $('banner').style.opacity = 0; $('toast').classList.remove('show');
-  for (const id of ['title', 'pause', 'help', 'dead', 'choice', 'ending', 'map']) show(id, false);
+  for (const id of ['title', 'pause', 'help', 'dead', 'choice', 'ending', 'map', 'pilot', 'perks', 'arenaover']) show(id, false);
   closeStation();
   setAction(null);
 }
@@ -404,7 +408,7 @@ function updateTractor(dt) {
 /* ============================================================ Action contextuelle */
 function contextAction() {
   if (mode === 'landed') return loadingCargo ? null : ['DÉCOLLER', takeOff];
-  if (mode !== 'flight' || !player.alive) return null;
+  if (mode !== 'flight' || !player.alive || G.arena) return null;
   if (env === 'surface') {
     const dist = Math.hypot(player.pos.x, player.pos.z);
     if (dist < 140 && player.pos.y < 240) return enemies.some(e => e.guard) ? null : ['SE POSER', startLanding];
@@ -419,7 +423,7 @@ function contextAction() {
 
 /* ============================================================ Simulation */
 function step(dt) {
-  if (mode === 'pause' || mode === 'map') { updateMessages(0); return; }
+  if (mode === 'pause' || mode === 'map' || mode === 'perk' || mode === 'pilot') { updateMessages(0); return; }
   let k = 1;
   if (fx.slow > 0) { fx.slow -= dt; k = .3; }
   const gdt = dt * k;
@@ -443,6 +447,8 @@ function step(dt) {
     updateEnemies(gdt);
     updateBoss(gdt, dt);
     updateTasks(gdt);
+    updateArena(gdt);
+    updateEvents(gdt);
     if (mode === 'flight') chaseCamera(gdt);
     G.stats.time += dt;
   } else if (mode === 'cine') {
@@ -456,15 +462,16 @@ function step(dt) {
   } else if (mode === 'station') {
     stationAngle += dt * .035;
     const s = stationObj(dockedAt);
-    orbitCamera(s.pos, s.radius * 3.2 + 95, s.radius * .9 + 26, stationAngle);
+    if (admire) admireCamera(dt);
+    else orbitCamera(s.pos, s.radius * 3.2 + 95, s.radius * .9 + 26, stationAngle);
     fx.lookShift = 1;
   } else if (mode === 'title') titleCamera();
   else if (mode === 'dead') {
     deadT += dt;
     updateEnemies(gdt); updateBoss(gdt, dt);
     camera.position.addScaledVector(tmp.set(0, 0, 1).applyQuaternion(camera.quaternion), dt * 3);
-    if (deadT > 2.6 && $('dead').classList.contains('hidden')) showDead();
-  } else if (mode === 'choice' || mode === 'ending') {
+    if (deadT > 2.6 && $('dead').classList.contains('hidden')) showDeadScreen();
+  } else if (mode === 'choice' || mode === 'ending' || mode === 'arenaover') {
     stationAngle += dt * .2;
     orbitCamera(player.pos, 18, 5, Math.atan2(-player.pos.x, -player.pos.z) + Math.sin(stationAngle) * .7);
   }
@@ -477,6 +484,7 @@ function step(dt) {
   updateMissiles(gdt);
   updateBuddy(gdt);
   drawShip(gdt, worldTime);
+  updateProgress(gdt);
   updateExplosions(gdt);
   sparks.update(gdt);
   exhaust.update(gdt);
@@ -499,7 +507,8 @@ function updateScreenFx(dt) {
   fx.trauma = Math.max(0, fx.trauma - dt * 1.25);
   fx.flash *= Math.exp(-4.5 * dt);
   fx.aberr *= Math.exp(-3 * dt);
-  const warp = mode === 'flight' && player.cruise === 'on' ? clamp(player.cruiseV / ST.cruise, 0, 1) : mode === 'flight' && player.boosting ? .22 : 0;
+  const jumping = G.arena && G.arena.phase === 'jump';
+  const warp = jumping ? 1 : mode === 'flight' && player.cruise === 'on' ? clamp(player.cruiseV / ST.cruise, 0, 1) : mode === 'flight' && player.boosting ? .22 : 0;
   fx.warp = damp(fx.warp, warp, 3, dt);
   camera.updateMatrixWorld();
 
@@ -568,6 +577,7 @@ function render() {
   u.uDamage.value = fx.damage; u.uHeat.value = fx.heat; u.uFade.value = fx.fade;
   composer.render();
 }
+let camHook = null;
 let last = performance.now(), fpsAcc = 0, fpsN = 0, warm = 0;
 function frame(now) {
   requestAnimationFrame(frame);
@@ -582,12 +592,16 @@ function frame(now) {
     $('fps').textContent = `${Math.round(fps)} i/s · ${Math.round(resScale * 100)} %`;
   }
   const dt = Math.min(.05, real);
+  pollGamepad(dt);
   step(dt);
+  updateCockpit(dt);
+  if (camHook) camHook(camera);
   render();
   updateHud(dt);
   drawMarkers();
   if (mode === 'flight' || mode === 'landed') drawRadar();
   updatePopups(dt);
+  updateFeedback(mode === 'pause' || mode === 'map' || mode === 'perk' || mode === 'pilot' ? 0 : dt);
 }
 
 /* ============================================================ Entrées */
@@ -729,7 +743,7 @@ if (location.hash.includes('debug')) window.__game = {
   get G() { return G; }, get mode() { return mode; }, get env() { return env; }, get planet() { return planetHere; },
   player, input, RT, enemies, boss, comms, items, chunks, fx, settings, stations: stationObjs, planets: PLANETS,
   spawnEnemy, spawnBoss, renderer, Sound, get rocks() { return rocks; }, get mines() { return mines; }, get lock() { return lockTarget; }, get ally() { return ally; }, get st() { return ST; },
-  step, taskMarks, taskOf, doAction, contextAction, engageAutopilot, toDestination, destinations, stationAction, renderStation, contractOffers,
+  camera, shipRoot, shipBody, rig, set camHook(f) { camHook = f; }, applyShip, damagePlayer, startArena, openPilot, closePilot, pilotAction, setAdmire, tryDodge, startEvent, gainXP, spawnLoot, crates, choosePerk, logPos, spawnEnemy, makeAce, step, taskMarks, taskOf, doAction, contextAction, engageAutopilot, toDestination, destinations, stationAction, renderStation, contractOffers,
   undock, closeEnding, respawn, startNewGame, continueGame, showTitle, fireMissile, toggleCruise, syncTasks,
   sim(seconds, fn, dt = 1 / 30) { for (let t = 0; t < seconds; t += dt) { if (fn && fn(dt) === false) return false; step(dt); } return true; }
 };

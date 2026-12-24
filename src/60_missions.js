@@ -70,9 +70,10 @@ function completeTask(rt) {
     const c = G.contract;
     c.stage++; c.data = {};
     if (c.stage >= c.stages.length) {
-      earn(c.reward);
+      const pay = Math.round(c.reward * rewardK());
+      earn(pay); gainXP(120);
       G.contract = null; G.contractSeq++; G.stats.contracts++;
-      banner('CONTRAT REMPLI', `+ ${fmt(c.reward)} CR`, '#4dffa6', 3200);
+      banner('CONTRAT REMPLI', `+ ${fmt(pay)} CR`, '#4dffa6', 3200);
       Sound.fx.cash();
     } else { banner('ÉTAPE VALIDÉE', c.stages[c.stage].text, '#4dffa6', 2400); Sound.fx.clear(); }
   }
@@ -80,10 +81,11 @@ function completeTask(rt) {
   saveGame();
 }
 function completeChapter() {
-  const c = chapter();
-  earn(c.reward);
+  const c = chapter(), pay = Math.round(c.reward * rewardK());
+  earn(pay);
   Sound.fx.cash();
-  banner('MISSION ACCOMPLIE', `${c.title} : + ${fmt(c.reward)} CR`, '#ffb23e', 4200);
+  banner('MISSION ACCOMPLIE', `${c.title} : + ${fmt(pay)} CR`, '#ffb23e', 4200);
+  gainXP(260);
   say(c.outro);
   G.story++; G.step = 0; G.active = false; G.data = {};
   G.track = G.contract ? 'contract' : 'story';

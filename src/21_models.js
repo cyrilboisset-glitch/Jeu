@@ -3,9 +3,9 @@ const C = {                       // couleurs de sommets : coques sombres, néon
   H1: [.30, .31, .44], H2: [.62, .58, .68], H3: [.09, .09, .14], HR: [.42, .16, .26],
   CY: [.1, 2.3, 2.9], MG: [3.0, .12, 1.8], OR: [3.0, .95, .08], RD: [3.2, .2, .15], WH: [2.6, 2.4, 3.0], GN: [.2, 2.2, 1.0]
 };
-function hullMaterial(rim = [0, 0, 0]) {   // liseré coloré ; l'excédent de couleur d'instance (> 1) devient un flash d'impact
+function hullMaterial(rim = [0, 0, 0], dens = 1, lights = 0) {   // liseré coloré ; l'excédent de couleur d'instance (> 1) devient un flash d'impact
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .72, roughness: .36 });
-  addPanelLines(mat);
+  addPanelLines(mat, dens, lights);
   const base = mat.onBeforeCompile;
   const uRim = { value: new THREE.Color(...rim) };
   mat.onBeforeCompile = sh => {
@@ -20,6 +20,8 @@ function hullMaterial(rim = [0, 0, 0]) {   // liseré coloré ; l'excédent de c
   return mat;
 }
 const neonMaterial = () => new THREE.MeshBasicMaterial({ vertexColors: true });
+const bossNeon = neonMaterial();                      // néons des cuirassés : vus de très près, ils ne doivent pas tout brûler
+bossNeon.color.setScalar(.34);
 
 function paint(geo, color) {
   const g = geo.index ? geo.toNonIndexed() : geo;
@@ -36,20 +38,26 @@ const hoop = (r, t, x, y, z, seg = 32) => new THREE.TorusGeometry(r, t, 6, seg).
 /* ---------- Ennemis (nez vers +Z, vers le joueur) ---------- */
 function droneModel() {          // « Frelon »
   const h = [], n = [];
-  h.push(paint(loft([{ z: -.8, w: .12, h: .1, y: 0 }, { z: -.2, w: .36, h: .25, y: 0 }, { z: .4, w: .24, h: .18, y: 0 }, { z: 1.1, w: .02, h: .02, y: 0 }]), C.H2));
+  const sec = [{ z: -.8, w: .12, h: .1, y: 0 }, { z: -.2, w: .36, h: .25, y: 0 }, { z: .4, w: .24, h: .18, y: 0 }, { z: 1.1, w: .02, h: .02, y: 0 }];
+  h.push(paint(loft(sec), C.H2));
+  enemyDetail(h, n, { sec, seed: 201, count: 34, size: .9, wings: [[[[.2, -.2], [1.2, -.55], [1.34, .8], [.95, .12], [.22, .4]], .045, 12]],
+    nozzles: [[-.2, 0, -.72, .12], [.2, 0, -.72, .12]], cannons: [[-.62, -.07, 1.05, .65, .028], [.62, -.07, 1.05, .65, .028]] });
   for (const s of [-1, 1]) {
     h.push(paint(plate([[s*.2, -.2], [s*1.2, -.55], [s*1.34, .8], [s*.95, .12], [s*.22, .4]], .07), C.HR));
     h.push(paint(box(.07, .5, .42, s*.28, .24, -.45, -s*.5), C.H1));
     n.push(paint(bar([s*1.2, 0, -.55], [s*1.34, 0, .8], .04), C.MG));
     n.push(paint(bar([s*.24, .05, .38], [s*.94, .05, .13], .024), C.MG));
-    n.push(paint(ball(.14, s*.2, 0, -.72), C.OR));
+    h.push(paint(bar([s*.62, -.04, .1], [s*.62, -.07, .5], .03), C.H3));
   }
-  n.push(paint(ball(.22, 0, .13, .48), C.MG));
+  n.push(paint(ball(.17, 0, .15, .46), C.MG), paint(hoop(.2, .02, 0, .15, .44, 18), C.OR));
   return model(h, n);
 }
 function fighterModel() {        // « Faucheur »
   const h = [], n = [];
-  h.push(paint(loft([{ z: -1.2, w: .28, h: .22, y: 0 }, { z: -.4, w: .66, h: .48, y: 0 }, { z: .55, w: .48, h: .38, y: .02 }, { z: 1.15, w: .12, h: .1, y: 0 }]), C.H1));
+  const sec = [{ z: -1.2, w: .28, h: .22, y: 0 }, { z: -.4, w: .66, h: .48, y: 0 }, { z: .55, w: .48, h: .38, y: .02 }, { z: 1.15, w: .12, h: .1, y: 0 }];
+  h.push(paint(loft(sec), C.H1));
+  enemyDetail(h, n, { sec, seed: 301, count: 60, size: 1.3, wings: [[[[.4, -.7], [1.75, -.4], [2.0, .5], [1.35, 2.0], [1.4, .6], [.45, .25]], .11, 26]],
+    nozzles: [[-.3, 0, -1.2, .19], [.3, 0, -1.2, .19], [-1.05, -.14, -.35, .13], [1.05, -.14, -.35, .13]], cannons: [[-.72, -.2, 1.5, 1.0, .05], [.72, -.2, 1.5, 1.0, .05]] });
   h.push(paint(loft([{ z: -.7, w: .1, h: .1, y: .42 }, { z: 0, w: .24, h: .24, y: .48 }, { z: .5, w: .05, h: .05, y: .36 }]), C.H2));
   for (const s of [-1, 1]) {
     h.push(paint(plate([[s*.4, -.7], [s*1.75, -.4], [s*2.0, .5], [s*1.35, 2.0], [s*1.4, .6], [s*.45, .25]], .2), C.H2));
@@ -59,15 +67,30 @@ function fighterModel() {        // « Faucheur »
     n.push(paint(bar([s*1.76, .08, -.4], [s*2.0, .08, .5], .04), C.OR));
     n.push(paint(bar([s*1.95, .82, -.15], [s*1.6, -.1, -.15], .028), C.OR));
     n.push(paint(ball(.11, s*1.05, -.14, 1.02), C.RD));
-    n.push(paint(ball(.14, s*.3, 0, -1.2), C.OR));
+    h.push(paint(bar([s*.45, -.12, .2], [s*.72, -.2, .9], .045), C.H3), paint(box(.08, .1, .7, s*.72, -.14, .7), C.H2));
+    h.push(paint(tube([[.001, .1], [.17, .3], [.19, .75], [.1, .9]], s*.55, .05, -.5, 10), C.H2));
+    n.push(paint(hoop(.19, .022, s*.55, .05, .15, 16), C.MG));
   }
-  n.push(paint(ball(.3, 0, .14, .92), C.OR), paint(hoop(.27, .025, 0, .1, .98, 20), C.RD));
+  n.push(paint(ball(.24, 0, .14, .92), C.OR), paint(hoop(.27, .025, 0, .1, .98, 20), C.RD));
+  for (let i = 0; i < 3; i++) h.push(paint(box(.5 - i * .09, .045, .06, 0, .46 - i * .01, -.55 - i * .16), C.H3));
   return model(h, n);
 }
 function bomberModel() {         // « Manta »
   const h = [], n = [];
   h.push(paint(plate([[0, 1.7], [1.4, 1.05], [3.4, -.2], [3.75, -1.25], [1.9, -.85], [.9, -1.7], [0, -1.35], [-.9, -1.7], [-1.9, -.85], [-3.75, -1.25], [-3.4, -.2], [-1.4, 1.05]], .28, 0, .06), C.H1));
-  h.push(paint(loft([{ z: -1.55, w: .55, h: .35, y: 0 }, { z: -.5, w: 1.15, h: .8, y: .05 }, { z: .7, w: .9, h: .64, y: 0 }, { z: 1.85, w: .22, h: .16, y: 0 }]), C.H2));
+  const sec = [{ z: -1.55, w: .55, h: .35, y: 0 }, { z: -.5, w: 1.15, h: .8, y: .05 }, { z: .7, w: .9, h: .64, y: 0 }, { z: 1.85, w: .22, h: .16, y: 0 }];
+  h.push(paint(loft(sec), C.H2));
+  const deck = [[.95, -1.4], [1.75, -.75], [3.45, -1.05], [3.2, -.3], [1.35, .9], [.95, .9]];
+  enemyDetail(h, n, { sec, seed: 401, count: 90, size: 1.9, wings: [[deck, .17, 44], [deck, -.17, 20]],
+    nozzles: [[-.34, .06, -1.55, .27], [.34, .06, -1.55, .27], [-1.55, -.16, -.68, .18], [1.55, -.16, -.68, .18]], cannons: [[-.55, -.34, 2.2, 1.2, .07], [.55, -.34, 2.2, 1.2, .07]] });
+  for (const s of [-1, 1]) {                                     // tourelles dorsales, conduites et dérives
+    h.push(paint(new THREE.CylinderGeometry(.27, .34, .16, 10).translate(s*1.35, .23, .15), C.H3), paint(new THREE.SphereGeometry(.22, 12, 6, 0, TAU, 0, Math.PI / 2).translate(s*1.35, .3, .15), C.H2));
+    for (const dx of [-.07, .07]) h.push(paint(bar([s*1.35 + dx, .38, .2], [s*1.35 + dx, .38, .85], .035), C.H3));
+    n.push(paint(ball(.06, s*1.35, .5, .12), C.RD), paint(hoop(.3, .02, 0, 0, 0, 20).rotateX(Math.PI / 2).translate(s*1.35, .32, .15), C.OR));
+    h.push(paint(bar([s*.9, .2, -1.0], [s*2.6, .17, -.75], .05), C.H3), paint(bar([s*.6, .55, -1.0], [s*.75, .4, .6], .06), C.H3));
+    h.push(paint(box(.1, .75, .8, s*3.25, .42, -.8, -s*.3), C.HR));
+    n.push(paint(bar([s*3.36, .76, -1.15], [s*3.36, .76, -.45], .03), C.MG));
+  }
   h.push(paint(loft([{ z: -.9, w: .2, h: .14, y: .8 }, { z: -.1, w: .46, h: .34, y: .9 }, { z: .7, w: .1, h: .08, y: .68 }]), C.H1));
   for (const s of [-1, 1]) {
     for (const x of [1.55, 2.55]) {
@@ -167,8 +190,8 @@ function irisMaterial() {
 }
 
 /* ---------- Boss 1 : « LÉVIATHAN », cuirassé ---------- */
-function meshPair(group, hull, neon, rim) {
-  const hm = hullMaterial(rim), mh = new THREE.Mesh(mergeGeometries(hull), hm), mn = new THREE.Mesh(mergeGeometries(neon), neonMaterial());
+function meshPair(group, hull, neon, rim, dens, lights, glow) {
+  const hm = hullMaterial(rim, dens, lights), mh = new THREE.Mesh(mergeGeometries(hull), hm), mn = new THREE.Mesh(mergeGeometries(neon), glow || neonMaterial());
   group.add(mh, mn);
   return hm;
 }
@@ -189,7 +212,8 @@ function leviathanModel() {
     n.push(paint(bar([s*2.9, .3, 1.95], [s*2.32, .3, 4.22], .065), C.RD), paint(bar([s*2.32, .3, 4.22], [s*1.47, .3, 6.02], .065), C.RD));
     n.push(paint(bar([s*7.55, 2.35, -1.4], [s*8.22, -.3, -1.3], .06), C.MG));
     n.push(paint(bar([s*1.1, 1.62, -.4], [s*2.0, 1.15, -3.4], .045), C.CY), paint(bar([s*2.4, .42, -.55], [s*6.6, .42, -1.3], .04), C.CY));
-    n.push(paint(ball(.42, s*6.9, -.35, .32), C.OR), paint(hoop(.5, .06, s*6.9, -.35, .2, 20), C.MG));
+    h.push(paint(hoop(.42, .09, s*6.9, -.35, .34, 20), C.H2));
+    n.push(paint(ball(.2, s*6.9, -.35, .34), C.OR), paint(hoop(.5, .045, s*6.9, -.35, .2, 20), C.MG), paint(hoop(.29, .025, s*6.9, -.35, .42, 18), C.OR));
     n.push(paint(ball(.3, s*1.45, -.12, 6.05), C.RD));
     for (let i = 0; i < 6; i++) n.push(paint(box(.16, .09, .1, s*(.95 - i*.06), 2.2 - i*.05, -2.4 + i*.36), C.CY));
     for (let i = 0; i < 4; i++) n.push(paint(ball(.3, s*(.55 + i*.55), .05 - (i % 2)*.5, -6.15 + i*.45), C.OR));
@@ -200,7 +224,7 @@ function leviathanModel() {
     h.push(paint(box(.18 + Math.abs(k(3.7)) * .5, .1 + Math.abs(k(5.1)) * .25, .2 + Math.abs(k(9.3)) * .7, x, Math.abs(x) < 2 ? 1.55 : .12, z), i % 3 ? C.H3 : C.H2));
   }
   const group = new THREE.Group();
-  meshPair(group, h, n, [.4, .03, .22]);
+  meshPair(group, h, n, [.13, .01, .07], 1.1, .1, bossNeon);
   const turrets = [-1, 1].map(() => {
     const g = new THREE.Group(), th = [], tn = [];
     th.push(paint(new THREE.CylinderGeometry(1.15, 1.35, .7, 12).translate(0, -.5, 0), C.H2));
@@ -210,7 +234,7 @@ function leviathanModel() {
       tn.push(paint(ball(.11, x, .12, 2.22), C.RD));
     }
     tn.push(paint(hoop(1.2, .07, 0, 0, 0, 36).rotateX(Math.PI / 2).translate(0, -.14, 0), C.OR), paint(ball(.2, 0, .7, .45), C.MG));
-    const mat = meshPair(g, th, tn, [.55, .16, .01]);
+    const mat = meshPair(g, th, tn, [.22, .065, .004], 1, 0, bossNeon);
     group.add(g);
     return { group: g, mat };
   });
@@ -243,7 +267,7 @@ function oracleModel() {
     h.push(paint(box(.5, .9, .9, Math.cos(a) * 2.7, Math.sin(a) * 2.7, -.3, a - Math.PI / 2), C.H3));
   }
   const group = new THREE.Group();
-  meshPair(group, h, n, [.05, .5, .9]);
+  meshPair(group, h, n, [.016, .16, .3], 1, .08, bossNeon);
 
   const rh = [paint(new THREE.TorusGeometry(5, .34, 8, 72), C.H2)], rn = [];
   for (const r of [4.55, 5.45]) rn.push(paint(new THREE.TorusGeometry(r, .04, 6, 96), r < 5 ? C.CY : C.MG));
@@ -254,8 +278,8 @@ function oracleModel() {
   }
   const ring = new THREE.Group(), spin = new THREE.Group();   // « ring » forme l'ellipse, « spin » tourne dedans
   ring.add(spin);
-  meshPair(spin, rh, rn, [.05, .5, .9]);
-  const outer = new THREE.Mesh(paint(new THREE.TorusGeometry(7.6, .09, 6, 120), C.CY), neonMaterial());
+  meshPair(spin, rh, rn, [.016, .16, .3], 1, 0, bossNeon);
+  const outer = new THREE.Mesh(paint(new THREE.TorusGeometry(7.6, .09, 6, 120), C.CY), bossNeon);
   group.add(ring, outer);
 
   const turrets = [0, 1, 2, 3].map(() => {
@@ -263,7 +287,7 @@ function oracleModel() {
     th.push(paint(new THREE.OctahedronGeometry(1.05, 0), C.H1), paint(hoop(.95, .17, 0, 0, .1, 8), C.H2));
     th.push(paint(tube([[.001, 0], [.3, 0], [.22, 1.25], [.32, 1.35], [.001, 1.35]], 0, 0, .3, 8), C.H3));
     tn.push(paint(hoop(.95, .04, 0, 0, .3, 8), C.OR), paint(ball(.22, 0, 0, 1.7), C.RD), paint(hoop(.4, .04, 0, 0, 1.0, 16), C.MG));
-    const mat = meshPair(g, th, tn, [1.2, .06, .5]);
+    const mat = meshPair(g, th, tn, [.4, .02, .17], 1, 0, bossNeon);
     group.add(g);
     return { group: g, mat };
   });

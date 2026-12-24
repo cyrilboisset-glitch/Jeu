@@ -56,6 +56,16 @@ const buyPrice = (station, good) => Math.round(GOODS[good].base * MARKET[station
 const sellPrice = (station, good) => Math.round(GOODS[good].base * MARKET[station][good] * .9);
 
 /* ============================================================ Vaisseaux et améliorations */
+/* peintures : coque, blindage, accent, néons (RVB HDR) et traînées */
+const PAINTS = [
+  { id: 'origine', name: 'Livrée de Sacha', price: 0, hull: 0x77849f, armor: 0xbcc7dc, accent: 0x9c3858, neon: [.1, 2.6, 3.2], neon2: [3.2, .15, 2.0] },
+  { id: 'nuit', name: 'Nuit noire', price: 2000, hull: 0x1d2230, armor: 0x3b4358, accent: 0x1a1d27, neon: [.1, 2.4, 3.4], neon2: [.6, .5, 3.6] },
+  { id: 'corsaire', name: 'Corsaire', price: 3500, hull: 0x32252a, armor: 0x8d2f2a, accent: 0xd1782a, neon: [3.4, 1.1, .1], neon2: [3.2, .2, .15], trail: [1, .35, .05] },
+  { id: 'glacier', name: 'Glacier', price: 3500, hull: 0xb9c6d8, armor: 0xf0f4fa, accent: 0x2b6f9e, neon: [.2, 2.2, 3.4], neon2: [.3, 1.2, 3.4], trail: [.3, .8, 1] },
+  { id: 'jungle', name: 'Ravitailleur', price: 5000, hull: 0x3c4a3a, armor: 0x7d8a62, accent: 0xc7a640, neon: [1.6, 3.0, .3], neon2: [3.0, 2.0, .1], trail: [.5, 1, .15] },
+  { id: 'or', name: 'Or d’Orphée', price: 15000, hull: 0x8a6420, armor: 0xf2c55c, accent: 0x2a2018, neon: [3.2, 2.2, .5], neon2: [3.2, .5, 1.6], trail: [1, .7, .15] },
+  { id: 'echo', name: 'Écho', price: -1, hint: 'Retrouvez les 8 journaux de Sacha', hull: 0x2a2150, armor: 0x8f7bd6, accent: 0x32d9b4, neon: [.3, 3.2, 2.2], neon2: [2.4, .4, 3.4], trail: [.2, 1, .7] }
+];
 const SHIPS = {
   pie:    { name: 'La Pie', price: 0, desc: 'Le vieux courrier de Sacha. Polyvalent et attachant.', hull: 100, shield: 80, speed: 115, agility: 1.0, cargo: 12, dmg: 1.0 },
   faucon: { name: 'Faucon', price: 24000, desc: 'Intercepteur : rapide, agile, frappe fort, petite soute.', hull: 130, shield: 130, speed: 150, agility: 1.35, cargo: 8, dmg: 1.35 },
@@ -93,6 +103,66 @@ function shipStats(id, up) {
 }
 
 /* ============================================================ Personnages */
+/* ============================================================ Armes, compétences, modules, trophées, journaux */
+const WEAPONS = [
+  { id: 'laser', name: 'Lasers jumelés', price: 0, rate: 1, dmg: 1, speed: 560, desc: 'Précis et rapides. Bons partout.' },
+  { id: 'eclateur', name: 'Éclateur', price: 7000, rate: 2.7, dmg: .6, speed: 500, life: .42, cone: .06, desc: 'Gerbe de plombs à courte portée. Ravage les essaims de drones.' },
+  { id: 'ions', name: 'Canon à ions', price: 16000, rate: 3.6, dmg: 3.6, speed: 430, desc: 'Salves lourdes qui traversent les cibles. Fait fondre les canonnières.' }
+];
+const SKILL_MAX = 5;
+const SKILLS = [
+  { id: 'armes', name: 'Artillerie', desc: '+6 % de dégâts par rang' },
+  { id: 'defense', name: 'Blindage', desc: '+8 % de bouclier et de coque par rang' },
+  { id: 'pilotage', name: 'Pilotage', desc: '+3 % de vitesse et esquive rechargée 9 % plus vite par rang' },
+  { id: 'butin', name: 'Fortune', desc: '+12 % de chances de butin et de meilleure qualité par rang' },
+  { id: 'commerce', name: 'Négoce', desc: '+5 % sur les primes et récompenses par rang' }
+];
+const RARITIES = [
+  { name: 'Commun', color: '#9fe0ff', k: 1, sell: 150 },
+  { name: 'Rare', color: '#5a8cff', k: 1.7, sell: 500 },
+  { name: 'Épique', color: '#ff3fd0', k: 2.6, sell: 1400 },
+  { name: 'Légendaire', color: '#ffa22e', k: 4, sell: 4000 }
+];
+const MODULES = {
+  focale:    { name: 'Focaliseur', stat: 'dmg', base: .07, text: v => `+${pct(v)} de dégâts` },
+  condens:   { name: 'Condensateur', stat: 'rate', base: .06, text: v => `+${pct(v)} de cadence` },
+  bobine:    { name: 'Bobine de flux', stat: 'shield', base: .09, text: v => `+${pct(v)} de bouclier` },
+  plaque:    { name: 'Plaque composite', stat: 'hull', base: .09, text: v => `+${pct(v)} de coque` },
+  injecteur: { name: 'Injecteur', stat: 'speed', base: .05, text: v => `+${pct(v)} de vitesse` },
+  gyro:      { name: 'Gyroscope', stat: 'dodge', base: .08, text: v => `esquive −${pct(v)} de recharge` },
+  nano:      { name: 'Nanorobots', stat: 'repair', base: .45, text: v => `répare ${v.toFixed(1).replace('.', ',')} point de coque par seconde` },
+  aimant:    { name: 'Récupérateur', stat: 'loot', base: .1, text: v => `+${pct(v)} de chances de butin` }
+};
+const pct = v => Math.round(v * 100) + ' %';
+const MODULE_SLOTS = 3, MODULE_MAX = 24;
+const ACHIEVEMENTS = [
+  { id: 'first', name: 'Baptême du feu', desc: 'Détruire un premier ennemi', reward: 200, test: g => g.stats.kills >= 1 },
+  { id: 'hunter', name: 'Chasse ouverte', desc: '50 ennemis détruits', reward: 1000, test: g => g.stats.kills >= 50 },
+  { id: 'ace', name: 'Terreur d’Orphée', desc: '200 ennemis détruits', reward: 4000, test: g => g.stats.kills >= 200 },
+  { id: 'perfect', name: 'Insaisissable', desc: '10 esquives parfaites', reward: 800, test: g => g.stats.perfect >= 10 },
+  { id: 'miner', name: 'Prospection', desc: '15 astéroïdes pulvérisés', reward: 600, test: g => g.stats.rocks >= 15 },
+  { id: 'explorer', name: 'Cartographie', desc: 'Se poser sur les 5 planètes', reward: 2000, test: g => Object.keys(g.stats.landed).length >= 5 },
+  { id: 'contracts', name: 'À son compte', desc: '10 contrats honorés', reward: 2500, test: g => g.stats.contracts >= 10 },
+  { id: 'rich', name: 'Pactole', desc: 'Détenir 20 000 crédits', reward: 1000, test: g => g.credits >= 20000 },
+  { id: 'named', name: 'Tête mise à prix', desc: 'Abattre un as pirate', reward: 1500, test: g => g.stats.aces >= 1 },
+  { id: 'legend', name: 'Chasse au trésor', desc: 'Trouver un module légendaire', reward: 1000, test: g => g.stats.legend >= 1 },
+  { id: 'boss', name: 'Géant abattu', desc: 'Détruire le Léviathan ou l’Oracle', reward: 2000, test: g => g.stats.bosses >= 1 },
+  { id: 'logs', name: 'La voix de Sacha', desc: 'Retrouver les 8 journaux', reward: 3000, test: g => g.logs.length >= 8 },
+  { id: 'arena', name: 'Dans l’arène', desc: 'Atteindre la vague 10 de l’arène', reward: 2000, test: () => arenaBest().wave >= 10 },
+  { id: 'story', name: 'L’héritage', desc: 'Terminer l’histoire', reward: 5000, test: g => !!g.flags.done }
+];
+/* journaux de Sacha : position calculée par rapport à un lieu connu */
+const LOGS = [
+  { id: 'l1', where: 'Près de Port Ambre', at: ['station', 'port', -650, 260, 520], text: 'Jour 1. J’ai racheté La Pie pour trois fois rien. Elle tire à gauche et elle sent le café brûlé. Je l’adore.' },
+  { id: 'l2', where: 'Autour de la Forge Noire', at: ['station', 'forge', 520, 380, -450], text: 'La Forge paie mal mais paie toujours. Si tu lis ça un jour : garde de quoi réparer avant de rêver à un nouveau vaisseau.' },
+  { id: 'l3', where: 'Sous le Repaire des Corbeaux', at: ['station', 'repaire', 420, -330, 380], text: 'Rook joue les brutes. Il a pleuré quand je l’ai tiré de son épave. Ne lui répète jamais que je l’ai noté.' },
+  { id: 'l4', where: 'En orbite de Cendre', at: ['planet', 'cendre', 900, 420, 640], text: 'Une chanson me trotte dans la tête depuis Ossane. Ce n’est pas moi qui l’ai inventée. Elle vient de la Clé.' },
+  { id: 'l5', where: 'Au large du Relais Boréal', at: ['station', 'relais', -700, 320, -520], text: 'Korda dit que ce qui dort sous la glace est plus vieux que le soleil. Il exagère. J’espère qu’il exagère.' },
+  { id: 'l6', where: 'Au-dessus d’Ossane', at: ['planet', 'ossane', -880, 520, 560], text: 'Les ruines de Tamar ne sont pas un tombeau. C’est un interrupteur. Quelqu’un a voulu éteindre quelque chose.' },
+  { id: 'l7', where: 'Près des anneaux de Colosse', at: ['station', 'citadelle', -900, 520, 760], text: 'Halden m’a proposé une fortune. J’ai dit non, puis j’ai couru. Si je disparais, tu sauras pourquoi.' },
+  { id: 'l8', where: 'Face au soleil, près de l’Oracle', at: ['site', 'oracle', 640, 300, 520], text: 'La Pie te reviendra. Tu vas râler, puis tu vas partir avec. C’est de famille. Prends soin de toi.' }
+];
+
 const CHARS = {
   echo:   { name: 'ÉCHO — IA de bord', color: '#27f3ff', pitch: 1.5 },
   mara:   { name: 'MARA VOSS — Port Ambre', color: '#ff9a2e', pitch: 1.05 },

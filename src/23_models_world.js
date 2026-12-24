@@ -18,8 +18,8 @@ function station(build, rim) {
   const group = new THREE.Group(), h = [], n = [];
   const spin = new THREE.Group(), sh = [], sn = [];
   const info = build(h, n, sh, sn);
-  meshPair(group, h, n, rim);
-  if (sh.length) { meshPair(spin, sh, sn, rim); group.add(spin); }
+  meshPair(group, h, n, rim, .34, .2);             // grandes plaques et rangées de hublots
+  if (sh.length) { meshPair(spin, sh, sn, rim, .34, .2); group.add(spin); }
   return { group, spin, ...info };
 }
 
@@ -150,7 +150,7 @@ function freighterModel() {       // le « Bellérophon »
   }
   h.push(paint(box(.3, 2.4, 1.2, 0, 2, 6.5), C.H1));
   n.push(paint(ball(.25, 0, 3.3, 6.5), C.RD));
-  meshPair(group, h, n, [.1, .7, .45]);
+  meshPair(group, h, n, [.1, .7, .45], .8, .06);
   return group;                  // nez vers -Z
 }
 function beaconModel(color) {

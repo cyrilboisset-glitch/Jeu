@@ -115,6 +115,7 @@ function spawnChunk(pos, good) {
 function destroyRock(r) {
   deadRocks.add(r.id);
   rocks.splice(rocks.indexOf(r), 1);
+  note('rock');
   if (r.ore !== 'plain') { const n = clamp(Math.round(r.r / 5), 2, 5); for (let i = 0; i < n; i++) spawnChunk(r.p, r.ore); }
   explode(r.p, clamp(r.r / 11, .5, 2), false);
   Sound.fx.boom(clamp(r.r / 14, .5, 1.6));

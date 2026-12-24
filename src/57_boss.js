@@ -88,7 +88,9 @@ function bossLaser(L) {
 function hurtBoss(part, dmg, at) {
   if (!boss.active || boss.phase !== 'fight') return;
   if (part.core && boss.shielded) { boss.shieldHit = 1; sparkAt(at, .2, .8, 1, 5, 25); Sound.fx.clink(); return; }
+  if (perk('crit') && Math.random() < .12 * perk('crit')) dmg *= 3;
   part.hp -= dmg; part.flash = 1;
+  hitFeedback(part, dmg, part.hp <= 0);
   sparkAt(at, 1, .6, .25, 3, 26);
   Sound.fx.hit();
   if (part.hp > 0) return;
@@ -96,7 +98,8 @@ function hurtBoss(part, dmg, at) {
   if (part.core) { killBoss(); return; }
   part.turret.group.visible = false;
   explode(part.p, 4.5, true); Sound.fx.boom(2);
-  fx.trauma = 1; earn(600); popup('+600 CR', part.p, '#ff9a2e');
+  fx.trauma = 1;
+  if (!G.arena) { earn(600); popup('+600 CR', part.p, '#ff9a2e'); }
   if (boss.parts.every(p => p.core || !p.alive)) {
     boss.shielded = false; boss.attackT = 2;
     banner('NOYAU EXPOSÉ', boss.kind === 'leviathan' ? 'Attaquez le réacteur de face' : 'Visez l’œil', '#ff9a2e', 2600);
@@ -177,7 +180,7 @@ function updateBeam(dt) {
   chargeGlow.scale.setScalar(38 + Math.sin(s.t * 50) * 4);
   fx.trauma = Math.max(fx.trauma, .22);
   s.tick -= dt;
-  if (s.tick <= 0 && segHit(mouthPt, beamEnd, player.pos, 6.5)) { s.tick = .28; damagePlayer(20 * aggression()); }
+  if (s.tick <= 0 && segHit(mouthPt, beamEnd, player.pos, 6.5)) { s.tick = .28; damagePlayer(20 * aggression(), mouthPt); }
 }
 function bossAttacks(dt) {
   const d = boss.rage ? 1.35 : 1, core = bossCore();
@@ -259,6 +262,7 @@ function updateBossDeath(realDt) {
   fx.flash = .9; fx.flashColor.set(1, .75, .9); fx.trauma = 1; fx.aberr = 1;
   Sound.fx.nova();
   removeBoss();
+  onBossKilled(pos);
   done?.(pos);
 }
 function updateBoss(dt, realDt) {
@@ -286,7 +290,7 @@ function collideBoss() {
   bossDir.subVectors(bossB, player.pos).normalize();
   player.pos.copy(bossB);
   player.vel.addScaledVector(bossDir, 30);
-  if (player.invuln <= 0) { damagePlayer(22); player.invuln = .9; }
+  if (player.invuln <= 0) { damagePlayer(22, boss.pos); player.invuln = .9; }
 }
 function bossHealth() {
   let hp = 0, max = 0;

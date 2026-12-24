@@ -1,22 +1,70 @@
-function addPanelLines(mat) {       // panneaux et joints générés dans le shader
+/* ============================================================ Coques : panneaux, rivets, trappes, aérations, hublots et usure calculés dans le shader */
+function addPanelLines(mat, dens = 1, lights = 0) {
+  const uDens = { value: dens }, uLights = { value: lights };
   mat.onBeforeCompile = sh => {
+    sh.uniforms.uDens = uDens; sh.uniforms.uLights = uLights;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vObj;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vObj, vObjN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position; vObjN = normal;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vObj;')
+      .replace('#include <common>', `#include <common>
+        uniform float uDens, uLights; varying vec3 vObj, vObjN;
+        float ndH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float ndN(vec2 p){ vec2 i = floor(p), f = fract(p); f *= f*(3.-2.*f);
+          return mix(mix(ndH(i), ndH(i+vec2(1.,0.)), f.x), mix(ndH(i+vec2(0.,1.)), ndH(i+vec2(1.,1.)), f.x), f.y); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        vec3 cell = vObj*vec3(3.1,4.0,2.3) + .137;
-        vec3 fw = fwidth(cell)*1.2;
-        vec3 ln = smoothstep(vec3(0.), fw, abs(fract(cell+.5)-.5));
-        float seam = min(ln.x, ln.z);
-        float tint = fract(sin(dot(floor(cell), vec3(12.9,78.2,37.7)))*43758.5);
-        diffuseColor.rgb *= (.72 + .55*tint) * mix(.3, 1., seam);`);
+        vec3 an = abs(vObjN);
+        vec2 q = (an.y > max(an.x, an.z) ? vObj.xz : an.x > an.z ? vObj.zy : vObj.xy) * uDens;
+        vec2 g = q * vec2(2.3, 2.5) + .137;
+        g.x += ndH(vec2(floor(g.y), 3.)) * .73;                          // rangées décalées
+        vec2 ndId = floor(g);
+        if (ndH(ndId) > .56) g = g * 2. + 17.;                           // petits panneaux
+        ndId = floor(g); vec2 f = fract(g);
+        float h = ndH(ndId + 3.1), h2 = ndH(ndId + 7.3);
+        vec2 fw = fwidth(q) * 5.5;
+        float px = max(fw.x, fw.y);
+        float ndNear = 1. - smoothstep(.16, .55, px);                    // les détails s'effacent au loin
+        vec2 e = min(f, 1. - f);
+        float d = min(e.x, e.y);
+        float ndSeam = smoothstep(.012, .035 + px * .6, d);
+        float ndLip = smoothstep(.035, .055 + px * .6, d) * (1. - smoothstep(.075, .1 + px * .6, d));
+        vec2 rv = e.x < e.y ? vec2(e.x - .075, fract(f.y * 6.) - .5) : vec2(e.y - .075, fract(f.x * 6.) - .5);
+        rv.y /= 6.;
+        float ndRivet = (1. - smoothstep(.011, .02 + px * .3, length(rv))) * step(.6, h);
+        float inner = smoothstep(.17, .2, d);
+        float ndVent = step(.84, h2) * step(h2, .93) * inner * smoothstep(.3, .45, abs(fract(f.y * 6.) - .5) * 2.);
+        float rr = length(f - .5);
+        float ndHatch = step(.93, h2) * (1. - smoothstep(.012, .03 + px * .5, abs(rr - .23)));
+        float tint = .89 + .2 * h;
+        tint *= h2 < .06 ? 1.2 : h2 < .11 ? .72 : 1.;
+        float grime = smoothstep(.52, .82, ndN(q * 2.1 + 9.) * .75 + ndN(q * 11.) * .25);
+        float scratch = smoothstep(.8, .95, ndN(vec2(q.x * 34. + q.y * 9., q.y * 3.)));
+        float detail = tint * mix(.38, 1., ndSeam) + ndLip * (.08 + scratch * .28) - ndVent * .55 - ndHatch * .4 + ndRivet * .25;
+        diffuseColor.rgb *= mix(1., detail, ndNear) * (1. - grime * .26);
+        float ndRough = (h - .5) * .22 * ndNear + grime * .2;
+        vec2 wg = q * vec2(9., 5.5), wf = fract(wg);
+        float lit = step(1. - uLights, ndH(floor(wg) + 31.)) * step(.55, ndH(floor(wg / vec2(5., 2.)) + 5.));
+        lit *= step(.22, wf.x) * step(wf.x, .7) * step(.3, wf.y) * step(wf.y, .62);
+        vec3 ndGlow = (ndH(floor(wg / vec2(5., 2.))) < .72 ? vec3(1.8, 1.1, .4) : vec3(.15, 1.2, 1.7)) * lit * (.35 + .65 * ndNear);
+        float ndHeight = (ndSeam * .006 - ndVent * .005 - ndHatch * .003 + ndRivet * .002) * ndNear / uDens;`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(roughnessFactor + ndRough, .07, 1.);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {                                                                 // relief des joints et des trappes
+          vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+          float hx = dFdx(ndHeight), hy = dFdy(ndHeight);
+          vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
+          float det = dot(sx, r1);
+          if (abs(det) > 1e-9) normal = normalize(abs(det) * normal - sign(det) * (hx * r1 + hy * r2));
+        }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += ndGlow;`);
   };
   return mat;
 }
+const LOFT_PROF = [[0,1], [.55,.72], [1,.05], [.72,-.55], [0,-.72], [-.72,-.55], [-1,.05], [-.55,.72]];
 function loft(sections) {           // coque facettée : sections {z, w, h, y}
-  const prof = [[0,1], [.55,.72], [1,.05], [.72,-.55], [0,-.72], [-.72,-.55], [-1,.05], [-.55,.72]];
+  const prof = LOFT_PROF;
   const pt = (s, i) => [prof[i][0] * s.w, prof[i][1] * s.h + s.y, s.z];
   const v = [];
   const tri = (a, b, c) => v.push(...a, ...b, ...c);
@@ -56,65 +104,3 @@ function tube(profile, x, y, z, seg = 20) {     // solide de révolution le long
   return new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(r, h)), seg).rotateX(Math.PI / 2).translate(x, y, z);
 }
 const box = (w, h, d, x, y, z, rz = 0) => new THREE.BoxGeometry(w, h, d).rotateZ(rz).translate(x, y, z);
-
-function pieShip() {
-  const hull = [], armor = [], cyan = [], magenta = [], orange = [], glass = [], dark = [];
-  hull.push(loft([
-    { z: -2.55, w: .015, h: .015, y: -.04 }, { z: -1.9, w: .17, h: .12, y: -.02 }, { z: -1.0, w: .33, h: .22, y: .01 },
-    { z: -.1, w: .5, h: .34, y: .05 }, { z: .8, w: .55, h: .33, y: .05 }, { z: 1.45, w: .36, h: .24, y: .04 }, { z: 1.7, w: .22, h: .17, y: .04 }
-  ]));
-  glass.push(loft([
-    { z: -1.35, w: .01, h: .01, y: .15 }, { z: -.85, w: .15, h: .13, y: .23 }, { z: -.3, w: .2, h: .19, y: .31 }, { z: .25, w: .13, h: .09, y: .33 }
-  ]));
-  armor.push(loft([{ z: .2, w: .15, h: .1, y: .34 }, { z: .8, w: .2, h: .15, y: .34 }, { z: 1.45, w: .08, h: .06, y: .27 }]));
-  for (const s of [-1, 1]) {
-    // ailes principales, ailerons avant, plaques de blindage
-    hull.push(plate([[s*.38, -.45], [s*2.1, .55], [s*2.2, 1.25], [s*1.55, 1.05], [s*1.1, 1.4], [s*.45, 1.2]], .07, -.09));
-    armor.push(plate([[s*.55, .05], [s*1.75, .72], [s*1.7, .92], [s*.7, .95]], .05, -.015));
-    armor.push(plate([[s*.2, -1.55], [s*.82, -1.0], [s*.8, -.82], [s*.27, -.9]], .035, -.04));
-    // nacelles moteur
-    armor.push(tube([[.001,-.75], [.14,-.66], [.27,-.3], [.3,.55], [.25,1.2], [.23,1.5]], s*.62, -.02, 0));
-    dark.push(tube([[.23,1.45], [.28,1.66], [.23,1.68], [.2,1.45]], s*.62, -.02, 0));
-    dark.push(tube([[.001,-.82], [.1,-.74], [.14,-.66], [.001,-.66]], s*.62, -.02, 0, 12));
-    // canons de bout d'aile
-    dark.push(tube([[.001,-.45], [.045,-.4], [.055,.35], [.1,.5], [.1,1.35], [.05,1.5], [.001,1.5]], s*2.12, -.1, 0, 10));
-    cyan.push(tube([[.001,-.47], [.052,-.4], [.001,-.33]], s*2.12, -.1, 0, 10));
-    // dérives inclinées
-    const fin = plate([[0, .65], [.62, 1.25], [.66, 1.62], [0, 1.45]], .04, 0).rotateZ(s > 0 ? 1.15 : Math.PI - 1.15);
-    hull.push(fin.translate(s*.72, .2, 0));
-    const tip = [s*(.72 + .62*.408), .2 + .62*.913];
-    magenta.push(bar([tip[0], tip[1], 1.27], [tip[0] + s*.016, tip[1] + .037, 1.62], .022));
-    magenta.push(bar([s*.73, .22, .66], [tip[0], tip[1], 1.25], .014));
-    // néons
-    cyan.push(bar([s*.4, -.075, -.45], [s*2.09, -.085, .54], .018));
-    magenta.push(bar([s*2.2, -.09, 1.25], [s*1.57, -.09, 1.06], .02));
-    orange.push(bar([s*1.55, -.09, 1.06], [s*1.12, -.09, 1.39], .016));
-    cyan.push(bar([s*.17, .1, -1.75], [s*.4, .29, -.15], .012));
-    cyan.push(box(.025, .025, .9, s*.9, .03, .35), box(.025, .025, .9, s*.62, .285, .35));
-    orange.push(box(.3, .012, .045, s*1.3, .02, .78, s*.0), box(.22, .012, .045, s*1.18, .02, .66));
-    // détails mécaniques
-    for (let i = 0; i < 5; i++) dark.push(box(.34, .05, .045, s*.62, .27, .55 + i*.13));
-    dark.push(box(.12, .12, .34, s*.47, .16, -.05), box(.08, .06, .6, s*.3, .34, .75), box(.5, .09, .2, s*1.0, -.12, .7));
-    armor.push(box(.06, .06, .5, s*1.35, -.04, .6), box(.18, .08, .24, s*.3, -.26, .2));
-  }
-  // moteur central, nez, antennes
-  dark.push(tube([[.17,1.55], [.22,1.82], [.17,1.84], [.14,1.55]], 0, .04, 0));
-  magenta.push(bar([0, -.04, -2.57], [0, .0, -2.2], .016));
-  cyan.push(bar([0, .46, .55], [0, .5, 1.05], .014));
-  dark.push(bar([.28, .3, .55], [.34, .72, .9], .008), box(.3, .08, .8, 0, -.27, .3), box(.16, .06, .5, 0, -.27, -.6));
-
-  const ship = new THREE.Group();
-  const add = (list, mat) => {
-    const geo = mergeGeometries(list.map(g => { const n = g.index ? g.toNonIndexed() : g; n.clearGroups(); return n; }));
-    ship.add(new THREE.Mesh(geo, mat));
-  };
-  add(hull, addPanelLines(new THREE.MeshStandardMaterial({ color: 0x59637a, metalness: .82, roughness: .34 })));
-  add(armor, addPanelLines(new THREE.MeshStandardMaterial({ color: 0x9aa6bd, metalness: .75, roughness: .3 })));
-  add(dark, new THREE.MeshStandardMaterial({ color: 0x14161f, metalness: .9, roughness: .45 }));
-  add(glass, new THREE.MeshStandardMaterial({ color: 0x04141c, metalness: 1, roughness: .06, emissive: 0x022a36, envMapIntensity: 2.5 }));
-  const neon = (r, g, b) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) });
-  add(cyan, neon(.1, 2.6, 3.2));
-  add(magenta, neon(3.2, .15, 2.0));
-  add(orange, neon(3.0, 1.05, .1));
-  return ship;
-}

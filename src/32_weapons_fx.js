@@ -16,7 +16,7 @@ const flameMat = new THREE.ShaderMaterial({
       float a = pow(max(1.-along, 0.), 1.7) * (.55 + .8*n) * core;
       vec3 hot = mix(vec3(.55,.95,1.), vec3(1.,.85,.6), uBoost);
       vec3 cool = mix(vec3(.05,.3,1.), vec3(1.,.12,.45), uBoost);
-      gl_FragColor = vec4(mix(hot, cool, smoothstep(0.,.55,along)) * a * 2.8, 1.);
+      gl_FragColor = vec4(mix(hot, cool, smoothstep(0.,.55,along)) * a * 1.9, 1.);
     }`
 });
 
@@ -29,11 +29,13 @@ let shipDef = SHIP_MODELS.pie, flames = [], shipParts = [];
 function disposeGroup(g) {
   g.traverse(o => { if (o.geometry && o.geometry !== quadGeo) o.geometry.dispose(); if (o.material) o.material.dispose?.(); });
 }
-function buildPlayerShip(id, up) {
+function buildPlayerShip(id, up, paintId = 'origine') {
   for (const p of shipParts) { shipBody.remove(p); if (p !== flames) disposeGroup(p); }
   shipParts = []; flames = [];
   shipDef = SHIP_MODELS[id];
-  const hull = shipDef.build(), extra = shipAttachments(shipDef, up);
+  const paintDef = PAINTS.find(x => x.id === paintId) || PAINTS[0];
+  const hull = assembleShip(shipDef.build(), paintDef), extra = assembleShip(shipAttachments(shipDef, up), paintDef);
+  const moving = buildRig(shipDef, paintDef, hull.userData.mats);
   const engines = new THREE.Group();
   shipDef.engines.forEach((e, i) => {
     const r = shipDef.engineR[i];
@@ -41,14 +43,14 @@ function buildPlayerShip(id, up) {
     const f = new THREE.Mesh(g, flameMat.clone());
     f.material.uniforms = flameMat.uniforms;
     f.position.copy(e);
-    const glow = new THREE.Mesh(quadGeo, glowMaterial('#1aa8ff', 1.0));
+    const glow = new THREE.Mesh(quadGeo, glowMaterial('#1aa8ff', .5));
     glow.position.copy(e).z += .03;
-    glow.scale.setScalar(r * 3.4);
+    glow.scale.setScalar(r * 2.7);
     engines.add(f, glow);
     flames.push({ mesh: f, glow, r });
   });
-  shipBody.add(hull, extra, engines);
-  shipParts = [hull, extra, engines];
+  shipParts = [hull, extra, engines, ...moving];
+  shipBody.add(...shipParts);
   shipBody.scale.setScalar(shipDef.scale);
 }
 let exhaustAcc = 0;
@@ -120,12 +122,12 @@ const laserMesh = instanced(laserGeo, laserMat, LASER_N);
 const LASER_COLORS = [new THREE.Color(.08, .85, 1), new THREE.Color(1, .08, .66), new THREE.Color(1, .45, .04), new THREE.Color(.2, 1, .45)];
 const lasers = Array.from({ length: LASER_N }, () => ({ alive: false, p: new V3(), v: new V3(), q: new Quat(), prev: new V3() }));
 /* direction : vecteur unitaire ; extra : vitesse héritée du vaisseau */
-function spawnLaser(origin, direction, extra, color, dmg, friendly = true) {
+function spawnLaser(origin, direction, extra, color, dmg, o = {}) {
   const L = freeSlot(lasers);
   if (!L) return;
-  L.alive = true; L.life = .95; L.color = color; L.dmg = dmg; L.friendly = friendly; L.age = 0;
+  L.alive = true; L.life = o.life || .95; L.color = color; L.dmg = dmg; L.age = 0; L.w = o.w || 1; L.len = o.len || 1; L.pierce = !!o.pierce; L.hit = o.pierce ? new Set() : null;
   L.p.copy(origin); L.prev.copy(origin);
-  L.v.copy(direction).multiplyScalar(560).add(extra);
+  L.v.copy(direction).multiplyScalar(o.speed || 560).add(extra);
   L.q.setFromUnitVectors(FWD, tmp4.copy(L.v).normalize());
 }
 function drawLasers() {
@@ -134,7 +136,7 @@ function drawLasers() {
     if (!L.alive) continue;
     dummy.position.copy(L.p); dummy.quaternion.copy(L.q);
     const grow = Math.min(1, .25 + L.age * 14);
-    dummy.scale.set(.5, .5, 9 * grow);
+    dummy.scale.set(.5 * L.w, .5 * L.w, 9 * grow * L.len);
     dummy.updateMatrix();
     laserMesh.setMatrixAt(n, dummy.matrix);
     laserMesh.setColorAt(n, LASER_COLORS[L.color]);

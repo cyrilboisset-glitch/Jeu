@@ -16,6 +16,7 @@ function factionModel(faction, type) {
   return factionCache[key];
 }
 const enemyNeon = neonMaterial();
+enemyNeon.color.setScalar(.55);
 const enemyGlow = { pirates: glowMaterial('#ff5a18', 1.1), consortium: glowMaterial('#30b8ff', 1.1) };
 const enemies = [];
 const aggression = () => 1 + Math.min(G.story, 11) * .07;
@@ -23,7 +24,7 @@ let ally = null;                 // cargo escorté ou station à défendre
 
 function spawnEnemy(type, pos, faction = 'pirates', opts = {}) {
   const t = ENEMY[type], m = factionModel(faction, type);
-  const mat = hullMaterial(faction === 'pirates' ? [.75, .12, .03] : [.12, .45, .85]);
+  const mat = hullMaterial(faction === 'pirates' ? [.34, .05, .015] : [.04, .17, .34], 1.25, .05);
   const group = new THREE.Group();
   const glow = new THREE.Mesh(quadGeo, enemyGlow[faction]);
   glow.position.z = -1.15; glow.scale.setScalar(2.1);
@@ -32,7 +33,7 @@ function spawnEnemy(type, pos, faction = 'pirates', opts = {}) {
   group.position.copy(pos);
   actors.add(group);
   const hp = t.hp * (1 + Math.min(G.story, 11) * .045);
-  const e = { kind: 'enemy', type, t, alive: true, p: group.position, v: new V3(), dir: new V3(), hp, max: hp, r: t.r, group, mat,
+  const e = { kind: 'enemy', type, t, faction, alive: true, p: group.position, v: new V3(), dir: new V3(), hp, max: hp, r: t.r, group, mat,
               flash: 0, state: 'attack', timer: 0, fireT: rand(1.2, 2.8), burst: 0, burstT: 0, away: new V3(), name: t.name, dmgK: 1, ...opts };
   e.dir.subVectors(player.pos, pos).normalize();
   enemies.push(e);
@@ -115,6 +116,11 @@ function updateEnemies(dt) {
     lookQuat(tmp3.copy(e.p).add(e.dir), e.p, e.group.quaternion);     // le nez des ennemis est vers +Z
 
     if (dist > 9000) { removeEnemy(e); continue; }
+    if (dist < 300 && Math.random() < dt * 34) {             // traînée des réacteurs
+      tmp3.copy(e.p).addScaledVector(e.dir, -e.t.scale * (e.type === 'bomber' ? 1.7 : 1.15));
+      const blue = e.faction === 'consortium';
+      exhaust.spawn(tmp3.x, tmp3.y, tmp3.z, e.v.x * .45, e.v.y * .45, e.v.z * .45, rand(.2, .42), e.t.scale * rand(.14, .24), blue ? .08 : .8, blue ? .4 : .26, blue ? .85 : .04, 1);
+    }
     e.fireT -= dt;
     if (e.burst > 0 && (e.burstT -= dt) <= 0) { e.burst--; e.burstT = .14; enemyShoot(e, tp, tv, 0); }
     if (e.fireT <= 0 && player.alive) {
@@ -130,7 +136,9 @@ function updateEnemies(dt) {
 }
 function hurtEnemy(e, dmg, at) {
   if (!e.alive) return;
+  if (perk('crit') && Math.random() < .12 * perk('crit')) dmg *= 3;
   e.hp -= dmg; e.flash = 1;
+  hitFeedback(e, dmg, e.hp <= 0);
   if (at) for (let i = 0; i < 3; i++) sparks.spawn(at.x, at.y, at.z, rand(-18, 18), rand(-18, 18), rand(-18, 18), rand(.12, .3), .5, 1, .6, .25, 3);
   Sound.fx.hit();
   if (e.state === 'attack' && e.type !== 'bomber' && Math.random() < .1) { e.state = 'break'; e.timer = rand(.5, 1.3); e.away.randomDirection(); }
@@ -141,8 +149,9 @@ function killEnemy(e) {
   explode(e.p, big ? 2.4 : e.type === 'fighter' ? 1.5 : 1.1, big);
   Sound.fx.boom(big ? 2 : 1.1);
   G.stats.kills++;
-  if (!e.noBounty) { earn(e.t.bounty); popup('+' + e.t.bounty + ' CR', e.p, '#ff9a2e'); }
+  if (!e.noBounty) { const pay = Math.round(e.t.bounty * rewardK()); earn(pay); popup('+' + pay + ' CR', e.p, '#ff9a2e'); }
   removeEnemy(e);
+  onEnemyKilled(e);
   emit('kill', e);
 }
 
@@ -168,12 +177,11 @@ function findLock() {
   }
   return best;
 }
-function leadPoint(t, out) {
+function leadPoint(t, out, speed = weaponDef().speed) {
   const d = player.pos.distanceTo(t.p);
   out.copy(t.p);
-  if (t.v) out.addScaledVector(tmp4.subVectors(t.v, player.vel), d / 560);
-  else if (!t.ore) out.addScaledVector(player.vel, -d / 560);
-  else out.addScaledVector(player.vel, -d / 560);
+  if (t.v) out.addScaledVector(tmp4.subVectors(t.v, player.vel), d / speed);
+  else out.addScaledVector(player.vel, -d / speed);
   return out;
 }
 const aimPt = new V3(), gunPt = new V3(), shotDir = new V3();
@@ -181,21 +189,19 @@ function fireGuns(dt, pressed) {
   player.fireT -= dt;
   player.missileT -= dt;
   let wants = pressed;
-  if (!wants && settings.autofire && lockTarget) wants = player.pos.distanceTo(lockTarget.p) < (lockTarget.ore ? 270 : 540);
+  const reach = lockTarget?.ore ? 270 : G.weapon === 'eclateur' ? 230 : 540;
+  if (!wants && settings.autofire && lockTarget) wants = player.pos.distanceTo(lockTarget.p) < reach;
   if (!wants || player.fireT > 0 || player.cruise !== 'off' || !player.alive) return;
-  player.fireT = Math.max(.075, ST.fireInterval);
-  shipRoot.updateMatrixWorld(true);
-  forwardOf(player.q, fwdV);
-  if (lockTarget) leadPoint(lockTarget, aimPt); else aimPt.copy(player.pos).addScaledVector(fwdV, 320);
-  const color = G.up.canons >= 3 ? 1 : 0;
-  const count = ST.fourGuns ? 4 : 2;
-  for (let i = 0; i < count; i++) {
-    gunPt.copy(i < 2 ? shipDef.guns[i] : shipDef.guns2[i - 2]);
-    shipBody.localToWorld(gunPt);
-    shotDir.subVectors(aimPt, gunPt).normalize();
-    spawnLaser(gunPt, shotDir, player.vel, color, ST.dmg);
+  shootWeapon();
+  if (buffed('triple')) {                      // deux salves latérales en plus
+    for (const s of [-1, 1]) {
+      gunPt.set(s * shipDef.wingX, shipDef.wingY, 0);
+      shipBody.localToWorld(gunPt);
+      forwardOf(player.q, shotDir).addScaledVector(tmp.set(s, 0, 0).applyQuaternion(player.q), .11).normalize();
+      spawnLaser(gunPt, shotDir, player.vel, 1, ST.dmg);
+    }
   }
-  Sound.fx.laser();
+  if (buffed('turbo')) player.fireT /= 1.6;
 }
 
 /* distance d'une sphère au segment parcouru pendant l'image */
@@ -211,7 +217,12 @@ function sparkAt(p, r, g, b, n = 4, speed = 16) {
 }
 function laserHits(L) {
   if (boss.active && bossLaser(L)) return true;
-  for (const e of enemies) if (e.alive && segHit(L.prev, L.p, e.p, e.r + 1.2)) { hurtEnemy(e, L.dmg, L.p); return true; }
+  for (const e of enemies) {
+    if (!e.alive || (L.pierce && L.hit.has(e)) || !segHit(L.prev, L.p, e.p, e.r + 1.2 * L.w)) continue;
+    hurtEnemy(e, L.dmg, L.p);
+    if (!L.pierce) return true;
+    L.hit.add(e);                              // les ions traversent
+  }
   if (env === 'surface') {
     if (L.p.y < heightAt(L.p.x, L.p.z)) { sparkAt(L.p, .9, .6, .3); return true; }
     return false;
@@ -252,10 +263,11 @@ function updateBolts(dt) {
     b.prev.copy(b.p);
     b.p.addScaledVector(b.v, dt);
     if ((b.life -= dt) <= 0) { b.alive = false; continue; }
-    if (player.alive) {                 // test dans le repère du joueur, qui bouge vite lui aussi
+    if (player.alive && player.dodgeT > 0) grazeBolt(b);        // en tonneau, les tirs passent au travers
+    else if (player.alive) {            // test dans le repère du joueur, qui bouge vite lui aussi
       tmp.copy(b.prev).addScaledVector(player.vel, dt);
       if (segHit(tmp, b.p, player.pos, (G.ship === 'atlas' ? 4 : 3) + b.size * .5)) {
-        b.alive = false; sparkAt(b.p, 1, .4, .5, 5); damagePlayer(b.dmg); continue;
+        b.alive = false; sparkAt(b.p, 1, .4, .5, 5); damagePlayer(b.dmg, tmp.copy(player.pos).addScaledVector(b.v, -.2).addScaledVector(player.vel, .2)); continue;
       }
     }
     if (ally && ally.alive && segHit(b.prev, b.p, ally.p, ally.r)) {
@@ -283,7 +295,7 @@ function nearestHostile(range, cone = -1) {
 function fireMissile() {
   if (mode !== 'flight' || !player.alive || player.cruise !== 'off' || player.missileT > 0) return;
   if (!ST.missiles) { toast('Pas de lance-missiles : voyez l’atelier d’une station'); Sound.fx.deny(); return; }
-  if (player.missiles <= 0) { toast('Plus de missiles : amarrez-vous pour recharger'); Sound.fx.deny(); return; }
+  if (player.missiles <= 0) { toast(G.arena ? 'Plus de missiles : ramassez une recharge' : 'Plus de missiles : amarrez-vous pour recharger'); Sound.fx.deny(); return; }
   const m = freeSlot(missiles);
   if (!m) return;
   player.missiles--;
@@ -338,7 +350,7 @@ function updateMineAI(dt) {
     const d = m.p.distanceTo(player.pos);
     if (d > 80 || !player.alive) continue;
     m.p.addScaledVector(tmp.subVectors(player.pos, m.p).normalize(), 16 * dt);
-    if (d < m.r + 3.5) { popMine(m); damagePlayer(30 * aggression()); }
+    if (d < m.r + 3.5) { popMine(m); damagePlayer(30 * aggression(), m.p); }
   }
 }
 function pushOut(center, min, damageK) {
@@ -373,7 +385,7 @@ function collideSpace(dt) {
   }
   for (const e of enemies) {
     if (e.p.distanceTo(player.pos) < e.r + 2 && player.invuln <= 0) {
-      damagePlayer(14); player.invuln = .8;
+      damagePlayer(14, e.p); player.invuln = .8;
       hurtEnemy(e, 40, player.pos);
       break;
     }
