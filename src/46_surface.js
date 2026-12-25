@@ -546,7 +546,7 @@ function buildBase(group) {
     n.push(paint(box(.9, .5, 1.5, 0, P + 9.1, 0).rotateY(-a), [2.0, 1.7, 1.3]).translate(x - Math.cos(a) * .5, 0, z - Math.sin(a) * .5), paint(ball(.28, x, P + 10.4, z, 8, 6), C.RD));
     for (let k = 0; k < 3; k++) h.push(paint(bar([Math.cos(a) * 30, P - 3, Math.sin(a) * 30], [Math.cos(a + (k - 1) * .22) * 38, P - 13, Math.sin(a + (k - 1) * .22) * 38], .55), SK.D));
   }
-  const hm = meshPair(group, h, n, [.02, .03, .04], .30, 0);
+  const hm = meshPair(group, h, n, [.02, .03, .04], .17, 0);
   hm.roughness = .74; hm.metalness = .12;                    // béton et tôle mate : rien ne doit miroiter au soleil
   buildColony(group);
   surfBeam = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 900, 16, 1, true).translate(0, 450, 0), new THREE.ShaderMaterial({

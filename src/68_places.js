@@ -144,7 +144,7 @@ function buildStationDeck(stationId) {
     walls.push(boxWall(x + .2, z, 2, 2.9, 3.6));
     spots.push({ p: new V3(x - 2, 0, z), r: 2.9, label: 'Terminal · ' + label, marker: { label, color: i % 2 ? '#ff5ad8' : '#27f3ff', lift: 4.6 }, fn: () => { openTab = tab; exitFoot(); } });
   });
-  meshPair(group, h, n, [.01, .015, .02], .62, 0);
+  meshPair(group, h, n, [.01, .015, .02], .27, 0);
   const floor = new THREE.Mesh(mergeGeometries(floorH), hullShader(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .55, roughness: .38, envMapIntensity: 1.2 }), { dens: .34, wear: 1.3 }));
   const roof = new THREE.Mesh(mergeGeometries(roofH), hullMaterial([0, 0, 0], .3, 0)); roof.userData.noCast = true;
   group.add(floor, roof);
@@ -319,7 +319,7 @@ function buildTown(planet) {
     n.push(paint(box(.52, .03, .19, 0, 0, 0).rotateY(-a).translate(x - Math.cos(a) * 1.15, y + 4.66, z - Math.sin(a) * 1.15), [3.0, 1.9, .85]));
     walls.push(boxWall(x, z, .5, .5));
   }
-  meshPair(group, h, n, [.03, .04, .06], .8, 0);
+  meshPair(group, h, n, [.03, .04, .06], .38, 0);
   const place = makePlace({
     scene: surf, group, walls, spots, title: planet.site, gravity: planet.type === 'moon' ? 6 : 16, camDist: 7.5,
     ground: townGround, passable: townPassable, spawn: new V3(7, 0, 9), yaw: .65, goal: () => quest.on ? (quest.done.every(Boolean) ? 'Retournez voir le colon' : `Relancez les balises (${quest.done.filter(Boolean).length}/3)`) : 'Explorez les environs'
@@ -567,7 +567,7 @@ function buildWreckDeck(w) {
     if (rnd() < .55) n.push(paint(box(2.2, .06, .3, x + (rnd() - .5) * 4, H - .15, z + (rnd() - .5) * 4), dim(rnd() < .4 ? C.RD : [1.4, 1.8, 2.4], .45)));
     for (let k = 0; k < 3; k++) { const s = .25 + rnd() * .7; h.push(paint(box(s * 2, s * .5, s, 0, 0, 0), [SK.G, SK.O, SK.D, SK.W][k]).rotateY(rnd() * 6).rotateZ((rnd() - .5) * .8).translate(x + (rnd() < .5 ? -1 : 1) * (4 + rnd()), s * .2, z + (rnd() < .5 ? -1 : 1) * (4 + rnd()))); }
   }
-  const wm = meshPair(group, h, n, [0, 0, 0], .8, 0); wm.roughness = .62; wm.metalness = .3;
+  const wm = meshPair(group, h, n, [0, 0, 0], .45, 0); wm.roughness = .62; wm.metalness = .3;
   deck.add(group);
   const place = makePlace({
     scene: deck, group, walls, spots, ceil: H, armed: true, dark: true, gravity: 9, camDist: 5.6, title: w.name,
