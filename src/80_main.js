@@ -611,6 +611,7 @@ function setQuality(name) {
   applyQuality();
 }
 function render() {
+  if (env === 'surface') updateFlora();
   const u = finalPass.uniforms;
   u.uTime.value = worldTime % 1000;
   u.uFlash.value = fx.flash; u.uFlashColor.value.copy(fx.flashColor);

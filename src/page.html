@@ -508,6 +508,8 @@
   #helptext { font-size:14px; line-height:1.75; text-align:left; max-width:620px; } #savetext { border-radius:12px; border-color:var(--line); background:rgba(6,10,15,.9); font-size:13px; }
   #title { padding-top:calc(var(--sat) + 34px); }
   @media (max-width:520px) { #tc { top:calc(var(--sat) + 84px); width:86vw; } #comms { top:calc(var(--sat) + 164px); } #fps { top:calc(var(--sat) + 60px); } body.talking #banner { top:36%; } }
+  @media (max-height:520px) { #comms { top:calc(var(--sat) + 64px); } body.docked #comms { top:auto; } }
+  @media (max-height:520px) and (min-width:700px) { #bc { right:auto; left:calc(var(--sal) + 14px); top:calc(var(--sat) + 78px); } body.lefty #bc { left:auto; right:calc(var(--sar) + 14px); } #fps { top:calc(var(--sat) + 54px); } }
   @media (max-height:520px) { #title { padding-top:calc(var(--sat) + 12px); } }
   @media (max-width:520px) { #tr button { width:42px; min-width:42px; height:42px; } #stabs, #ptabs { padding:0 4px; } #stabs button, #ptabs button { font-size:13px; padding:12px 3px; } table.market td { font-size:13.5px; padding:7px 2px; } table.market th { padding:4px 2px; } table.market button { min-height:38px; font-size:12.5px; padding:6px 7px; margin-left:2px; border-radius:8px; } .card h3 .pips i { width:10px; } }
 </style>
