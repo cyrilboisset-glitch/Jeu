@@ -713,6 +713,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { mergeGeometries as mergeRaw } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /* ============================================================ Outils */
@@ -823,20 +824,21 @@ const fx = { trauma: 0, flash: 0, flashColor: new THREE.Color(1, .6, .3), aberr:
 const finalShader = {
   uniforms: { tDiffuse: { value: null }, uPx: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uFlash: { value: 0 }, uFlashColor: { value: new THREE.Color() },
               uAberr: { value: 0 }, uWarp: { value: 0 }, uSlow: { value: 0 }, uDamage: { value: 0 }, uHeat: { value: 0 }, uFade: { value: 0 }, uGrade: { value: 0 }, uCB: { value: 0 },
-              uSunPos: { value: new THREE.Vector2(-9, -9) }, uSunI: { value: 0 }, uSunCol: { value: new THREE.Color(1, .75, .5) }, uAspect: { value: 1 }, uRays: { value: 0 }, uTone: { value: new V3(1, 1, 1) } },
+              uSunPos: { value: new THREE.Vector2(-9, -9) }, uSunI: { value: 0 }, uSunCol: { value: new THREE.Color(1, .75, .5) }, uAspect: { value: 1 }, uRays: { value: 0 }, uTone: { value: new V3(1, 1, 1) }, tAO: { value: null }, uAO: { value: 0 }, uSharp: { value: .55 } },
   vertexShader: /* glsl */`varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
   fragmentShader: /* glsl */`
     uniform sampler2D tDiffuse; uniform vec2 uPx, uSunPos; uniform float uTime, uFlash, uAberr, uWarp, uSlow, uDamage, uHeat, uFade, uSunI, uAspect; uniform int uGrade, uCB, uRays;
-    uniform vec3 uFlashColor, uSunCol, uTone; varying vec2 vUv;
+    uniform vec3 uFlashColor, uSunCol, uTone; uniform sampler2D tAO; uniform float uAO, uSharp; varying vec2 vUv;
     float h2(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y)*q.z); }
     float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
     vec3 tap(vec2 p){ vec3 c = max(texture2D(tDiffuse, p).rgb, 0.); return c/(1. + max(c.r, max(c.g, c.b))); }     // domaine compressé : les néons ne crénellent plus
     float lu(vec3 c){ return dot(c, vec3(.299,.587,.114)); }
     vec3 smoothTap(vec2 p){
       vec3 m = tap(p);
-      float a = lu(tap(p + uPx*vec2(-1.,-1.))), b = lu(tap(p + uPx*vec2(1.,-1.))), c = lu(tap(p + uPx*vec2(-1.,1.))), d = lu(tap(p + uPx)), l = lu(m);
+      vec3 ta = tap(p + uPx*vec2(-1.,-1.)), tb = tap(p + uPx*vec2(1.,-1.)), tc = tap(p + uPx*vec2(-1.,1.)), td = tap(p + uPx); float a = lu(ta), b = lu(tb), c = lu(tc), d = lu(td), l = lu(m);
+      vec3 crisp = max(m + clamp((m - (ta + tb + tc + td)*.25)*uSharp, -.035, .035), 0.);                                    // netteté mesurée, sans liseré
       float mn = min(l, min(min(a,b), min(c,d))), mx = max(l, max(max(a,b), max(c,d)));
-      if (mx - mn < max(.022, mx*.09)) return m;
+      if (mx - mn < max(.022, mx*.09)) return crisp;
       vec2 dir = vec2((c+d) - (a+b), (a+c) - (b+d));
       dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + max((a+b+c+d)*.03, .0078)), -8., 8.) * uPx;
       vec3 A = .5*(tap(p - dir*.1667) + tap(p + dir*.1667)), B = A*.5 + .25*(tap(p - dir*.5) + tap(p + dir*.5));
@@ -856,6 +858,7 @@ const finalShader = {
         col = acc/6.;
       }
       col = col / max(1. - max(col.r, max(col.g, col.b)), .004);
+      if (uAO > 0.) { float ao = texture2D(tAO, uv).r, l0 = lu(col); ao = mix(ao, 1., smoothstep(.9, 2.6, l0)); col *= mix(vec3(1.), mix(vec3(ao*.92, ao*.95, ao), vec3(1.), ao*ao), uAO); }       // les recoins s'assombrissent, pas les néons
       if (uSunI > .002) {                                 // le soleil : masqué par tout ce qui passe devant lui
         vec2 sp = clamp(uSunPos, .004, .996); float vis = 0.;
         for (int i=0;i<5;i++) { float a = float(i)*1.2566; vis += smoothstep(1.1, 3.2, lu(max(texture2D(tDiffuse, sp + (i == 0 ? vec2(0.) : vec2(cos(a), sin(a)*uAspect)*.006)).rgb, 0.))); }
@@ -916,14 +919,46 @@ const finalShader = {
       gl_FragColor.rgb += (h2(gl_FragCoord.xy + fract(uTime)*91.) - .5) * (.006 + .016*gl*(1. - gl));                // grain fin, évite les bandes
     }`
 };
+/* occlusion ambiante : à demi-résolution depuis la profondeur, puis lissage qui respecte les contours ; l'image finale l'applique hors des sources de lumière */
+Object.assign(QUALITY.low, { ao: 0 }); Object.assign(QUALITY.medium, { ao: 8 }); Object.assign(QUALITY.ultra, { ao: 14 });
+const aoShared = { tDepth: { value: null }, uP: { value: new THREE.Vector4() }, uZ: { value: new THREE.Vector2() }, uTx: { value: new THREE.Vector2() } };
+const AO_VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', AO_DEPTH = 'float dist(vec2 u){ return uP.w/(textureLod(tDepth, u, 0.).r*2. - 1. + uP.z); }';
+const aoMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...aoShared, uN: { value: 8 }, uFar: { value: new THREE.Vector2(500, 1500) }, uMaxR: { value: 30 } }, vertexShader: AO_VERT, fragmentShader: /* glsl */`
+  varying vec2 vUv; uniform highp sampler2D tDepth; uniform vec4 uP; uniform vec2 uTx, uFar; uniform float uMaxR; uniform int uN; ${AO_DEPTH}
+  vec3 at(vec2 u){ float z = dist(u); return vec3((u*2. - 1.)/uP.xy*z, -z); }
+  void main(){
+    vec3 p = at(vUv); float z = -p.z; if (z > uFar.y) { gl_FragColor = vec4(1., 1., 0., 1.); return; }
+    vec3 l = p - at(vUv - vec2(uTx.x, 0.)), r = at(vUv + vec2(uTx.x, 0.)) - p, d = p - at(vUv - vec2(0., uTx.y)), t = at(vUv + vec2(0., uTx.y)) - p;
+    vec3 n = normalize(cross(abs(l.z) < abs(r.z) ? l : r, abs(d.z) < abs(t.z) ? d : t));
+    float R = clamp(z*.085, .10, uMaxR), sr = R*uP.y/z*.5, a = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))*6.2831853, s = 0., N = float(uN);
+    for (int i=0;i<16;i++) { if (i >= uN) break; float k = (float(i) + .5)/N, an = a + float(i)*2.39996; vec2 o = vec2(cos(an)*uP.x/uP.y, sin(an))*sr*(.08 + .92*k); vec3 v = at(vUv + o) - p; float vv = dot(v, v), vn = dot(v, n) - z*.0035 - .004;
+      s += max(vn, 0.)*max(1. - vv/(R*R), 0.)/(vv/R + .012*R); }
+    float ao = clamp(1. - s/N*2.1, 0., 1.); gl_FragColor = vec4(mix(ao, 1., smoothstep(uFar.x, uFar.y, z)), 0., 0., 1.); }` });
+const aoBlurMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...aoShared, tAO: { value: null } }, vertexShader: AO_VERT, fragmentShader: /* glsl */`
+  varying vec2 vUv; uniform highp sampler2D tDepth; uniform sampler2D tAO; uniform vec4 uP; uniform vec2 uTx; ${AO_DEPTH}
+  void main(){ float z = dist(vUv), s = 0., w = 0.; for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++) { vec2 o = vUv + vec2(x, y)*uTx*1.5; float k = exp(-abs(dist(o) - z)/(z*.02 + .01)*2.) + 1e-4; s += texture2D(tAO, o).r*k; w += k; } gl_FragColor = vec4(s/w); }` });
+let aoA = null, aoB = null;
+class AOPass extends Pass {
+  constructor() { super(); this.needsSwap = false; const o = { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }; aoA = new THREE.WebGLRenderTarget(4, 4, o); aoB = new THREE.WebGLRenderTarget(4, 4, o); this.q = new FullScreenQuad(aoMat); }
+  setSize(w, h) { w = Math.max(4, w >> 1); h = Math.max(4, h >> 1); aoA.setSize(w, h); aoB.setSize(w, h); aoShared.uTx.value.set(1 / w, 1 / h); }
+  render(rd, write, read) {
+    const e = camera.projectionMatrix.elements, before = rd.getRenderTarget(); aoShared.tDepth.value = read.depthTexture; aoShared.uP.value.set(e[0], e[5], e[10], e[14]);
+    aoMat.uniforms.uN.value = Q.ao; const out = env !== 'surface' || renderPass.scene === scene; aoMat.uniforms.uFar.value.set(out ? 900 : 260, out ? 2600 : 1500); aoMat.uniforms.uMaxR.value = out ? 40 : 14;
+    this.q.material = aoMat; rd.setRenderTarget(aoA); this.q.render(rd); aoBlurMat.uniforms.tAO.value = aoA.texture; this.q.material = aoBlurMat; rd.setRenderTarget(aoB); this.q.render(rd); rd.setRenderTarget(before);
+    finalPass.uniforms.tAO.value = aoB.texture; finalPass.uniforms.uAO.value = 1;
+  }
+  dispose() { aoA.dispose(); aoB.dispose(); }
+}
 let composer = null, renderPass = null, bloom = null, finalPass = null, resScale = 1;
 function buildComposer() {
   const current = renderPass ? renderPass.scene : scene;
   if (composer) { composer.passes.forEach(p => p.dispose && p.dispose()); composer.dispose(); }
   const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: Q.msaa });
+  if (Q.ao) target.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
   composer = new EffectComposer(renderer, target);
   renderPass = new RenderPass(current, camera);
   composer.addPass(renderPass);
+  if (Q.ao) composer.addPass(new AOPass());
   bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .34, .72, 1.0);
   bloom.highPassUniforms.smoothWidth.value = .9;
   bloom.materialHighPassFilter.fragmentShader = bloom.materialHighPassFilter.fragmentShader      // un néon très vif ne doit pas noyer l'écran
@@ -2960,9 +2995,10 @@ function bakeSurface(def, width) {
 
 const RING_IN = 1.4, RING_OUT = 2.3;
 const RING_GLSL = /* glsl */`
-  float ringDensity(float r){                              // bandes, sillons et grande division
+  float ringDensity(float r, float w){                     // w : largeur couverte par un pixel, les sillons plus fins s'effacent
+                                // bandes, sillons et grande division
     float t = (r - ${RING_IN.toFixed(2)})/${(RING_OUT - RING_IN).toFixed(2)}; if (t < 0. || t > 1.) return 0.;
-    float b = noise(vec3(r*19.,1.,0.))*.45 + noise(vec3(r*61.,3.,0.))*.3 + noise(vec3(r*190.,7.,0.))*.25;
+    float b = noise(vec3(r*19.,1.,0.))*.45 + mix(noise(vec3(r*61.,3.,0.)), .5, smoothstep(.004,.012,w))*.3 + mix(noise(vec3(r*190.,7.,0.)), .5, smoothstep(.0012,.004,w))*.25;
     float d = smoothstep(.22,.72,b)*smoothstep(0.,.05,t)*smoothstep(1.,.93,t);
     d *= 1. - .92*smoothstep(.030,.018, abs(t-.62)); d *= mix(.45, 1., smoothstep(.12,.30,t));
     return clamp(d, 0., 1.);
@@ -2971,6 +3007,16 @@ const worldVert = /* glsl */`
   varying vec3 vN, vW, vObj; varying vec2 vUv;
   void main(){ vUv = uv; vObj = position; vN = normalize(mat3(modelMatrix)*normal); vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz;
     gl_Position = projectionMatrix*viewMatrix*w; }`;
+/* air : diffusion simple intégrée le long du regard, avec l'épaisseur traversée par la lumière du soleil (fonction de Chapman) ; couchants et ombre portée en découlent d'eux-mêmes */
+const AIR_GLSL = /* glsl */`
+  const float AH = .0125;
+  float chap(float r, float mu){ float c = sqrt(1.5708*r/AH); if (mu >= 0.) return c/((c - 1.)*mu + 1.); float x0 = sqrt(max(1. - mu*mu, 0.))*r; return 2.*sqrt(1.5708*x0/AH)*exp(min((r - x0)/AH, 30.)) - c/((1. - c)*mu + 1.); }
+  vec3 airBeta(vec3 tint){ return pow(tint, vec3(1.15))*.20 + .020; }
+  vec3 airStep(vec3 p, vec3 rd, vec3 sun, vec3 bR, float phR, float phM, float dt){                 // p en rayons de planète
+    float r = length(p), rho = exp(-max(r - 1., 0.)/AH), m = rho*rho; vec3 up = p/r;
+    float dS = rho*chap(r, dot(up, sun)), dV = rho*chap(r, max(dot(up, -rd), -.02)); vec3 T = exp(-(bR*1.05 + .012)*(dS + dV));
+    return T*(bR*rho*phR + .026*m*phM)*dt/AH; }
+  float airMie(float c){ return .0796*(1. - .5776)/pow(1.5776 - 1.52*c, 1.5); }`;
 function planetMaterial(def, sunDir) {
   return new THREE.ShaderMaterial({
     uniforms: { uMap: { value: null }, uNrm: { value: null }, uCloud: { value: null }, uCloudAmt: { value: def.clouds || 0 }, uSun: { value: sunDir }, uSunCol: { value: new THREE.Color(1, .9, .78) },
@@ -2979,7 +3025,7 @@ function planetMaterial(def, sunDir) {
     vertexShader: worldVert,
     fragmentShader: /* glsl */`
       uniform sampler2D uMap, uNrm, uCloud; uniform vec3 uSun, uSunCol, uAtmo, uRingN, uCenter; uniform float uRot, uTime, uCloudAmt, uAir, uR; uniform int uType;
-      varying vec3 vN, vW, vObj; varying vec2 vUv; ${NOISE} ${RING_GLSL}
+      varying vec3 vN, vW, vObj; varying vec2 vUv; ${NOISE} ${RING_GLSL} ${AIR_GLSL}
       void main(){
         vec2 uv = vec2(vUv.x + uRot, vUv.y);
         vec4 t = texture2D(uMap, uv), r = texture2D(uNrm, uv);
@@ -2997,7 +3043,7 @@ function planetMaterial(def, sunDir) {
         float nl0 = dot(N, uSun), nl = dot(n, uSun);
         float lit = max(nl, 0.) * smoothstep(-.12*uAir - .004, .10*uAir + .03, nl0);
         // le soleil rasant traverse plus d'air : il rougit
-        vec3 sunT = uSunCol * mix(vec3(1.), exp(-vec3(.10,.26,.62)*(.18/(max(nl0,0.) + .11))), uAir);
+        vec3 bR = airBeta(uAtmo)*(uType == 0 ? .45 : .72), sunT = uSunCol*mix(vec3(1.), exp(-(bR*1.05 + .012)*min(chap(1., nl0), 60.)), uAir);
         float shade = 1., cov = 0., cTop = 0.;
         if (uCloudAmt > 0.) {
           vec2 cu = vec2(vUv.x + uRot*1.5 + .31, vUv.y), sd = vec2(dot(uSun,T), dot(uSun,B))/max(nl0, .22);
@@ -3007,7 +3053,7 @@ function planetMaterial(def, sunDir) {
           if (px < .012) { float dn = noise(q*70.)*.50 + noise(q*165. + 5.)*.30 + noise(q*380.)*.20; cov = clamp(cov + (dn - .5)*.85*sqrt(max(cov, 0.))*(1. - smoothstep(.003,.012,px)), 0., 1.); }
           cov *= uCloudAmt;
         }
-        if (dot(uRingN,uRingN) > .5) { vec3 P = vW - uCenter; float dn = dot(uSun, uRingN), k = -dot(P, uRingN)/(abs(dn) < 1e-3 ? 1e-3 : dn); if (k > 0.) shade *= 1. - .82*ringDensity(length(P + uSun*k)/uR); }
+        if (dot(uRingN,uRingN) > .5) { vec3 P = vW - uCenter; float dn = dot(uSun, uRingN), k = -dot(P, uRingN)/(abs(dn) < 1e-3 ? 1e-3 : dn); if (k > 0.) { float rr = length(P + uSun*k)/uR; shade *= 1. - .82*ringDensity(rr, max(fwidth(rr), .003)); } }
         vec3 amb = mix(vec3(.0035,.004,.006), uAtmo*.05 + .004, uAir*smoothstep(-.25,.4,nl0));
         vec3 col = base*(sunT*lit*shade*2.55 + amb*2.2);
         if (water > .02) {                                                  // reflet du soleil : large nappe et éclat resserré
@@ -3026,39 +3072,29 @@ function planetMaterial(def, sunDir) {
           col = mix(col, cc, 1. - exp(-cov*cov*3.4 - cov*.55));
         }
         if (uAir > 0.) {                                                    // voile d'air : d'autant plus épais que l'on regarde de biais
-          float mu = max(dot(N,v), 0.), path = 1./(mu + .13*exp(-mu*4.) + .04), tau = .045*path;
-          vec3 ext = exp(-tau*(uAtmo*1.7 + .25));
-          float day = smoothstep(-.20,.30,nl0), low = smoothstep(.30,-.08,nl0)*smoothstep(-.26,-.02,nl0);
-          vec3 sc = mix(uAtmo*1.05 + .05, vec3(1.,.36,.12), low*.75);
-          float ph = .75*(1. + pow(dot(v,-uSun),2.)) + .35*pow(max(dot(-v,uSun),0.), 6.);
-          col = col*ext + sc*(1.-exp(-tau*1.35))*day*ph*.95*(uType == 0 ? .5 : 1.);
+          vec3 rd = -v, P = N; float mu = max(dot(N, v), 0.), c = dot(rd, uSun), phR = .0597*(1. + c*c), phM = airMie(c), L = -mu + sqrt(mu*mu + .115); vec3 sc = vec3(0.);      // remonte du sol vers l'œil
+          for (int i=0;i<6;i++) { float u = (float(i) + .5)/6.; sc += airStep(P + v*L*u*u, rd, uSun, bR, phR, phM, L*2.*u/6.); }
+          col = col*exp(-(bR*1.05 + .012)*chap(1., mu)) + sc*mix(uSunCol, vec3(1.), .6)*(9.5 + 3.*uAtmo);
         }
         gl_FragColor = vec4(max(col, 0.), 1.);
       }`
   });
 }
-function atmosphereMaterial(color, sunDir, center, R) {
+function atmosphereMaterial(color, sunDir, center, R, sunCol, k) {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { uSun: { value: sunDir }, uCenter: { value: center }, uR: { value: R }, uColor: { value: new THREE.Color(color) } },
+    uniforms: { uSun: { value: sunDir }, uCenter: { value: center }, uR: { value: R }, uColor: { value: new THREE.Color(color) }, uSunCol: { value: sunCol }, uK: { value: k } },
     vertexShader: worldVert,
     fragmentShader: /* glsl */`
-      uniform vec3 uSun, uCenter, uColor; uniform float uR; varying vec3 vW;
+      uniform vec3 uSun, uCenter, uColor, uSunCol; uniform float uR, uK; varying vec3 vW; ${AIR_GLSL}
       void main(){
-        vec3 rd = normalize(vW - cameraPosition), oc = uCenter - cameraPosition;
-        float tc = dot(oc, rd); vec3 closest = cameraPosition + rd*max(tc, 0.);
-        float h = (length(closest - uCenter) - uR) / uR;                    // altitude du point le plus bas du rayon
-        if (h < -.004) discard;
-        h = max(h, 0.);
-        float lit = dot(normalize(closest - uCenter), uSun), fwd = max(dot(rd, uSun), 0.);
-        float dense = exp(-h/.012), thin = exp(-h/.034)*.36, haze = exp(-h/.075)*.05;
-        float day = smoothstep(-.30,.22,lit);
-        vec3 blue = uColor*1.25 + .03, low = mix(vec3(1.,.30,.07), vec3(1.,.62,.30), clamp(h/.03,0.,1.));
-        float dusk = smoothstep(.34,-.02,lit)*smoothstep(-.34,-.05,lit);
-        vec3 c = mix(blue, low, dusk*.85*exp(-h/.03));
-        float mie = .30*pow(fwd, 12.) + .9*pow(fwd, 90.);
-        vec3 col = c*(dense*.85 + thin + haze)*day*(.75 + .5*fwd*fwd) + low*(dense + thin)*mie*smoothstep(-.5,.1,lit)*1.4;
-        gl_FragColor = vec4(col*(1. - smoothstep(.15,.215,h)), 1.);
+        vec3 rd = normalize(vW - cameraPosition), o = (cameraPosition - uCenter)/uR; float tc = -dot(o, rd); vec3 cl = o + rd*max(tc, 0.);
+        float b = length(cl), h = b - 1.; if (h < -.004 || h > .075) discard; cl *= max(b, 1.0005)/b; b = max(b, 1.0005);
+        float c = dot(rd, uSun), phR = .0597*(1. + c*c), phM = airMie(c), L = sqrt(max(1.075*1.075 - b*b, 0.)); vec3 bR = airBeta(uColor)*uK, sc = vec3(0.);
+        for (int i=0;i<9;i++) { float u = (float(i) + .5)/4.5 - 1., t = L*u*abs(u); if (tc + t < 0.) continue; sc += airStep(cl + rd*t, rd, uSun, bR, phR, phM, L*2.*abs(u)/4.5); }
+        float lit = dot(cl/b, uSun), glow = exp(-pow((h - .030)/.0075, 2.))*.010 + exp(-h/.016)*.005;                                  // lueur nocturne de la haute atmosphère
+        vec3 night = mix(vec3(.25,1.,.62), uColor, .55)*glow*smoothstep(.15,-.25,lit);
+        gl_FragColor = vec4((sc*mix(uSunCol, vec3(1.), .6)*(10. + 3.*uColor) + night)*smoothstep(.075,.05,h), 1.);
       }`
   });
 }
@@ -3069,7 +3105,7 @@ const planetRingMat = new THREE.ShaderMaterial({
   fragmentShader: /* glsl */`
     uniform vec3 uSun, uCenter; uniform float uR; varying float vR; varying vec3 vW; ${NOISE} ${RING_GLSL}
     void main(){
-      float px = fwidth(vR), d = ringDensity(vR); vec3 P = vW - uCenter;
+      float px = fwidth(vR), d = ringDensity(vR, px); vec3 P = vW - uCenter;
       float grain = mix(noise(vec3(vR*900.,2.,1.)), .5, smoothstep(.0006,.003,px)); d *= .75 + .5*grain;
       float k = dot(P, uSun), off = length(P - uSun*k); float sh = k < 0. ? smoothstep(.955, 1.03, off/uR) : 1.;         // ombre de la planète
       vec3 v = normalize(cameraPosition - vW); float back = pow(max(dot(-v, uSun), 0.), 5.);
@@ -3092,7 +3128,7 @@ function makePlanet(def) {
   mesh.scale.setScalar(def.R);
   group.add(mesh);
   if (def.atmo !== '#000000') {
-    const atmo = new THREE.Mesh(atmoGeo, atmosphereMaterial(def.atmo, sunDir, def.pos, def.R));
+    const atmo = new THREE.Mesh(atmoGeo, atmosphereMaterial(def.atmo, sunDir, def.pos, def.R, mat.uniforms.uSunCol.value, def.type === 'lava' ? .5 : .85));
     atmo.scale.setScalar(def.R);
     group.add(atmo);
   }
@@ -5226,7 +5262,7 @@ const flameMat = new THREE.ShaderMaterial({
         float w = noise(vec3(p.xy*1.7, u*vA*.8 - uT*11.)), f = fract(u*cells), pin = abs(f - .5)*2.;                                    // pin : 1 au nœud, 0 au ventre
         float neck = mix(.20, .56, 1. - pin)*(1. - u*.55), core = exp(-r*r/(neck*neck))*pow(fall, 1.3), node = exp(-pow((1. - pin)*3.2, 2.))*exp(-r*r*26.)*pow(fall, 1.5)*step(.06, u);
         float R = (.86 + .34*sqrt(u))*(1. - .55*u*u), sh = exp(-pow(max(r - R*.45, 0.)/(R*.34), 2.))*pow(fall, 2.2)*(.35 + 1.1*w*w), start = smoothstep(0., .03, u);
-        acc += start*(hot*(core*1.15 + node*5.5) + cool*sh*.52); }
+        acc += start*(hot*(core*(1.15 - .5*uBoost) + node*(5.5 + 2.*uBoost)) + cool*sh*(.52 + .30*uBoost)); }
       acc *= min(ds, .8); gl_FragColor = vec4(acc/(1. + .10*max(acc.r, max(acc.g, acc.b))), 1.);
     }`
 });

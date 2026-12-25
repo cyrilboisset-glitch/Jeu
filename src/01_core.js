@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { mergeGeometries as mergeRaw } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /* ============================================================ Outils */
@@ -113,20 +114,21 @@ const fx = { trauma: 0, flash: 0, flashColor: new THREE.Color(1, .6, .3), aberr:
 const finalShader = {
   uniforms: { tDiffuse: { value: null }, uPx: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uFlash: { value: 0 }, uFlashColor: { value: new THREE.Color() },
               uAberr: { value: 0 }, uWarp: { value: 0 }, uSlow: { value: 0 }, uDamage: { value: 0 }, uHeat: { value: 0 }, uFade: { value: 0 }, uGrade: { value: 0 }, uCB: { value: 0 },
-              uSunPos: { value: new THREE.Vector2(-9, -9) }, uSunI: { value: 0 }, uSunCol: { value: new THREE.Color(1, .75, .5) }, uAspect: { value: 1 }, uRays: { value: 0 }, uTone: { value: new V3(1, 1, 1) } },
+              uSunPos: { value: new THREE.Vector2(-9, -9) }, uSunI: { value: 0 }, uSunCol: { value: new THREE.Color(1, .75, .5) }, uAspect: { value: 1 }, uRays: { value: 0 }, uTone: { value: new V3(1, 1, 1) }, tAO: { value: null }, uAO: { value: 0 }, uSharp: { value: .55 } },
   vertexShader: /* glsl */`varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
   fragmentShader: /* glsl */`
     uniform sampler2D tDiffuse; uniform vec2 uPx, uSunPos; uniform float uTime, uFlash, uAberr, uWarp, uSlow, uDamage, uHeat, uFade, uSunI, uAspect; uniform int uGrade, uCB, uRays;
-    uniform vec3 uFlashColor, uSunCol, uTone; varying vec2 vUv;
+    uniform vec3 uFlashColor, uSunCol, uTone; uniform sampler2D tAO; uniform float uAO, uSharp; varying vec2 vUv;
     float h2(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y)*q.z); }
     float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
     vec3 tap(vec2 p){ vec3 c = max(texture2D(tDiffuse, p).rgb, 0.); return c/(1. + max(c.r, max(c.g, c.b))); }     // domaine compressé : les néons ne crénellent plus
     float lu(vec3 c){ return dot(c, vec3(.299,.587,.114)); }
     vec3 smoothTap(vec2 p){
       vec3 m = tap(p);
-      float a = lu(tap(p + uPx*vec2(-1.,-1.))), b = lu(tap(p + uPx*vec2(1.,-1.))), c = lu(tap(p + uPx*vec2(-1.,1.))), d = lu(tap(p + uPx)), l = lu(m);
+      vec3 ta = tap(p + uPx*vec2(-1.,-1.)), tb = tap(p + uPx*vec2(1.,-1.)), tc = tap(p + uPx*vec2(-1.,1.)), td = tap(p + uPx); float a = lu(ta), b = lu(tb), c = lu(tc), d = lu(td), l = lu(m);
+      vec3 crisp = max(m + clamp((m - (ta + tb + tc + td)*.25)*uSharp, -.035, .035), 0.);                                    // netteté mesurée, sans liseré
       float mn = min(l, min(min(a,b), min(c,d))), mx = max(l, max(max(a,b), max(c,d)));
-      if (mx - mn < max(.022, mx*.09)) return m;
+      if (mx - mn < max(.022, mx*.09)) return crisp;
       vec2 dir = vec2((c+d) - (a+b), (a+c) - (b+d));
       dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + max((a+b+c+d)*.03, .0078)), -8., 8.) * uPx;
       vec3 A = .5*(tap(p - dir*.1667) + tap(p + dir*.1667)), B = A*.5 + .25*(tap(p - dir*.5) + tap(p + dir*.5));
@@ -146,6 +148,7 @@ const finalShader = {
         col = acc/6.;
       }
       col = col / max(1. - max(col.r, max(col.g, col.b)), .004);
+      if (uAO > 0.) { float ao = texture2D(tAO, uv).r, l0 = lu(col); ao = mix(ao, 1., smoothstep(.9, 2.6, l0)); col *= mix(vec3(1.), mix(vec3(ao*.92, ao*.95, ao), vec3(1.), ao*ao), uAO); }       // les recoins s'assombrissent, pas les néons
       if (uSunI > .002) {                                 // le soleil : masqué par tout ce qui passe devant lui
         vec2 sp = clamp(uSunPos, .004, .996); float vis = 0.;
         for (int i=0;i<5;i++) { float a = float(i)*1.2566; vis += smoothstep(1.1, 3.2, lu(max(texture2D(tDiffuse, sp + (i == 0 ? vec2(0.) : vec2(cos(a), sin(a)*uAspect)*.006)).rgb, 0.))); }
@@ -206,14 +209,46 @@ const finalShader = {
       gl_FragColor.rgb += (h2(gl_FragCoord.xy + fract(uTime)*91.) - .5) * (.006 + .016*gl*(1. - gl));                // grain fin, évite les bandes
     }`
 };
+/* occlusion ambiante : à demi-résolution depuis la profondeur, puis lissage qui respecte les contours ; l'image finale l'applique hors des sources de lumière */
+Object.assign(QUALITY.low, { ao: 0 }); Object.assign(QUALITY.medium, { ao: 8 }); Object.assign(QUALITY.ultra, { ao: 14 });
+const aoShared = { tDepth: { value: null }, uP: { value: new THREE.Vector4() }, uZ: { value: new THREE.Vector2() }, uTx: { value: new THREE.Vector2() } };
+const AO_VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', AO_DEPTH = 'float dist(vec2 u){ return uP.w/(textureLod(tDepth, u, 0.).r*2. - 1. + uP.z); }';
+const aoMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...aoShared, uN: { value: 8 }, uFar: { value: new THREE.Vector2(500, 1500) }, uMaxR: { value: 30 } }, vertexShader: AO_VERT, fragmentShader: /* glsl */`
+  varying vec2 vUv; uniform highp sampler2D tDepth; uniform vec4 uP; uniform vec2 uTx, uFar; uniform float uMaxR; uniform int uN; ${AO_DEPTH}
+  vec3 at(vec2 u){ float z = dist(u); return vec3((u*2. - 1.)/uP.xy*z, -z); }
+  void main(){
+    vec3 p = at(vUv); float z = -p.z; if (z > uFar.y) { gl_FragColor = vec4(1., 1., 0., 1.); return; }
+    vec3 l = p - at(vUv - vec2(uTx.x, 0.)), r = at(vUv + vec2(uTx.x, 0.)) - p, d = p - at(vUv - vec2(0., uTx.y)), t = at(vUv + vec2(0., uTx.y)) - p;
+    vec3 n = normalize(cross(abs(l.z) < abs(r.z) ? l : r, abs(d.z) < abs(t.z) ? d : t));
+    float R = clamp(z*.085, .10, uMaxR), sr = R*uP.y/z*.5, a = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))*6.2831853, s = 0., N = float(uN);
+    for (int i=0;i<16;i++) { if (i >= uN) break; float k = (float(i) + .5)/N, an = a + float(i)*2.39996; vec2 o = vec2(cos(an)*uP.x/uP.y, sin(an))*sr*(.08 + .92*k); vec3 v = at(vUv + o) - p; float vv = dot(v, v), vn = dot(v, n) - z*.0035 - .004;
+      s += max(vn, 0.)*max(1. - vv/(R*R), 0.)/(vv/R + .012*R); }
+    float ao = clamp(1. - s/N*2.1, 0., 1.); gl_FragColor = vec4(mix(ao, 1., smoothstep(uFar.x, uFar.y, z)), 0., 0., 1.); }` });
+const aoBlurMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...aoShared, tAO: { value: null } }, vertexShader: AO_VERT, fragmentShader: /* glsl */`
+  varying vec2 vUv; uniform highp sampler2D tDepth; uniform sampler2D tAO; uniform vec4 uP; uniform vec2 uTx; ${AO_DEPTH}
+  void main(){ float z = dist(vUv), s = 0., w = 0.; for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++) { vec2 o = vUv + vec2(x, y)*uTx*1.5; float k = exp(-abs(dist(o) - z)/(z*.02 + .01)*2.) + 1e-4; s += texture2D(tAO, o).r*k; w += k; } gl_FragColor = vec4(s/w); }` });
+let aoA = null, aoB = null;
+class AOPass extends Pass {
+  constructor() { super(); this.needsSwap = false; const o = { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }; aoA = new THREE.WebGLRenderTarget(4, 4, o); aoB = new THREE.WebGLRenderTarget(4, 4, o); this.q = new FullScreenQuad(aoMat); }
+  setSize(w, h) { w = Math.max(4, w >> 1); h = Math.max(4, h >> 1); aoA.setSize(w, h); aoB.setSize(w, h); aoShared.uTx.value.set(1 / w, 1 / h); }
+  render(rd, write, read) {
+    const e = camera.projectionMatrix.elements, before = rd.getRenderTarget(); aoShared.tDepth.value = read.depthTexture; aoShared.uP.value.set(e[0], e[5], e[10], e[14]);
+    aoMat.uniforms.uN.value = Q.ao; const out = env !== 'surface' || renderPass.scene === scene; aoMat.uniforms.uFar.value.set(out ? 900 : 260, out ? 2600 : 1500); aoMat.uniforms.uMaxR.value = out ? 40 : 14;
+    this.q.material = aoMat; rd.setRenderTarget(aoA); this.q.render(rd); aoBlurMat.uniforms.tAO.value = aoA.texture; this.q.material = aoBlurMat; rd.setRenderTarget(aoB); this.q.render(rd); rd.setRenderTarget(before);
+    finalPass.uniforms.tAO.value = aoB.texture; finalPass.uniforms.uAO.value = 1;
+  }
+  dispose() { aoA.dispose(); aoB.dispose(); }
+}
 let composer = null, renderPass = null, bloom = null, finalPass = null, resScale = 1;
 function buildComposer() {
   const current = renderPass ? renderPass.scene : scene;
   if (composer) { composer.passes.forEach(p => p.dispose && p.dispose()); composer.dispose(); }
   const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: Q.msaa });
+  if (Q.ao) target.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
   composer = new EffectComposer(renderer, target);
   renderPass = new RenderPass(current, camera);
   composer.addPass(renderPass);
+  if (Q.ao) composer.addPass(new AOPass());
   bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .34, .72, 1.0);
   bloom.highPassUniforms.smoothWidth.value = .9;
   bloom.materialHighPassFilter.fragmentShader = bloom.materialHighPassFilter.fragmentShader      // un néon très vif ne doit pas noyer l'écran
