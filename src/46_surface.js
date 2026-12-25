@@ -369,6 +369,15 @@ function floraTake(e) {                                                 // copie
   }
   for (const m of [e.mesh, e.low]) if (m) { m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (e.col) { m.instanceColor ||= new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); } }
 }
+function clearFlora(spots) {                                          // spots : [x, z, rayon] — clairières ouvertes après coup
+  const hit = (x, z) => spots.some(([a, b, r]) => (x - a) ** 2 + (z - b) ** 2 < r * r);
+  for (const e of flora) {
+    if (!e.src) floraTake(e);
+    for (let i = 0; i < e.n; i++) if (hit(e.src[i * 16 + 12], e.src[i * 16 + 14])) { e.src.fill(0, i * 16, i * 16 + 12); e.src[i * 16 + 13] = -9999; e.ball[i * 4 + 1] = -9999; e.ball[i * 4 + 3] = 0; }
+  }
+  surfGroup.traverse(o => { const a = o.geometry?.attributes.aP; if (!a) return; for (let i = 0; i < a.count; i++) if (hit(a.getX(i), a.getZ(i))) { a.setY(i, -9999); a.setW(i, .0001); } a.needsUpdate = true; });
+  floraView.half = -1;
+}
 function updateFlora() {
   if (!surfGroup || !flora.length) return;
   const v = floraView, t = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), half = Math.atan(t * Math.hypot(1, camera.aspect)) + .20;

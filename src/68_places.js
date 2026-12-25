@@ -381,10 +381,13 @@ function buildTown(planet) {
       const beam = lightPillar(color); beam.position.copy(p); group.add(beam);
       beam.visible = !G.zones[key];
       walls.push(boxWall(p.x, p.z, kind === 'ruine' ? 3.4 : 2.6, kind === 'ruine' ? 3.4 : 2.6, p.y + 2));
+      const guarded = (kind === 'caisse' || kind === 'ruine') && !G.zones[key] ? guardSite(place, p, kind === 'caisse' ? (planet.R > 700 ? 2 : 1) : 1) : () => false;
+      if (kind === 'caisse' || kind === 'ruine') place.armed = true;
       const label = { gisement: 'Gisement', sonde: 'Sonde écrasée', ruine: 'Ruines', caisse: 'Cache' }[kind];
       spots.push({ p, r: 7.5, label: { gisement: 'Extraire le minerai', sonde: 'Fouiller la sonde', ruine: 'Déchiffrer les ruines', caisse: 'Ouvrir la cache' }[kind], visible: () => !G.zones[key],
         marker: { label, color: { gisement: '#ffb23e', sonde: '#27f3ff', ruine: '#b88cff', caisse: '#4dffa6' }[kind], lift: 7 },
         fn: () => {
+          if (guarded()) { Sound.fx.deny(); return toast('Gardes encore actifs : éliminez-les d’abord'); }
           if (kind === 'gisement') {
             let got = 0;
             for (let k = 0; k < (ore === 'cristal' ? 3 : 5); k++) if (addCargo(ore, 1)) got++;
@@ -482,13 +485,14 @@ function sentry(place, x, z, level, cell) {
   place.group.add(g);
   const s = { g, p: g.position, alive: true, hp: 2 + level, max: 2 + level, fireT: rand(1, 2.2), phase: rand(0, 6), home: new V3(x, 2.3, z), cell, awake: false };
   s.p.copy(s.home);
-  s.hurt = () => {
+  s.hurt = (d = 1) => {
+    if (!s.alive) return;
     s.awake = true;
-    sparkAt(s.p, 1, .5, .2, 6, 8);
-    if (--s.hp > 0) return Sound.fx.hit();
+    sparkAt(s.p, 1, .5, .2, 6, 8); hitFeedback(s, d * 10, s.hp - d <= 0);
+    if ((s.hp -= d) > 0) return Sound.fx.hit();
     s.alive = false; g.visible = false;
-    explode(s.p, .22, false); Sound.fx.boom(.5);
-    const cr = 60 * level; earn(cr); toast(`Sentinelle détruite : +${cr} CR`);
+    explode(s.p, s.heavy ? .5 : .28, false); Sound.fx.boom(s.heavy ? 1 : .5); shatterSmall(g.children[0].geometry, s, g.scale.x); s.onDown?.();
+    const cr = (s.heavy ? 200 : 60) * level; earn(cr); toast(`Sentinelle détruite : +${cr} CR`);
   };
   place.sentries.push(s);
   return s;
@@ -498,8 +502,10 @@ function updateSentries(dt) {
   const place = foot.place;
   for (const s of place.sentries) {
     if (!s.alive) continue;
-    const d = Math.hypot(foot.p.x - s.p.x, foot.p.z - s.p.z);
-    const sees = d < 24 && clearLine(s.p, foot.p, place.walls);
+    if (s.kind === 'crawler') { updateCrawler(s, dt); continue; }
+    if ((s.stun = (s.stun || 0) - dt) > 0) { s.g.rotation.z = Math.sin(worldTime * 30) * .15; continue; } s.g.rotation.z = 0;
+    const d = Math.hypot(foot.p.x - s.p.x, foot.p.z - s.p.z), base = place.ground(s.p.x, s.p.z);
+    const sees = !foot.rover && d < (place.scene === surf ? 32 : 24) && clearLine(s.p, foot.p, place.walls);
     if (sees) s.awake = true;
     let tx = s.home.x + Math.cos(worldTime * .6 + s.phase) * 2.6, tz = s.home.z + Math.sin(worldTime * .6 + s.phase) * 2.6;
     if (s.awake && sees && d > 7.5) { tx = foot.p.x; tz = foot.p.z; }
@@ -507,10 +513,10 @@ function updateSentries(dt) {
     const dx = tx - s.p.x, dz = tz - s.p.z, l = Math.hypot(dx, dz) || 1, v = Math.min(l, 3.4 * dt);
     const nx = s.p.x + dx / l * v, nz = s.p.z + dz / l * v;
     if (!place.walls.some(w => nx > w.x0 - .6 && nx < w.x1 + .6 && nz > w.z0 - .6 && nz < w.z1 + .6 && (w.h ?? 99) > 2)) { s.p.x = nx; s.p.z = nz; }
-    s.p.y = 2.3 + Math.sin(worldTime * 2.4 + s.phase) * .25;
+    s.p.y = base + (s.heavy ? 2.9 : 2.3) + Math.sin(worldTime * 2.4 + s.phase) * .25;
     s.g.rotation.y = Math.atan2(s.p.x - foot.p.x, s.p.z - foot.p.z);
     if (sees && (s.fireT -= dt) <= 0) {
-      s.fireT = rand(1.3, 2.3);
+      s.salvo = s.salvo > 0 ? s.salvo - 1 : s.heavy ? 2 : 0; s.fireT = s.salvo > 0 ? .16 : rand(1.3, 2.3);
       const aim = tmp.set(foot.p.x, foot.p.y + 1.3, foot.p.z).sub(s.p).normalize();
       spawnFootShot(tmp2.copy(s.p).addScaledVector(aim, .9), aim, true);
       Sound.fx.enemyShot();
@@ -617,6 +623,7 @@ function buildWreckDeck(w) {
   /* sentinelles */
   const deep = [...depth.entries()].filter(([, d]) => d > 2).map(([k]) => k.split(',').map(Number));
   for (let s = 0; s < (w.small ? 3 : 4 + w.level * 2) && deep.length; s++) { const [i, j] = deep[Math.floor(rnd() * deep.length)]; sentry(place, cx(i) + (rnd() - .5) * 5, cz(j) + (rnd() - .5) * 5, w.level); }
+  for (let s = 0; s < (w.small ? 2 : 3 + w.level * 2) && deep.length; s++) { const [i, j] = deep[Math.floor(rnd() * deep.length)]; crawler(place, cx(i) + (rnd() - .5) * 6, cz(j) + (rnd() - .5) * 6, w.level); }
   /* le cœur */
   const core = new THREE.Group(), cp = new V3(cx(far[0]), 0, cz(far[1]));
   const gem = new THREE.Mesh(new THREE.IcosahedronGeometry(.85, 5), energyMaterial(new THREE.Color(...w.tint.map(v => v * .34)), new THREE.Color(...w.tint.map(v => v * .30 + .03))));
@@ -635,7 +642,8 @@ function buildWreckDeck(w) {
       Sound.fx.level(); fx.flash = .7; fx.flashColor.set(.6, .7, 1);
       banner('CŒUR RÉCUPÉRÉ', `+ ${fmt(pay)} CR · les sentinelles s’éveillent`, '#8fd8ff', 3400);
       say(w.core.map(t => ['echo', t]));
-      for (let s = 0; s < 2 + w.level; s++) sentry(place, cp.x + rand(-4, 4), cp.z + rand(-4, 4), w.level).awake = true;
+      for (let s = 0; s < 2 + w.level; s++) (s % 2 ? crawler : sentry)(place, cp.x + rand(-4, 4), cp.z + rand(-4, 4), w.level).awake = true;
+      guardian(place, cp.x, cp.z - 4, w.level).awake = true;
       emit('core', w.id); saveGame();
     } });
   let zap = 0;

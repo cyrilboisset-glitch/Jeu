@@ -413,7 +413,7 @@ function contextAction() {
   if (env === 'surface') {
     const dist = Math.hypot(player.pos.x, player.pos.z);
     if (dist < 140 && player.pos.y < 240) return enemies.some(e => e.guard) ? null : ['Se poser', startLanding];
-    return player.pos.y > 420 || dist > 650 || visitedPad ? ['Regagner l’espace', leaveAtmosphere] : null;
+    return (player.pos.y > 420 || dist > 650 || visitedPad) && !raidList.length ? ['Regagner l’espace', leaveAtmosphere] : null;
   }
   if (player.cruise === 'on') return null;
   for (const f of ACTIONS) { const a = f(); if (a) return a; }
@@ -429,6 +429,7 @@ function step(dt) {
   if (MODES[mode]) { MODES[mode](dt); updateComms(dt); updateMessages(dt); return; }
   let k = 1;
   if (fx.slow > 0) { fx.slow -= dt; k = .3; }
+  if (fx.hit > 0) { fx.hit -= dt; k = Math.min(k, .12); }              // l'instant se fige sur les beaux coups
   const gdt = dt * k;
   worldTime += gdt;
 
@@ -449,6 +450,7 @@ function step(dt) {
     lockTarget = findLock();
     fireGuns(gdt, steering().fire);
     updateEnemies(gdt * hostileK);
+    updateSquad(gdt * hostileK);
     updateBoss(gdt * hostileK, dt * hostileK);
     updateTasks(gdt);
     updateArena(gdt);
@@ -473,7 +475,7 @@ function step(dt) {
   } else if (mode === 'title') titleCamera();
   else if (mode === 'dead') {
     deadT += dt;
-    updateEnemies(gdt); updateBoss(gdt, dt);
+    updateEnemies(gdt); updateBoss(gdt, dt); updateSquad(gdt);
     camera.position.addScaledVector(tmp.set(0, 0, 1).applyQuaternion(camera.quaternion), dt * 3);
     if (deadT > 2.6 && $('dead').classList.contains('hidden')) showDeadScreen();
   } else if (mode === 'choice' || mode === 'ending' || mode === 'arenaover') {
@@ -610,8 +612,10 @@ function setQuality(name) {
   Q = QUALITY[name];
   resScale = 1;
   applyQuality();
+  resetLite();
 }
 function render() {
+  tickLite();
   if (env === 'surface') { updateFlora(); if (surfGrass?.visible) updateGrass(); }
   const u = finalPass.uniforms;
   u.uTime.value = worldTime % 1000;
@@ -633,7 +637,8 @@ function frame(now) {
   if (fpsAcc >= 1.2) {                       // résolution adaptative
     const fps = fpsN / fpsAcc;
     fpsAcc = fpsN = 0;
-    if (warm > 5 && fps < 45 && resScale > .6) { resScale = Math.max(.6, resScale - .1); resize(); }
+    watchFluidity(fps);
+    if (warm > 5 && fps < 45 && resScale > minScale()) { resScale = Math.max(minScale(), resScale - .1); resize(); }
     else if (fps > 57 && resScale < 1) { resScale = Math.min(1, resScale + .05); resize(); }
     $('fps').textContent = `${Math.round(fps)} i/s · ${Math.round(resScale * 100)} %`;
   }
@@ -669,12 +674,12 @@ addEventListener('keydown', e => {
   else if (key === 'e') doAction();
   else if (key === 'f') fireMissile();
   else if (key === 'c') toggleCruise();
-  else if (key === 'x' && mode === 'flight') { player.throttle = 0; player.auto = null; dropCruise(); }
+  else if (key === 'x' && mode === 'flight') { manualThrottle(); player.throttle = 0; player.auto = null; dropCruise(); }
   else if (key === 'tab') G.track = G.track === 'story' ? 'contract' : 'story';
   else if (key === 'enter' && e.target === document.body) skipLine();
 });
 addEventListener('keyup', e => input.keys.delete(e.code));
-addEventListener('blur', () => { input.keys.clear(); input.mouseFire = input.fire = input.boost = false; input.stick = null; });
+addEventListener('blur', () => { input.keys.clear(); input.mouseFire = input.fire = input.boost = drift.held = false; input.stick = null; });
 
 const canvas = renderer.domElement;
 addEventListener('pointermove', e => {
@@ -714,7 +719,7 @@ const release = e => {
 addEventListener('pointerup', release);
 addEventListener('pointercancel', release);
 addEventListener('contextmenu', e => e.preventDefault());
-addEventListener('wheel', e => { if (mode === 'flight') player.throttle = clamp(player.throttle - e.deltaY * .0009, 0, 1); }, { passive: true });
+addEventListener('wheel', e => { if (mode === 'flight') { player.throttle = clamp(player.throttle - e.deltaY * .0009, 0, 1); manualThrottle(); } }, { passive: true });
 
 function holdButton(id, set) {
   const b = $(id);
@@ -728,7 +733,7 @@ holdButton('btnboost', v => { input.boost = v; });
 $('btnmissile').addEventListener('pointerdown', e => { e.preventDefault(); fireMissile(); });
 $('btncruise').addEventListener('pointerdown', e => { e.preventDefault(); Sound.init(); toggleCruise(); });
 const throttle = $('throttle');
-const slide = e => { const r = throttle.getBoundingClientRect(); player.throttle = clamp(1 - (e.clientY - r.top) / r.height, 0, 1); };
+const slide = e => { const r = throttle.getBoundingClientRect(); player.throttle = clamp(1 - (e.clientY - r.top) / r.height, 0, 1); manualThrottle(); };
 throttle.addEventListener('pointerdown', e => { e.preventDefault(); Sound.init(); throttle.setPointerCapture(e.pointerId); slide(e); });
 throttle.addEventListener('pointermove', e => { if (throttle.hasPointerCapture(e.pointerId)) slide(e); });
 
@@ -794,7 +799,7 @@ function boot() {
   requestAnimationFrame(frame);
   setTimeout(warmPrograms, 900);
 }
-if (location.hash.includes('debug')) window.__game = { net, coop, netCfg, hurtEnemy, openMulti, closeMulti, get tuto() { return tuto; }, get photo() { return photo; }, tilt, startTuto, openPhoto, closePhoto, dodge, steering, dailyMods, exportData, hurtBoss, killEnemy, SITES, GATES, film, FILMS, playFilm, STORY, startAct2, startNewGamePlus, showEnding, foot, hero, rover, WRECKS, DECKS, ZONES, GATES, WHALES, jellies, patrol, spawnPatrol, repAdd, useAbility, breakSystem, wings,
+if (location.hash.includes('debug')) window.__game = { clearLine, blocked, footShoot, footNade, footDash, crawler, guardian, keyHold: (c, on) => on ? input.keys.add(c) : input.keys.delete(c), raidList, makeContract, withBonus, acceptContract, squad, style, overdrive, drift, camFeel, pace, lite, torpedoes, launchTorpedo, falls, chunkPool, shatter, spawnGroup, settings, watchFluidity, net, coop, netCfg, hurtEnemy, openMulti, closeMulti, get tuto() { return tuto; }, get photo() { return photo; }, tilt, startTuto, openPhoto, closePhoto, dodge, steering, dailyMods, exportData, hurtBoss, killEnemy, SITES, GATES, film, FILMS, playFilm, STORY, startAct2, startNewGamePlus, showEnding, foot, hero, rover, WRECKS, DECKS, ZONES, GATES, WHALES, jellies, patrol, spawnPatrol, repAdd, useAbility, breakSystem, wings,
   get G() { return G; }, get mode() { return mode; }, get env() { return env; }, get planet() { return planetHere; },
   player, input, RT, enemies, boss, comms, items, chunks, fx, settings, stations: stationObjs, planets: PLANETS,
   spawnEnemy, spawnBoss, renderer, Sound, get rocks() { return rocks; }, get mines() { return mines; }, get lock() { return lockTarget; }, get ally() { return ally; }, get st() { return ST; },

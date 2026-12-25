@@ -1,8 +1,8 @@
 /* ============================================================ Ennemis */
 const ENEMY = {
-  drone:   { name: 'Drone', hp: 30, speed: 68, turn: 2.3, rate: 1.8, burst: 1, spread: 0, dmg: 8, r: 2.8, scale: 2.2, bounty: 40 },
-  fighter: { name: 'Chasseur', hp: 80, speed: 88, turn: 1.8, rate: 2.0, burst: 3, spread: 0, dmg: 8, r: 4.4, scale: 2.3, bounty: 120 },
-  bomber:  { name: 'Canonnière', hp: 320, speed: 46, turn: .9, rate: 2.9, burst: 1, spread: 5, dmg: 13, r: 8.5, scale: 2.9, bounty: 350 }
+  drone:   { name: 'Drone', hp: 38, speed: 68, turn: 2.3, rate: 1.8, burst: 1, spread: 0, dmg: 8, r: 2.8, scale: 2.2, bounty: 40 },
+  fighter: { name: 'Chasseur', hp: 105, speed: 88, turn: 1.8, rate: 2.0, burst: 3, spread: 0, dmg: 8, r: 4.4, scale: 2.3, bounty: 120 },
+  bomber:  { name: 'Canonnière', hp: 400, speed: 46, turn: .9, rate: 2.9, burst: 1, spread: 5, dmg: 13, r: 8.5, scale: 2.9, bounty: 350 }
 };
 const factionCache = {};
 const ENEMY_MODELS = { drone: () => droneModel(), fighter: () => fighterModel(), bomber: () => bomberModel() };
@@ -23,7 +23,7 @@ const enemyGlow = { pirates: glowMaterial('#ff5a18', 1.1), consortium: glowMater
 const enemies = [];
 const ENEMY_AI = {};                     // comportements particuliers des nouveaux ennemis
 let boltFilter = () => false;            // un bouclier peut intercepter les tirs ennemis
-const aggression = () => 1 + Math.min(G.story, 11) * .07 + clamp(G.story - 12, 0, 8) * .03 + (G.ng || 0) * .25;
+const aggression = () => 1 + Math.min(G.story, 11) * .055 + clamp(G.story - 12, 0, 8) * .03 + (G.ng || 0) * .25;
 let ally = null;                 // cargo escorté ou station à défendre
 
 function spawnEnemy(type, pos, faction = 'pirates', opts = {}) {
@@ -45,20 +45,19 @@ function spawnEnemy(type, pos, faction = 'pirates', opts = {}) {
   enemies.push(e);
   return e;
 }
-function removeEnemy(e) {
+function removeEnemy(e, keep) {
   e.alive = false;
-  actors.remove(e.group);
-  e.mat.dispose();
+  if (!keep) { actors.remove(e.group); e.mat.dispose(); }
   const i = enemies.indexOf(e);
   if (i >= 0) enemies.splice(i, 1);
 }
 /* fait apparaître un groupe devant le joueur (ou autour d'un point) */
 function spawnGroup(types, faction, center, spread = 90, opts) {
-  return types.map((type, i) => {
+  return formUp(types.map((type, i) => {
     const p = tmp4.randomDirection().multiplyScalar(spread * (.35 + .65 * (i + 1) / types.length)).add(center).clone();
     if (env === 'surface') p.y = Math.max(p.y, heightAt(p.x, p.z) + 45);
     return spawnEnemy(type, p, faction, opts);
-  });
+  }));
 }
 function pointAhead(dist, lift = 0) {
   forwardOf(player.q, fwdV);
@@ -89,7 +88,7 @@ function updateEnemies(dt) {
     const e = enemies[i];
     e.timer -= dt;
     e.flash = Math.max(0, e.flash - dt * 7);
-    e.mat.emissive.setScalar(e.flash * .9);
+    e.mat.emissive.setRGB(1, .62, .38).multiplyScalar(e.flash * .26);
     if (e.puppet) { updatePuppet(e, dt); continue; }
     if (e.stun > 0) {                       // sonné par une impulsion : il dérive
       e.stun -= dt; e.charge = 0; e.burst = 0;
@@ -113,16 +112,7 @@ function updateEnemies(dt) {
     const tp = prey ? prey.p : mate ? mate.pos : player.pos, tv = prey ? prey.v : mate ? mate.vel : player.vel;
     const to = tmp.subVectors(tp, e.p), dist = to.length() || 1;
     const aim = tmp2;
-    if (e.state === 'attack') {
-      aim.copy(tp).addScaledVector(tv, Math.min(1.1, dist / 240));
-      if (dist < (prey ? prey.r : 6) + 48) {
-        e.state = 'break'; e.timer = rand(1.3, 2.8);
-        e.away.randomDirection().addScaledVector(to, -.8 / dist).normalize();
-      }
-    } else {
-      aim.copy(e.p).addScaledVector(e.away, 100);
-      if (e.timer <= 0) e.state = 'attack';
-    }
+    const pacing = enemyBrain(e, dt, dist, to, tp, tv, prey, aim);
     aim.sub(e.p).normalize();
     for (const o of enemies) {
       if (o === e) continue;
@@ -130,8 +120,8 @@ function updateEnemies(dt) {
       const d2 = tmp3.lengthSq();
       if (d2 < 500 && d2 > .01) aim.addScaledVector(tmp3, 7 / d2);
     }
-    e.dir.lerp(aim.normalize(), Math.min(1, e.t.turn * dt)).normalize();
-    const speed = e.t.speed * (dist > 700 ? 2.4 : dist > 380 ? 1.35 : 1);
+    e.dir.lerp(aim.normalize(), Math.min(1, e.t.turn * (pacing > 1.3 ? 1.5 : 1) * dt)).normalize();
+    const speed = e.t.speed * Math.max(pacing, dist > 700 ? 2.4 : dist > 380 ? 1.35 : 1);
     e.v.lerp(tmp3.copy(e.dir).multiplyScalar(speed), 1 - Math.exp(-3 * dt));
     e.p.addScaledVector(e.v, dt);
     if (env === 'surface') {
@@ -139,6 +129,9 @@ function updateEnemies(dt) {
       if (e.p.y < floor) { e.p.y = floor; e.dir.y = Math.abs(e.dir.y) + .2; e.away.y = 1; }
     }
     lookQuat(tmp3.copy(e.p).add(e.dir), e.p, e.group.quaternion);     // le nez des ennemis est vers +Z
+    tmp3.copy(e.dir).sub(e.lastDir ||= e.dir.clone()).divideScalar(dt || 1); e.lastDir.copy(e.dir);          // il s'incline dans ses virages
+    e.bank = damp(e.bank || 0, clamp(tmp3.dot(tmp4.set(1, 0, 0).applyQuaternion(e.group.quaternion)) * (e.r > 7 ? .5 : 1.1), -1.25, 1.25), 4, dt);
+    e.group.rotateZ(-e.bank);
 
     if (dist > 9000) { removeEnemy(e); continue; }
     if (dist < 300 && Math.random() < dt * 34) {             // traînée des réacteurs
@@ -149,10 +142,10 @@ function updateEnemies(dt) {
     e.fireT -= dt;
     if (e.burst > 0 && (e.burstT -= dt) <= 0) { e.burst--; e.burstT = .14; enemyShoot(e, tp, tv, 0); }
     ENEMY_AI[e.type]?.(e, dt, dist, tp, tv);
-    if (!e.t.custom && !e.passive && e.fireT <= 0 && player.alive) {
+    if (!e.t.custom && !e.passive && e.fireT <= 0 && player.alive && e.state !== 'flee' && e.state !== 'ram' && squad.shaken <= 0) {
       apRel.subVectors(tp, e.p);
-      if (dist < 520 && apRel.dot(e.dir) / dist > .88) {
-        e.fireT = e.t.rate * rand(.85, 1.35) / aggression();
+      if (dist < 520 && apRel.dot(e.dir) / dist > (e.t.spread ? .25 : .88)) {
+        e.fireT = e.t.rate * rand(.85, 1.35) / aggression() * (e.token || e.t.spread || prey ? .82 : 2.4);          // les autres se contentent de tirs isolés
         if (e.t.spread) enemyShoot(e, tp, tv, e.t.spread);
         else { e.burst = e.t.burst; e.burstT = 0; }
         if (dist < 380) Sound.fx.enemyShot();
@@ -160,26 +153,34 @@ function updateEnemies(dt) {
     }
   }
 }
-function hurtEnemy(e, dmg, at) {
+function hurtEnemy(e, dmg, at, dir) {
   if (e.passive) runHooks('provoke', e);
   if (!e.alive) return;
   if (e.puppet) return coopHit(e, dmg, at);
   if (perk('crit') && Math.random() < .12 * perk('crit')) dmg *= 3;
+  if (style.over > 0) dmg *= 1.4;
+  const crit = isCrit(e, dir);
+  if (crit) { dmg *= CRIT; e.critT = .3; addStyle(STYLE_GAIN.crit); Sound.fx.crit(); if (at) sparkAt(at, 1.6, .9, .25, 5, 34); }
   if (e.guarded > 0) { dmg *= .12; if (at) sparkAt(at, .2, .8, 1, 4, 22); }
   e.hp -= dmg; e.flash = 1;
-  hitFeedback(e, dmg, e.hp <= 0);
+  hitFeedback(e, dmg, e.hp <= 0, crit);
   if (at) for (let i = 0; i < 3; i++) sparks.spawn(at.x, at.y, at.z, rand(-18, 18), rand(-18, 18), rand(-18, 18), rand(.12, .3), .5, 1, .6, .25, 3);
   Sound.fx.hit();
-  if (e.state === 'attack' && e.type !== 'bomber' && Math.random() < .1) { e.state = 'break'; e.timer = rand(.5, 1.3); e.away.randomDirection(); }
-  if (e.hp <= 0) killEnemy(e);
+  if (e.hp <= 0) killEnemy(e); else reactToHit(e);
 }
 function killEnemy(e) {
   const big = e.type === 'bomber' || e.type === 'carrier';
-  explode(e.p, big ? 2.4 : e.type === 'fighter' ? 1.5 : 1.1, big);
-  Sound.fx.boom(big ? 2 : 1.1);
+  const fall = e.t.scale && (big || Math.random() < .42);                    // certains partent en vrille avant d'exploser
+  if (fall) { explode(e.p, .8, false); Sound.fx.boom(.8); }
+  else {
+    explode(e.p, big ? 2.4 : e.type === 'fighter' ? 1.5 : 1.1, big);
+    shatter(e.group.children[0].geometry, e.p, e.group.quaternion, e.t.scale, tmp3.copy(e.v).multiplyScalar(.7), 20, e.type === 'drone' ? 3 : 4);
+    Sound.fx.boom(big ? 2 : 1.1);
+  }
   G.stats.kills++;
-  if (!e.noBounty) { const pay = Math.round(e.t.bounty * rewardK()); earn(pay); popup('+' + pay + ' CR', e.p, '#ff9a2e'); }
-  removeEnemy(e);
+  if (!e.noBounty) { const pay = Math.round(e.t.bounty * rewardK() * styleK()); earn(pay); popup('+' + pay + ' CR', e.p, '#ff9a2e'); }
+  if (fall) startFall(e, big ? 2.1 : rand(.7, 1.3));
+  removeEnemy(e, fall);
   onEnemyKilled(e);
   runHooks('enemyKilled', e);
   emit('kill', e);
@@ -199,8 +200,10 @@ function findLock() {
     const score = Math.max(0, ang - size) * 600 + d * .25 + bias;
     if (score < bestScore) { bestScore = score; best = t; }
   };
-  for (const e of enemies) if (e.alive && !e.passive) consider(e, .17, 650, e === lockTarget ? -15 : 0);
+  for (const e of enemies) if (e.alive && !e.passive) consider(e, settings.aim > 1 ? .25 : .17, 650, e === lockTarget ? -15 : 0);
+  for (const m of torpedoes) if (m.alive) consider(m, .2, 460, -70);
   if (boss.active) for (const p of boss.parts) if (p.alive && !(p.core && boss.shielded)) consider(p, .12, 900, -25);
+  for (const list of LOCKABLE) for (const t of list()) if (t.alive) consider(t, .14, 560, 10);
   if (env === 'space') {
     for (const m of mines) if (m.alive) consider(m, .09, 420, 20);
     if (!best) for (const r of rocks) if (r.ore !== 'plain') consider(r, .035, 320, 60);
@@ -232,6 +235,7 @@ function fireGuns(dt, pressed) {
     }
   }
   if (buffed('turbo')) player.fireT /= 1.6;
+  if (style.over > 0) player.fireT /= 1.7;
 }
 
 /* distance d'une sphère au segment parcouru pendant l'image */
@@ -250,7 +254,7 @@ function laserHits(L) {
   for (const list of TARGETS) for (const t of list()) if (t.alive && segHit(L.prev, L.p, t.p, t.r + L.w)) { t.hurt(L.dmg, L.p); return true; }
   for (const e of enemies) {
     if (!e.alive || (L.pierce && L.hit.has(e)) || !segHit(L.prev, L.p, e.p, e.r + 1.2 * L.w)) continue;
-    hurtEnemy(e, L.dmg, L.p);
+    hurtEnemy(e, L.dmg, L.p, tmp3.copy(L.v).normalize());
     if (!L.pierce) return true;
     L.hit.add(e);                              // les ions traversent
   }
@@ -330,6 +334,7 @@ function nearestHostile(range, cone = -1) {
   };
   for (const e of enemies) if (e.alive && !e.passive) consider(e);
   if (boss.active) for (const p of boss.parts) if (p.alive && !(p.core && boss.shielded)) consider(p);
+  for (const list of LOCKABLE) for (const t of list()) if (t.alive) consider(t);
   return best;
 }
 function fireMissile() {
@@ -356,6 +361,7 @@ function blastMissile(m) {
     const e = enemies[i];
     if (e && e.p.distanceTo(m.p) < e.r + 20) hurtEnemy(e, e === m.target ? dmg : dmg * .6);
   }
+  for (const list of LOCKABLE) for (const t of [...list()]) if (t.alive && t.p.distanceTo(m.p) < t.r + 12) t.hurt(dmg, m.p);
   for (const x of mines) if (x.alive && x.p.distanceTo(m.p) < 26) popMine(x);
   if (boss.active) for (const p of boss.parts) if (p.alive && p.p.distanceTo(m.p) < p.r + 6) { hurtBoss(p, dmg, m.p); break; }
 }

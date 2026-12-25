@@ -202,6 +202,19 @@
   #crosshair { width:46px; height:46px; margin:-23px 0 0 -23px; }
   #crosshair.lock { filter:drop-shadow(0 0 6px var(--mg)); }
   #lead { width:22px; height:22px; margin:-11px 0 0 -11px; border:2px solid var(--mg); border-radius:50%; }
+  #style { position:absolute; left:calc(50% + 62px); top:calc(50% + 44px); width:112px; opacity:0; transition:opacity .25s; --c:#27f3ff; }
+  #style.on { opacity:1; }
+  #style b { display:block; font:600 13px system-ui, sans-serif; color:var(--c); text-shadow:0 1px 3px rgba(0,0,0,.9); margin-bottom:4px; }
+  #style i { display:block; height:3px; background:rgba(190,225,240,.2); border-radius:2px; overflow:hidden; }
+  #style u { display:block; height:100%; background:var(--c); transform-origin:0 50%; transform:scaleX(0); }
+  #style.full b { animation:stylepulse .7s infinite alternate; }
+  #style.word b { font-size:16px; color:#ff2fc4; }
+  .card p.bonus { color:#ffc868; font-size:13px; margin-top:4px; }
+  @keyframes stylepulse { to { opacity:.55; } }
+  #threat { position:absolute; right:calc(50% + 62px); top:calc(50% + 40px); text-align:right; font:600 13px system-ui, sans-serif; color:#ff5a6e; text-shadow:0 1px 3px rgba(0,0,0,.9); opacity:0; transition:opacity .15s; white-space:nowrap; }
+  #threat::before { content:''; display:block; width:0; height:0; margin:0 0 4px auto; border-left:8px solid transparent; border-right:8px solid transparent; border-top:11px solid #ff3a5e; }
+  #threat.on { opacity:1; }
+  body.filming #style, body.filming #threat, body.photo #style, body.photo #threat { display:none; }
   #mouseaim { width:8px; height:8px; margin:-4px 0 0 -4px; border-radius:50%; background:#fff; opacity:.8; }
 
   #popups { position:fixed; inset:0; pointer-events:none; z-index:3; overflow:hidden; }
@@ -461,6 +474,16 @@
   #damagebox span { border:0; border-radius:8px; background:rgba(120,12,30,.72); color:#ffdce2; font-weight:600; }
   #scanbox div { border:0; border-radius:4px; background:rgba(255,255,255,.14); overflow:hidden; } #scanbox { font-size:13px; }
   #footstick, #stick { border-color:rgba(190,225,240,.35); background:rgba(12,18,26,.28); } #footstick i, #stick i { background:rgba(210,240,250,.55); }
+  #fbdash { --ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12a8 8 0 0 1 13.900-5.400L20 9M20 4v5h-5M20 12a8 8 0 0 1-13.900 5.400L4 15M4 20v-5h5'/%3E%3C/svg%3E"); } #fbdash.cooling { opacity:.55; }
+  #fbnade { --ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='14.5' r='6'/%3E%3Cpath d='M9 8.500V6h4v2.500M13 6h3.500l1.500 3'/%3E%3C/svg%3E"); }
+  #btnover { --ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2.500l2.200 6.300 6.300 2.200-6.300 2.200L12 19.500l-2.200-6.300L3.500 11l6.300-2.200z'/%3E%3C/svg%3E"); color:#ffe2b0; border-color:#ffb23e !important; background:rgba(80,42,0,.6) !important; animation:stylepulse .7s infinite alternate; }
+  #footbtns { width:148px; flex-wrap:wrap; justify-content:flex-end; }
+  #footjet { position:absolute; left:calc(var(--sal) + 14px); top:calc(var(--sat) + 96px); width:160px; font-size:12px; font-weight:600; color:#8fb6c8; }
+  #footjet div { margin-top:4px; height:5px; border-radius:3px; overflow:hidden; background:rgba(255,255,255,.1); }
+  #footjet i { display:block; height:100%; background:#ffb23e; transform-origin:left; }
+  #footaim { position:absolute; left:50%; top:50%; width:26px; height:26px; margin:-13px 0 0 -13px; border:1.5px solid rgba(223,251,255,.75); border-radius:50%; opacity:0; transition:opacity .15s, transform .12s; }
+  #footaim::after { content:''; position:absolute; left:50%; top:50%; width:4px; height:4px; margin:-2px 0 0 -2px; border-radius:50%; background:#fff; }
+  #footaim.on { opacity:1; } #footaim.lock { border-color:#ff2fc4; transform:scale(.72); }
   #foothp div { border-radius:4px; overflow:hidden; } #foottitle { font-size:16px; } #foothelp { font-weight:500; color:rgba(220,236,244,.7); text-shadow:0 1px 3px #000; }
   #tuto { border:1px solid var(--line); border-radius:14px; background:rgba(9,13,19,.82); padding:12px 16px 14px; } #tuto.ok { border-color:var(--gr); } #tutotext { font-size:14px; }
 
@@ -530,6 +553,8 @@
   <svg id="crosshair" class="hidden" viewBox="0 0 46 46" fill="none" stroke="#dffbff" stroke-width="1.5" stroke-linecap="round"><path d="M14.500 9.200A16.200 16.200 0 0 0 9.200 14.500M31.500 9.200a16.200 16.200 0 0 1 5.300 5.300M14.500 36.800a16.200 16.200 0 0 1-5.300-5.300M31.500 36.800a16.200 16.200 0 0 0 5.300-5.300" opacity=".75"/><path d="M23 17v2.500M23 26.500V29M17 23h2.500M26.500 23H29"/><circle cx="23" cy="23" r="1.200" fill="#fff" stroke="none"/></svg>
   <div id="lead" class="hidden"></div>
   <div id="mouseaim" class="hidden"></div>
+  <div id="style"><b id="stylename"></b><i><u id="stylefill"></u></i></div>
+  <div id="threat">Dans votre dos</div>
 </div>
 
 <div id="dmgdir"></div>
@@ -557,12 +582,14 @@
     <div id="foottop"><div id="foottitle"></div><div id="footgoal"></div></div>
     <div id="foothp"><span>Combinaison</span><div><i id="foothpfill"></i></div></div>
     <div id="footstick" class="hidden"><i></i></div>
-    <div id="footbtns"><button id="fbfire">Tir</button><button id="fbjump">Saut</button></div>
+    <div id="footjet" class="hidden"><span>Réacteurs</span><div><i id="footjetfill"></i></div></div>
+    <div id="footaim"></div>
+    <div id="footbtns"><button id="fbnade" class="hidden">Grenade</button><button id="fbdash">Esquive</button><button id="fbfire">Tir</button><button id="fbjump">Saut</button></div>
     <button id="footexit">Retour au vaisseau</button>
-    <div id="foothelp">Z Q S D : marcher · glisser la souris ou ← → : regarder · Maj : courir · Espace : sauter · F : tirer · E : agir</div>
+    <div id="foothelp">Z Q S D : marcher · glisser la souris ou ← → : regarder · Maj : courir · Espace : sauter, maintenir pour voler · R : esquive · F : tirer · G : grenade · E : agir</div>
   </div>
   <div id="br">
-    <button id="btnpower">IEM</button><button id="btnpowernext">Suivant</button>
+    <button id="btnover" class="hidden">Surcharge</button><button id="btnpower">IEM</button><button id="btnpowernext">Suivant</button>
     <button id="btnweapon">Arme</button><button id="btndodge">Esquive</button>
     <button id="btncruise">Croisière</button><button id="btnmissile">Missile</button>
     <button id="btnboost">Boost</button><button id="btnfire">Tir</button>

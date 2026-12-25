@@ -31,7 +31,7 @@ function grazeBolt(b) {                    // tir évité de justesse pendant un
   dodge.perfect = true;
   forwardOf(player.q, fwdV);
   popup('ESQUIVE PARFAITE', tmp2.copy(player.pos).addScaledVector(fwdV, 24), '#4dffa6');
-  gainXP(8);
+  gainXP(8); addStyle(STYLE_GAIN.parfaite);
   player.boost = Math.min(ST.boost, player.boost + 35);
   Sound.fx.perfect();
   note('perfect');
@@ -114,12 +114,12 @@ const dmgArcs = Array.from({ length: 4 }, () => {
   return { el, t: 0 };
 });
 let arcHead = 0;
-function hitFeedback(target, dmg, killed) {
+function hitFeedback(target, dmg, killed, crit) {
   hitT = killed ? .3 : .14;
   hitMark.classList.toggle('kill', !!killed);
   if (!settings.damageNumbers) return;
   if (!target.acc) { target.acc = 0; target.accT = .2; dmgList.push(target); }
-  target.acc += dmg;
+  target.acc += dmg; if (crit) target.accC = true;
   if (killed) target.accT = 0;
 }
 function damageFrom(from) {
@@ -136,7 +136,7 @@ function updateFeedback(dt) {
     if ((e.accT -= dt) > 0) continue;
     const it = dmgPool[dmgHead++ % dmgPool.length];
     it.el.textContent = Math.max(1, Math.round(e.acc));
-    it.el.classList.toggle('big', e.acc >= 60);
+    it.el.classList.toggle('big', e.acc >= 60 || !!e.accC); it.el.classList.toggle('crit', !!e.accC); e.accC = false;
     it.p.copy(e.p); it.t = 0; it.x = rand(-22, 22);
     e.acc = 0;
     dmgList.splice(i, 1);

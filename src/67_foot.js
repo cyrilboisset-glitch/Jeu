@@ -21,7 +21,7 @@ const makePlace = o => Object.assign({ walls: [], spots: [], npcs: [], sentries:
 
 function enterFoot(place) {
   if (foot.on) return;
-  Object.assign(foot, { from: mode, place, on: true, vy: 0, yaw: place.yaw, face: place.yaw, pitch: .2, hp: 100, hurtT: 0, rover: false, cool: 0 });
+  Object.assign(foot, { from: mode, place, on: true, vy: 0, jet: 100, dash: 0, aimT: 0, sh: 0, target: null, nades: 3, yaw: place.yaw, face: place.yaw, pitch: .2, hp: 100, hurtT: 0, rover: false, cool: 0 });
   mode = 'foot';
   foot.p.copy(place.spawn);
   foot.p.y = place.ground(foot.p.x, foot.p.z);
@@ -75,7 +75,7 @@ function footInput() {
     if (!pad) continue;
     const dead = v => Math.abs(v || 0) > .18 ? v : 0;
     mx += dead(pad.axes[0]); mz -= dead(pad.axes[1]); turn -= dead(pad.axes[2]);
-    foot.pitch = clamp(foot.pitch + dead(pad.axes[3]) * .03, -.3, 1.15);
+    foot.pitch = clamp(foot.pitch + dead(pad.axes[3]) * .03, -.62, 1.15);
     jump = jump || !!pad.buttons[1]?.pressed; fire = fire || !!pad.buttons[7]?.pressed; run = run || !!pad.buttons[6]?.pressed;
     break;
   }
@@ -98,16 +98,13 @@ function footMove(dt) {
   const l = Math.hypot(dx, dz);
   if (l > 1) { dx /= l; dz /= l; }
   const speed = inp.run ? 9.5 : 5.4;
-  moveWithWalls(foot.p, dx * speed * dt, dz * speed * dt, .5);
+  if (!footExtras(dt)) moveWithWalls(foot.p, dx * speed * dt, dz * speed * dt, .5);
   const moving = Math.min(1, l) * speed;
   if (moving > .2) foot.face = dampAngle(foot.face, Math.atan2(-dx, -dz), 12, dt);
-  const g = place.ground(foot.p.x, foot.p.z), onGround = foot.p.y <= g + .05;
+  const g = footGround(foot.p.x, foot.p.z, foot.p.y), onGround = foot.p.y <= g + .05;
   if (onGround && inp.jump && foot.vy <= 0) { foot.vy = place.gravity < 10 ? 7.5 : 7.8; Sound.fx.dodge(); }
   foot.vy -= place.gravity * dt;
-  if (!onGround && inp.jump && foot.vy < 0) {             // les réacteurs du sac freinent la chute
-    foot.vy += place.gravity * .62 * dt;
-    if (Math.random() < dt * 40) exhaust.spawn(foot.p.x + rand(-.2, .2), foot.p.y + .9, foot.p.z + rand(-.2, .2), 0, -6, 0, .25, .45, .1, .5, 1, 1);
-  }
+  footJet(dt, inp.jump, onGround);
   foot.p.y = Math.max(g, foot.p.y + foot.vy * dt);
   if (foot.p.y <= g) foot.vy = 0;
   if (place.ceil && foot.p.y > place.ceil - 2.4) { foot.p.y = place.ceil - 2.4; foot.vy = 0; }
@@ -119,8 +116,10 @@ function footMove(dt) {
 const camT = new V3(), camP = new V3();
 const solid = (x, z, y) => foot.place.walls.some(w => !w.thin && x > w.x0 - .3 && x < w.x1 + .3 && z > w.z0 - .3 && z < w.z1 + .3 && y < (w.h ?? 99));
 function footCamera(dt, snap) {
-  const place = foot.place, dist = foot.rover ? 15 : place.camDist;
-  camT.copy(foot.rover ? rover.p : foot.p); camT.y += foot.rover ? 3 : 2.15;
+  const place = foot.place; foot.sh = foot.rover ? 0 : damp(foot.sh, foot.aimT > 0 || place.armed && threatNear(34) ? 1 : 0, 5, dt);      // en alerte, la caméra passe par-dessus l'épaule
+  const dist = foot.rover ? 15 : place.camDist * (1 - .36 * foot.sh);
+  camT.copy(foot.rover ? rover.p : foot.p); camT.y += foot.rover ? 3 : 2.15 + .12 * foot.sh;
+  camT.x += Math.cos(foot.yaw) * 1.05 * foot.sh; camT.z -= Math.sin(foot.yaw) * 1.05 * foot.sh;
   const cp = Math.cos(foot.pitch), sp = Math.sin(foot.pitch), sx = Math.sin(foot.yaw) * cp, sz = Math.cos(foot.yaw) * cp;
   let best = 0;
   for (let i = 1; i <= 18; i++) {
@@ -194,32 +193,25 @@ function spawnFootShot(from, dir, foe) {
   const s = footShots.find(x => x.life <= 0);
   if (!s) return;
   s.foe = foe; s.life = 1.6;
-  s.v.copy(dir).multiplyScalar(foe ? 17 : 52);
+  s.v.copy(dir).multiplyScalar(foe ? 19 : 68);
   s.m.material.color.setRGB(...(foe ? [3, .25, .2] : [.3, 2.4, 3.4]));
   s.m.position.copy(from);
   s.m.lookAt(tmp.copy(from).add(dir));
   s.m.visible = true;
   foot.place.scene.add(s.m);
 }
+const footMuzzle = new V3();
 function footShoot() {
   if (foot.cool > 0) return;
-  foot.cool = .24;
-  const from = tmp2.copy(foot.p).add(tmp.set(.45, 1.35, 0).applyAxisAngle(UP, foot.face));
-  const dir = tmp3.set(-Math.sin(foot.yaw), 0, -Math.cos(foot.yaw));
-  let best = null, bd = 40;
-  for (const s of foot.place.sentries) {
-    if (!s.alive) continue;
-    const to = tmp.subVectors(s.p, from), d = to.length();
-    if (d < bd && (to.x * dir.x + to.z * dir.z) / Math.hypot(to.x, to.z) > .8) { bd = d; best = s; }
-  }
-  if (best) dir.subVectors(best.p, from).normalize();
+  foot.cool = .17; foot.aimT = 1.6;
+  const from = footMuzzle.copy(foot.p).add(tmp.set(.45, 1.35, 0).applyAxisAngle(UP, foot.face)), dir = footAim(from, tmp3);
   foot.face = Math.atan2(-dir.x, -dir.z);
   hero.aim = .6;
   spawnFootShot(from, dir, false);
   Sound.fx.laser();
 }
 function hurtHero(d) {
-  if (G.flags.god) return;
+  if (G.flags.god || foot.dash > 0) return;
   foot.hp -= d * (DIFFICULTY[settings.difficulty] || 1); foot.hurtT = 4;
   fx.damage = Math.min(1, fx.damage + .35); fx.trauma = Math.min(1, fx.trauma + .2);
   Sound.fx.shield(); vibrate(30);
@@ -240,7 +232,7 @@ function updateFootShots(dt) {
     p.addScaledVector(s.v, dt);
     let dead = s.life <= 0 || p.y < foot.place.ground(p.x, p.z) || foot.place.walls.some(w => !w.thin && p.x > w.x0 && p.x < w.x1 && p.z > w.z0 && p.z < w.z1 && p.y < (w.h ?? 99));
     if (!dead && s.foe) { if (Math.hypot(p.x - foot.p.x, p.z - foot.p.z) < .65 && p.y > foot.p.y && p.y < foot.p.y + 2.4) { hurtHero(9); dead = true; } }
-    else if (!dead) for (const t of foot.place.sentries) if (t.alive && t.p.distanceTo(p) < 1.15) { t.hurt(); dead = true; break; }
+    else if (!dead) for (const t of foot.place.sentries) if (t.alive && t.p.distanceTo(p) < (t.rad || .8) + .5) { t.hurt(1); dead = true; break; }
     if (dead) { sparkAt(p, s.foe ? 1 : .2, s.foe ? .3 : .8, s.foe ? .2 : 1, 4, 6); s.life = 0; s.m.visible = false; }
   }
 }
@@ -321,7 +313,8 @@ MODES.foot = dt => {
   const place = foot.place;
   footMove(dt);
   updateNpcs(dt);
-  updateFootShots(dt);
+  updateFootShots(dt); updateNades(dt); updateChunks(dt);
+  if (place.armed && place.scene === surf) updateSentries(dt);
   place.tick?.(dt);
   if (!foot.on) return;
   footCamera(dt);
@@ -381,7 +374,7 @@ addEventListener('pointermove', e => {
     $('footstick').firstElementChild.style.transform = `translate(${dx * s}px, ${dy * s}px)`;
   } else if (e.pointerId === footLook.id) {
     foot.yaw -= (e.clientX - footLook.x) * .006 * settings.sens;
-    foot.pitch = clamp(foot.pitch + (e.clientY - footLook.y) * .004, -.3, 1.15);
+    foot.pitch = clamp(foot.pitch + (e.clientY - footLook.y) * .004, -.62, 1.15);
     footLook.x = e.clientX; footLook.y = e.clientY;
   }
 });

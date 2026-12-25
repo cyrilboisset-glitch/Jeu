@@ -28,7 +28,7 @@ function updateTasks(dt) {
   syncTasks();
   for (const src of ['story', 'contract']) {
     const rt = RT[src];
-    if (!rt || (env !== 'space' && rt.task.type !== 'land')) continue;
+    if (!rt || (env !== 'space' && rt.task.type !== 'land' && !TASKS[rt.task.type].onSurface)) continue;
     const handler = TASKS[rt.task.type];
     if (!rt.entered) {
       rt.entered = true;
@@ -49,6 +49,7 @@ function emit(event, arg) {
 }
 function taskMarks(rt) {
   if (!rt) return [];
+  if (env === 'surface' && TASKS[rt.task.type].surfMarks && planetHere.id === rt.task.planet) return rt.at ? TASKS[rt.task.type].surfMarks(rt) : [];
   if (env === 'surface') return rt.task.type === 'land' && planetHere.id === rt.task.planet ? [{ p: padPoint, label: 'Plateforme' }] : [];
   return TASKS[rt.task.type].marks?.(rt) || [];
 }
@@ -70,7 +71,8 @@ function completeTask(rt) {
     const c = G.contract;
     c.stage++; c.data = {};
     if (c.stage >= c.stages.length) {
-      const pay = Math.round(c.reward * rewardK() * contractK(c.from));
+      const pay = Math.round(c.reward * rewardK() * contractK(c.from) * bonusK(c));
+      if (bonusK(c) > 1) toast('Prime obtenue : +35 %');
       runHooks('contractDone', c);
       earn(pay); gainXP(120);
       G.contract = null; G.contractSeq++; G.stats.contracts++;
@@ -256,7 +258,7 @@ const TASKS = {
       }
       if (ally.hp <= 0) {
         explode(ally.p, 6, true); Sound.fx.boom(2.4);
-        return failTask(rt, 'Le Bellérophon est perdu. Revenez à Port Ambre pour recommencer.');
+        return failTask(rt, 'Le Bellérophon est perdu. Revenez à la station pour recommencer.');
       }
       if (rt.k >= 1 && rt.wave === 3 && rt.list.every(e => !e.alive)) completeTask(rt);
     },
@@ -467,6 +469,7 @@ function makeContract(kind, id, r) {
   const around = (p, min, max) => { const a = r() * TAU, d = min + r() * (max - min); return p.clone().add(new V3(Math.cos(a) * d, (r() - .5) * 500, Math.sin(a) * d)); };
   const foe = id === 'repaire' ? 'consortium' : 'pirates';
   const base = { kind, from: id, foe, stage: 0, data: {}, hold: null };
+  if (NEW_CONTRACTS[kind]) return NEW_CONTRACTS[kind](here, base, around, r, worlds);
   if (kind === 'livraison') {
     const to = pick(others), good = id === 'repaire' ? pick(['contrebande', 'medic']) : pick(['vivres', 'electro', 'medic', 'metaux', 'glace']), n = 4 + Math.floor(r() * 5);
     const ambush = r() < .6;
@@ -516,7 +519,8 @@ function makeContract(kind, id, r) {
 function contractOffers(id) {
   const r = seeded(hashStr(id) + G.contractSeq * 7919 + 13), kinds = [...CONTRACT_KINDS[id]];
   for (let i = kinds.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; }
-  return kinds.slice(0, 3).map(k => makeContract(k, id, r));
+  const list = [...new Set(kinds)].slice(0, 4);
+  return list.map(k => withBonus(makeContract(k, id, r), r));
 }
 function acceptContract(offer) {
   if (G.contract) return false;

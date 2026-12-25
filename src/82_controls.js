@@ -40,6 +40,7 @@ addEventListener('keydown', e => {
   if (digit && mode === 'flight' && !WEAPONS[+digit[2] - 1]) return;
   if (digit && mode === 'flight') cycleWeapon(WEAPONS[+digit[2] - 1].id);
   else if (key === 'r') tryDodge(0);
+  else if (key === 'b') overdrive();
   else if (key === 't' && mode === 'flight') cycleWeapon();
   else if (key === 'v' && mode === 'flight') cycleView();
   else if (key === 'i') { if (mode === 'pilot') closePilot(); else openPilot(); }
@@ -47,23 +48,23 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyA' || e.code === 'ArrowLeft') tapDodge(e.code, -1, e.timeStamp);
   if (e.code === 'KeyD' || e.code === 'ArrowRight') tapDodge(e.code, 1, e.timeStamp);
 });
-$('btndodge').addEventListener('pointerdown', e => { e.preventDefault(); Sound.init(); tryDodge(0); });
+holdButton('btndodge', v => { drift.held = v; if (v) tryDodge(0); });
 $('btnweapon').addEventListener('pointerdown', e => { e.preventDefault(); Sound.init(); cycleWeapon(); });
 click('btnview', cycleView);
 click('btnpilot', () => openPilot());
 
 /* ---------- Manette ---------- */
-const pad = { x: 0, y: 0, roll: 0, fire: false, boost: false, prev: [], pick: 0 };
+const pad = { x: 0, y: 0, roll: 0, fire: false, boost: false, drift: false, prev: [], pick: 0 };
 function pollGamepad(dt) {
   const gp = [...(navigator.getGamepads?.() || [])].find(g => g && g.connected);
-  if (!gp) { pad.x = pad.y = pad.roll = 0; pad.fire = pad.boost = false; return; }
+  if (!gp) { pad.x = pad.y = pad.roll = 0; pad.fire = pad.boost = pad.drift = false; return; }
   const dead = v => Math.abs(v || 0) < .15 ? 0 : Math.sign(v) * (Math.abs(v) - .15) / .85;
   const down = i => !!gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > .4);
   const hit = i => down(i) && !pad.prev[i];
   pad.x = dead(gp.axes[0]); pad.y = dead(gp.axes[1]); pad.roll = dead(gp.axes[2]);
-  pad.fire = down(7); pad.boost = down(6);
+  pad.fire = down(7); pad.boost = down(6); pad.drift = down(1);
   if (pad.x || pad.y || pad.fire) input.useMouse = false;
-  if (mode === 'flight') player.throttle = clamp(player.throttle - dead(gp.axes[3]) * dt * .8, 0, 1);
+  if (mode === 'flight' && dead(gp.axes[3])) { player.throttle = clamp(player.throttle - dead(gp.axes[3]) * dt * .8, 0, 1); manualThrottle(); }
   if (mode === 'perk') {
     const n = G.arena.offer.length, buttons = $('perklist').children;
     if (hit(14) || hit(15)) pad.pick = (pad.pick + (hit(15) ? 1 : n - 1)) % n;
@@ -74,6 +75,7 @@ function pollGamepad(dt) {
     if (hit(1)) { if (mode === 'pilot') closePilot(); else tryDodge(pad.x > .2 ? 1 : pad.x < -.2 ? -1 : 0); }
     if (hit(2)) fireMissile();
     if (hit(3)) toggleCruise();
+    if (hit(11) || hit(10)) overdrive();
     if (hit(4) && mode === 'flight') cycleView();
     if (hit(5) && mode === 'flight') cycleWeapon();
     if (hit(8)) { if (mode === 'map') closeMap(); else openMap(); }

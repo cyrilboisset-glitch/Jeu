@@ -215,10 +215,10 @@ const KEY_ACTIONS = [
   ['fire', 'Tirer', ' ', 'Space'], ['up', 'Piquer ou cabrer : haut', 'ArrowUp', 'ArrowUp'], ['down', 'Piquer ou cabrer : bas', 'ArrowDown', 'ArrowDown'],
   ['left', 'Virer à gauche', 'ArrowLeft', 'ArrowLeft'], ['right', 'Virer à droite', 'ArrowRight', 'ArrowRight'],
   ['gas', 'Accélérer', 'z', 'KeyW', 1], ['brake', 'Ralentir', 's', 'KeyS', 1], ['rolll', 'Tonneau à gauche', 'q', 'KeyA', 1], ['rollr', 'Tonneau à droite', 'd', 'KeyD', 1],
-  ['boost', 'Postcombustion', 'Shift', 'ShiftLeft'], ['stop', 'Stop', 'x', 'KeyX'], ['dodge', 'Esquive', 'r', 'KeyR'], ['missile', 'Missile', 'f', 'KeyF'],
+  ['boost', 'Postcombustion', 'Shift', 'ShiftLeft'], ['stop', 'Stop', 'x', 'KeyX'], ['dodge', 'Esquive, puis dérive', 'r', 'KeyR'], ['missile', 'Missile', 'f', 'KeyF'],
   ['weapon', 'Changer d’arme', 't', 'KeyT'], ['view', 'Changer de vue', 'v', 'KeyV'], ['action', 'Action', 'e', 'KeyE'], ['map', 'Carte', 'm', 'KeyM'],
   ['pilot', 'Fiche pilote', 'i', 'KeyI'], ['cruise', 'Croisière', 'c', 'KeyC'], ['iem', 'Impulsion', 'g', 'KeyG'], ['slow', 'Ralenti', 'h', 'KeyH'],
-  ['mirror', 'Miroir', 'j', 'KeyJ'], ['wing', 'Ordre aux ailiers', 'o', 'KeyO'], ['pause', 'Pause', 'p', 'KeyP'], ['sound', 'Son', 'n', 'KeyN']
+  ['mirror', 'Miroir', 'j', 'KeyJ'], ['wing', 'Ordre aux ailiers', 'o', 'KeyO'], ['over', 'Surcharge', 'b', 'KeyB'], ['pause', 'Pause', 'p', 'KeyP'], ['sound', 'Son', 'n', 'KeyN']
 ].map(([id, name, key, code, physical]) => ({ id, name, key, code, byCode: !!physical || key.length > 1 || key === ' ' }));
 let binds = {}, rebinding = null, keysFrom = 'title';
 try { binds = JSON.parse(store.get('nd6.keys')) || {}; } catch { binds = {}; }

@@ -654,4 +654,4 @@ hook('always', dt => {
     if (tmp.length() < 100 && Math.abs(tmp.dot(gate.axis)) < 14 && player.speed > 5) startJump(here());
   }
 });
-Object.assign(CONTRACT_KINDS, { arche: ['livraison', 'appro', 'prime', 'sauvetage', 'course'], observatoire: ['appro', 'course', 'sauvetage', 'prime', 'livraison'] });
+Object.assign(CONTRACT_KINDS, { arche: ['livraison', 'appro', 'prime', 'sauvetage', 'course', 'raid', 'poursuite'], observatoire: ['convoi', 'raid', 'appro', 'course', 'sauvetage', 'prime', 'livraison'] });

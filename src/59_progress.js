@@ -22,7 +22,7 @@ const rewardK = () => (1 + .05 * skill('commerce')) * (1 + .25 * (G?.ng || 0));
 const xpNeed = level => Math.round(100 * Math.pow(level, 1.4));
 function gainXP(n) {
   if (!G || G.arena) return;
-  G.xp += Math.round(n);
+  G.xp = (G.xp || 0) + (Math.round(n) || 0);
   let up = 0;
   while (G.xp >= xpNeed(G.level)) { G.xp -= xpNeed(G.level); G.level++; G.points++; up++; }
   if (!up) return;
@@ -205,9 +205,9 @@ function note(kind, data) {                 // petits compteurs alimentés par l
   hint(kind);
 }
 function onEnemyKilled(e) {
-  gainXP({ drone: 14, fighter: 40, bomber: 110 }[e.type] * (e.ace ? 4 : 1));
+  gainXP(({ drone: 14, fighter: 40, bomber: 110 }[e.type] ?? Math.round(e.t.bounty * .3)) * (e.ace ? 4 : 1));
   if (e.ace) { G.stats.aces++; dropLoot(e.p, 1, .35); eventAceDown(e); }
-  else dropLoot(e.p, { drone: .07, fighter: .2, bomber: .6 }[e.type]);
+  else dropLoot(e.p, { drone: .07, fighter: .2, bomber: .6 }[e.type] ?? .5);
   if (G.arena) arenaKill(e);
 }
 function onBossKilled(pos) {
@@ -219,6 +219,8 @@ function onBossKilled(pos) {
 
 /* ---------- Conseils au fil du jeu (chacun une seule fois) ---------- */
 const HINTS = {
+  surcharge: ['Jauge d’élan pleine : touche B pour la surcharge', 'Jauge d’élan pleine : touchez Surcharge'],
+  dodge: ['Gardez R enfoncé : le vaisseau dérive et pivote librement. Relâchez pour repartir dans l’axe', 'Gardez Esquive enfoncé : le vaisseau dérive et pivote librement. Relâchez pour repartir dans l’axe'],
   fight: ['Esquive : touchez deux fois Q ou D, ou la touche R', 'Esquive : bouton Esquive, juste avant que les tirs arrivent'],
   start: ['Touche V : changer de vue (cockpit) · touche I : pilote, butin et trophées', 'Bouton Vue : cockpit · bouton Pilote : compétences, butin et trophées']
 };

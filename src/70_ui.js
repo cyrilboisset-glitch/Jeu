@@ -125,7 +125,7 @@ function updatePopups(dt) {
 }
 
 /* ============================================================ Repères et radar */
-const markPool = [];
+const markPool = [], markSpots = [];
 let markCount = 0;
 function mark(p, cls, label, color, edge, withDist = true, hp) {
   if (settings.cb) color = CB_MARKS[color] || color;
@@ -151,6 +151,10 @@ function mark(p, cls, label, color, edge, withDist = true, hp) {
     angle = Math.atan2(dx, -dy);
   }
   markCount++;
+  /* deux étiquettes au même endroit : la première tracée garde son texte, l'autre ne montre que son point */
+  let quiet = false;
+  if (label && !arrow) { for (const [a, b] of markSpots) if (Math.abs(a - x) < 78 && Math.abs(b - y) < 15) { quiet = true; break; } if (!quiet) markSpots.push([x, y]); }
+  if (quiet) { label = ''; withDist = false; }
   const full = label + (withDist ? (label ? ' · ' : '') + fmtDist(player.pos.distanceTo(p)) : '');
   const klass = 'mk ' + cls + (arrow ? ' arrow' : '');
   if (m.cls !== klass) { m.cls = m.el.className = klass; }
@@ -163,7 +167,7 @@ function mark(p, cls, label, color, edge, withDist = true, hp) {
   m.el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -8px)`;
 }
 function drawMarkers() {
-  markCount = 0;
+  markCount = markSpots.length = 0;
   const show = mode === 'flight' || mode === 'landed';
   let crossOn = false, leadOn = false;
   if (show) {
@@ -362,7 +366,7 @@ function missionsHtml() {
   } else {
     html += '<div class="label">Contrats disponibles</div>';
     contractOffers(dockedAt).forEach((o, i) => {
-      html += `<div class="card"><h3>${esc(o.title)}<em>${fmt(o.reward)} CR</em></h3><p>${esc(o.desc)}</p><div class="foot"><span>${o.kind === 'livraison' ? o.n + ' places en soute' : ''}</span>${btn('contract', 'Accepter', i)}</div></div>`;
+      html += `<div class="card"><h3>${esc(o.title)}<em>${fmt(o.reward)} CR</em></h3><p>${esc(o.desc)}</p>${o.bonus ? `<p class="bonus">${BONUS[o.bonus]}</p>` : ''}<div class="foot"><span>${o.kind === 'livraison' ? o.n + ' places en soute' : ''}</span>${btn('contract', 'Accepter', i)}</div></div>`;
     });
   }
   return html;
@@ -673,7 +677,7 @@ function renderOptions() {
     `<div class="row">${[['easy', 'Facile'], ['normal', 'Normal'], ['hard', 'Difficile']].map(([k, n]) => `<button data-opt="diff" data-arg="${k}" class="${settings.difficulty === k ? 'on' : ''}">${n}</button>`).join('')}</div>` +
     `<div class="row"><button data-opt="sfx" class="${Sound.sfxOn ? '' : 'off'}">Son</button><button data-opt="music" class="${Sound.musicOn ? '' : 'off'}">Musique</button><button data-opt="voice" class="${settings.voice ? 'on' : ''}">Voix</button></div>` +
     `<div class="row"><button data-opt="autofire" class="${settings.autofire ? 'on' : ''}">Tir auto</button><button data-opt="invert" class="${settings.invertY ? 'on' : ''}">Inverser Y</button>` +
-    `<button data-opt="sens">Sensibilité ${settings.sens < .9 ? 'douce' : settings.sens > 1.1 ? 'vive' : 'normale'}</button><button data-opt="dmgnum" class="${settings.damageNumbers ? 'on' : ''}">Dégâts chiffrés</button>${document.fullscreenEnabled ? '<button data-opt="full">Plein écran</button>' : ''}${comfortButtons()}</div>`;
+    `<button data-opt="sens">Sensibilité ${settings.sens < .9 ? 'douce' : settings.sens > 1.1 ? 'vive' : 'normale'}</button><button data-opt="aim">Aide à la visée ${['aucune', 'légère', 'forte'][settings.aim]}</button><button data-opt="autospeed" class="${settings.autoSpeed ? 'on' : ''}">Vitesse assistée</button><button data-opt="camera">Caméra ${settings.camera === 'calm' ? 'calme' : 'vivante'}</button><button data-opt="dmgnum" class="${settings.damageNumbers ? 'on' : ''}">Dégâts chiffrés</button>${document.fullscreenEnabled ? '<button data-opt="full">Plein écran</button>' : ''}${comfortButtons()}</div>`;
   $('titleopts').innerHTML = html;
   $('pauseopts').innerHTML = html;
 }
@@ -690,6 +694,9 @@ function optionClick(e) {
   else if (o === 'autofire') { settings.autofire = !settings.autofire; store.set('nd2.autofire', settings.autofire ? '1' : '0'); }
   else if (o === 'invert') { settings.invertY = !settings.invertY; store.set('nd2.invertY', settings.invertY ? '1' : '0'); }
   else if (o === 'sens') { settings.sens = settings.sens < .9 ? 1 : settings.sens > 1.1 ? .7 : 1.35; store.set('nd3.sens', settings.sens); }
+  else if (o === 'aim') { settings.aim = (settings.aim + 1) % 3; store.set('nd9.aim', settings.aim); }
+  else if (o === 'autospeed') { settings.autoSpeed = !settings.autoSpeed; store.set('nd9.autospeed', settings.autoSpeed ? '1' : '0'); }
+  else if (o === 'camera') { settings.camera = settings.camera === 'calm' ? 'live' : 'calm'; store.set('nd9.camera', settings.camera); }
   else if (o === 'dmgnum') { settings.damageNumbers = !settings.damageNumbers; store.set('nd3.dmgnum', settings.damageNumbers ? '1' : '0'); }
   else if (o === 'full') { if (document.fullscreenElement) document.exitFullscreen?.(); else document.documentElement.requestFullscreen?.().catch(() => {}); }
   else comfortOption(o);

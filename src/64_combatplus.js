@@ -106,7 +106,13 @@ const ABILITIES = {
 const abil = { cd: { iem: 0, ralenti: 0, miroir: 0 }, slow: 0, mirror: 0, wave: 0 };
 hook('newGame', g => { g.ability = 'iem'; });
 const unlocked = id => !!G.arena || G.level >= ABILITIES[id].level;
-const emp = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.MeshBasicMaterial({ color: new THREE.Color(.3, 1.4, 2.6), wireframe: true, transparent: true, opacity: .5, blending: THREE.AdditiveBlending, depthWrite: false }));
+const emp = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  uniforms: { uK: { value: 0 }, uC: { value: new THREE.Color('#58c8ff') } }, vertexShader: fxVert,
+  fragmentShader: /* glsl */`uniform float uK; uniform vec3 uC; varying vec3 vP, vN, vV; ${NOISE}
+    void main(){                                          // front d'onde : bord brillant, filaments électriques qui courent sur la sphère
+      vec3 d = normalize(vP); float f = 1. - abs(dot(normalize(vN), normalize(vV)));
+      float n = noise(d*7. + uK*5.), arcs = pow(1. - abs(noise(d*5. + n*.7 - uK*3.)*2. - 1.), 22.) * smoothstep(.35, .7, noise(d*2.3 + 9.));
+      float k = (1. - uK); gl_FragColor = vec4((uC*(pow(f, 5.)*1.5 + pow(f, 2.)*.10*n + arcs*1.1) + arcs*arcs*.9 + pow(f, 14.)*.8)*k*k*1.25, 1.); }` }));
 const mirrorBubble = new THREE.Mesh(new THREE.SphereGeometry(6.5, 32, 20), shieldMaterial('#ff3dc0'));
 emp.visible = mirrorBubble.visible = false;
 actors.add(emp, mirrorBubble);
@@ -118,7 +124,7 @@ function useAbility(id = G.ability) {
   if (abil.cd[id] > 0) { toast(`${a.long} : encore ${Math.ceil(abil.cd[id])} s`); return false; }
   abil.cd[id] = a.cd * (hasCrew('tech') ? .75 : 1);
   if (id === 'iem') {
-    abil.wave = .001; emp.position.copy(player.pos);
+    abil.wave = .001; emp.position.copy(player.pos); emp.material.uniforms.uC.value.set('#58c8ff');
     fx.flash = .7; fx.flashColor.set(.5, .85, 1); fx.trauma = Math.min(1, fx.trauma + .35); fx.aberr = 1;
     for (let i = enemies.length - 1; i >= 0; i--) {
       const e = enemies[i];
@@ -153,7 +159,7 @@ hook('always', dt => {
   if (emp.visible) {
     abil.wave += dt * 1.7;
     emp.scale.setScalar(8 + Math.min(1, abil.wave) * 250);
-    emp.material.opacity = .55 * Math.max(0, 1 - abil.wave);
+    emp.material.uniforms.uK.value = Math.min(1, abil.wave);
     if (abil.wave >= 1) abil.wave = 0;
   }
 });

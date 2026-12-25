@@ -63,7 +63,7 @@ function layoutBoss(dt) {
     }
     bossWorld(p.local, p.p);
     p.flash = Math.max(0, p.flash - dt * 7);
-    if (!p.core) p.turret.mat.emissive.setScalar(p.flash * .9);
+    if (!p.core) p.turret.mat.emissive.setRGB(1, .62, .38).multiplyScalar(p.flash * .26);
   }
   const core = bossCore();
   m.coreMat.uniforms.uT.value = boss.t;
