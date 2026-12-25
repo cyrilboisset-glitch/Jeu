@@ -5,12 +5,13 @@ const ENEMY = {
   bomber:  { name: 'Canonnière', hp: 320, speed: 46, turn: .9, rate: 2.9, burst: 1, spread: 5, dmg: 13, r: 8.5, scale: 2.9, bounty: 350 }
 };
 const factionCache = {};
+const ENEMY_MODELS = { drone: () => droneModel(), fighter: () => fighterModel(), bomber: () => bomberModel() };
 function factionModel(faction, type) {
   const key = faction + type;
   if (!factionCache[key]) {
     const saved = { ...C };
     if (faction === 'consortium') Object.assign(C, { H1: [.52, .53, .66], H2: [.85, .84, .95], HR: [.3, .32, .46], MG: [3.2, .16, .2], OR: [.4, 2.2, 3.0] });
-    factionCache[key] = ({ drone: droneModel, fighter: fighterModel, bomber: bomberModel })[type]();
+    factionCache[key] = ENEMY_MODELS[type]();
     Object.assign(C, saved);
   }
   return factionCache[key];
@@ -19,6 +20,8 @@ const enemyNeon = neonMaterial();
 enemyNeon.color.setScalar(.55);
 const enemyGlow = { pirates: glowMaterial('#ff5a18', 1.1), consortium: glowMaterial('#30b8ff', 1.1) };
 const enemies = [];
+const ENEMY_AI = {};                     // comportements particuliers des nouveaux ennemis
+let boltFilter = () => false;            // un bouclier peut intercepter les tirs ennemis
 const aggression = () => 1 + Math.min(G.story, 11) * .07;
 let ally = null;                 // cargo escorté ou station à défendre
 
@@ -84,6 +87,12 @@ function updateEnemies(dt) {
     e.timer -= dt;
     e.flash = Math.max(0, e.flash - dt * 7);
     e.mat.emissive.setScalar(e.flash * .9);
+    if (e.stun > 0) {                       // sonné par une impulsion : il dérive
+      e.stun -= dt; e.charge = 0; e.burst = 0;
+      e.v.multiplyScalar(Math.exp(-2.2 * dt)); e.p.addScaledVector(e.v, dt);
+      if (Math.random() < dt * 7) sparkAt(e.p, .3, .8, 1, 2, 14);
+      continue;
+    }
     const prey = e.prey && ally && ally.alive ? ally : null;
     const tp = prey ? prey.p : player.pos, tv = prey ? prey.v : player.vel;
     const to = tmp.subVectors(tp, e.p), dist = to.length() || 1;
@@ -123,7 +132,8 @@ function updateEnemies(dt) {
     }
     e.fireT -= dt;
     if (e.burst > 0 && (e.burstT -= dt) <= 0) { e.burst--; e.burstT = .14; enemyShoot(e, tp, tv, 0); }
-    if (e.fireT <= 0 && player.alive) {
+    ENEMY_AI[e.type]?.(e, dt, dist, tp, tv);
+    if (!e.t.custom && e.fireT <= 0 && player.alive) {
       apRel.subVectors(tp, e.p);
       if (dist < 520 && apRel.dot(e.dir) / dist > .88) {
         e.fireT = e.t.rate * rand(.85, 1.35) / aggression();
@@ -137,6 +147,7 @@ function updateEnemies(dt) {
 function hurtEnemy(e, dmg, at) {
   if (!e.alive) return;
   if (perk('crit') && Math.random() < .12 * perk('crit')) dmg *= 3;
+  if (e.guarded > 0) { dmg *= .12; if (at) sparkAt(at, .2, .8, 1, 4, 22); }
   e.hp -= dmg; e.flash = 1;
   hitFeedback(e, dmg, e.hp <= 0);
   if (at) for (let i = 0; i < 3; i++) sparks.spawn(at.x, at.y, at.z, rand(-18, 18), rand(-18, 18), rand(-18, 18), rand(.12, .3), .5, 1, .6, .25, 3);
@@ -145,13 +156,14 @@ function hurtEnemy(e, dmg, at) {
   if (e.hp <= 0) killEnemy(e);
 }
 function killEnemy(e) {
-  const big = e.type === 'bomber';
+  const big = e.type === 'bomber' || e.type === 'carrier';
   explode(e.p, big ? 2.4 : e.type === 'fighter' ? 1.5 : 1.1, big);
   Sound.fx.boom(big ? 2 : 1.1);
   G.stats.kills++;
   if (!e.noBounty) { const pay = Math.round(e.t.bounty * rewardK()); earn(pay); popup('+' + pay + ' CR', e.p, '#ff9a2e'); }
   removeEnemy(e);
   onEnemyKilled(e);
+  runHooks('enemyKilled', e);
   emit('kill', e);
 }
 
@@ -189,7 +201,7 @@ function fireGuns(dt, pressed) {
   player.fireT -= dt;
   player.missileT -= dt;
   let wants = pressed;
-  const reach = lockTarget?.ore ? 270 : G.weapon === 'eclateur' ? 230 : 540;
+  const reach = lockTarget?.ore ? 270 : WEAPON_REACH[G.weapon] ?? 540;
   if (!wants && settings.autofire && lockTarget) wants = player.pos.distanceTo(lockTarget.p) < reach;
   if (!wants || player.fireT > 0 || player.cruise !== 'off' || !player.alive) return;
   shootWeapon();
@@ -251,6 +263,15 @@ function updateLasers(dt) {
     if (!L.alive) continue;
     L.age += dt;
     L.prev.copy(L.p);
+    if (L.seek) {                              // trait qui se dirige vers sa cible
+      if (L.seek.alive === false) L.seek = null;
+      else {
+        const speed = L.v.length();
+        L.v.lerp(apRel.subVectors(L.seek.p, L.p).setLength(speed), 1 - Math.exp(-7 * dt)).setLength(speed);
+        L.q.setFromUnitVectors(FWD, tmp4.copy(L.v).normalize());
+        if (Math.random() < dt * 30) sparks.spawn(L.p.x, L.p.y, L.p.z, 0, 0, 0, .25, .6, 1, .5, .15, 1);
+      }
+    }
     L.p.addScaledVector(L.v, dt);
     if ((L.life -= dt) <= 0 || laserHits(L)) L.alive = false;
   }
@@ -262,7 +283,7 @@ function updateBolts(dt) {
     b.t += dt;
     b.prev.copy(b.p);
     b.p.addScaledVector(b.v, dt);
-    if ((b.life -= dt) <= 0) { b.alive = false; continue; }
+    if ((b.life -= dt) <= 0 || boltFilter(b)) { b.alive = false; continue; }
     if (player.alive && player.dodgeT > 0) grazeBolt(b);        // en tonneau, les tirs passent au travers
     else if (player.alive) {            // test dans le repère du joueur, qui bouge vite lui aussi
       tmp.copy(b.prev).addScaledVector(player.vel, dt);

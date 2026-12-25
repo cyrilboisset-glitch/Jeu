@@ -14,6 +14,7 @@ function applyProgress() {                 // compétences et modules appliqués
   ST.hull = Math.round(ST.hull * (1 + .08 * skill('defense') + modBonus('hull')));
   ST.speed *= 1 + .03 * skill('pilotage') + modBonus('speed');
   ST.repair = modBonus('repair');
+  runHooks('apply');
 }
 const rewardK = () => 1 + .05 * skill('commerce');
 

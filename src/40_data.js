@@ -107,7 +107,10 @@ function shipStats(id, up) {
 const WEAPONS = [
   { id: 'laser', name: 'Lasers jumelés', price: 0, rate: 1, dmg: 1, speed: 560, desc: 'Précis et rapides. Bons partout.' },
   { id: 'eclateur', name: 'Éclateur', price: 7000, rate: 2.7, dmg: .6, speed: 500, life: .42, cone: .06, desc: 'Gerbe de plombs à courte portée. Ravage les essaims de drones.' },
-  { id: 'ions', name: 'Canon à ions', price: 16000, rate: 3.6, dmg: 3.6, speed: 430, desc: 'Salves lourdes qui traversent les cibles. Fait fondre les canonnières.' }
+  { id: 'ions', name: 'Canon à ions', price: 16000, rate: 3.6, dmg: 3.6, speed: 430, desc: 'Salves lourdes qui traversent les cibles. Fait fondre les canonnières.' },
+  { id: 'mines', name: 'Mines dérivantes', short: 'MINES', price: 9000, rate: 5.2, dmg: 9, speed: 560, desc: 'Larguées derrière vous, elles cueillent les poursuivants.' },
+  { id: 'rayon', name: 'Rayon continu', short: 'RAYON', price: 26000, rate: .55, dmg: 1.05, speed: 6000, desc: 'Un faisceau qui ne lâche pas sa cible. Touche à coup sûr, à moyenne portée.' },
+  { id: 'essaim', name: 'Essaim de missiles', short: 'ESSAIM', price: 30000, rate: 7.2, dmg: 2.3, speed: 420, desc: 'Une volée de micro-missiles qui trouvent seuls leur cible.' }
 ];
 const SKILL_MAX = 5;
 const SKILLS = [

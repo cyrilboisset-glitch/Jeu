@@ -306,6 +306,7 @@ function resetWorld() {
   for (const id of ['title', 'pause', 'help', 'dead', 'choice', 'ending', 'map', 'pilot', 'perks', 'arenaover']) show(id, false);
   closeStation();
   setAction(null);
+  runHooks('reset');
 }
 function startNewGame() {
   resetWorld();
@@ -423,7 +424,8 @@ function contextAction() {
 
 /* ============================================================ Simulation */
 function step(dt) {
-  if (mode === 'pause' || mode === 'map' || mode === 'perk' || mode === 'pilot') { updateMessages(0); return; }
+  if (PAUSING.has(mode)) { updateMessages(0); return; }
+  if (MODES[mode]) { MODES[mode](dt); updateComms(dt); updateMessages(dt); return; }
   let k = 1;
   if (fx.slow > 0) { fx.slow -= dt; k = .3; }
   const gdt = dt * k;
@@ -444,11 +446,12 @@ function step(dt) {
     updateVitals(gdt);
     lockTarget = findLock();
     fireGuns(gdt, steering().fire);
-    updateEnemies(gdt);
-    updateBoss(gdt, dt);
+    updateEnemies(gdt * hostileK);
+    updateBoss(gdt * hostileK, dt * hostileK);
     updateTasks(gdt);
     updateArena(gdt);
     updateEvents(gdt);
+    runHooks('flight', gdt, dt);
     if (mode === 'flight') chaseCamera(gdt);
     G.stats.time += dt;
   } else if (mode === 'cine') {
@@ -480,7 +483,7 @@ function step(dt) {
   if (mode === 'flight' && env === 'space' && fx.heat > 0) fx.heat = Math.max(0, fx.heat - dt * .9);
   updateTractor(gdt);
   updateLasers(gdt);
-  updateBolts(gdt);
+  updateBolts(gdt * hostileK);
   updateMissiles(gdt);
   updateBuddy(gdt);
   drawShip(gdt, worldTime);
@@ -492,6 +495,7 @@ function step(dt) {
   else updateSurface(gdt, worldTime);
   updateScreenFx(dt);
 
+  runHooks('always', gdt, dt);
   updateComms(dt);
   updateMessages(dt);
   const action = contextAction();
@@ -601,7 +605,7 @@ function frame(now) {
   drawMarkers();
   if (mode === 'flight' || mode === 'landed') drawRadar();
   updatePopups(dt);
-  updateFeedback(mode === 'pause' || mode === 'map' || mode === 'perk' || mode === 'pilot' ? 0 : dt);
+  updateFeedback(PAUSING.has(mode) ? 0 : dt);
 }
 
 /* ============================================================ Entrées */

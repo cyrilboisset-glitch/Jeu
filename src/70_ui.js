@@ -7,7 +7,7 @@ const PORTRAITS = {
   halden: '<path d="M17 19c0-7 4-10 9-10s9 3 9 10c0 11-4 18-9 18s-9-7-9-18z"/><path d="M17 17c3-10 17-12 19 1-6-6-13-3-19-1zM20 23l5 1M32 23l-5 1M23 32h6"/><path d="M13 48 16 33l10 9 10-9 3 15M26 42v6"/>',
   sacha: '<path d="M16 22c0-8 4-12 10-12s10 4 10 12c0 10-5 17-10 17s-10-7-10-17z"/><path d="M36 14c9 3 8 18 3 24 1-8-1-13-4-16M16 20c8 1 13-3 16-8"/><path d="M14 24c-4-2-4 8 1 7M15 31c1 4 5 5 8 4M20 23h4M29 23h4M23 32c2 1.6 4 1.6 6 0M9 48c2-6 8-8 12-9M43 48c-2-6-8-8-12-9"/>'
 };
-const portrait = who => `<svg viewBox="0 0 52 52" fill="none" stroke="${CHARS[who].color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="color:${CHARS[who].color};filter:drop-shadow(0 0 3px ${CHARS[who].color})">${PORTRAITS[who]}</svg>`;
+const portrait = who => `<svg viewBox="0 0 52 52" fill="none" stroke="${CHARS[who].color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="color:${CHARS[who].color};filter:drop-shadow(0 0 3px ${CHARS[who].color})">${PORTRAITS[who] || EXTRA_PORTRAITS[who] || face('')}</svg>`;
 
 const comms = { queue: [], cur: null, shown: 0, wait: 0, last: 0 };
 function say(lines) { if (lines) for (const [who, text] of lines) comms.queue.push({ who, text }); }
@@ -197,6 +197,7 @@ function drawMarkers() {
           if (l.on) { leadOn = true; $('lead').style.transform = `translate(${l.x}px, ${l.y}px)`; }
         }
       }
+      runHooks('markers');
     }
   }
   for (let i = markCount; i < markPool.length; i++) markPool[i].el.style.display = 'none';
@@ -290,6 +291,7 @@ function updateHud(dt) {
 
   if ((hudSlow -= dt) > 0) return;
   hudSlow = .12;
+  runHooks('hud');
   setText('credits', `${fmt(G.credits)}<small>CR</small>`);
   setText('shieldnum', String(Math.ceil(player.shield)));
   setText('hullnum', String(Math.ceil(player.hull)));
@@ -298,7 +300,7 @@ function updateHud(dt) {
   setText('cargo', `SOUTE ${cargoUsed()}/${ST.cargo}${goods.length ? ' · ' + goods.join(' · ') : ''}`);
   setText('place', placeName());
   setText('btnmissile', ST.missiles ? `MISSILE ${player.missiles}` : 'MISSILE');
-  setText('btnweapon', G.weapon === 'eclateur' ? 'ÉCLAT.' : G.weapon === 'ions' ? 'IONS' : 'LASER');
+  setText('btnweapon', G.weapon === 'eclateur' ? 'ÉCLAT.' : G.weapon === 'ions' ? 'IONS' : weaponDef().short || 'LASER');
   $('btnpilot').classList.toggle('alert', G.points > 0 && !G.arena);
   $('btnpilot').classList.toggle('hidden', !!G.arena);
   $('mapbtn').classList.toggle('hidden', !!G.arena);
@@ -389,7 +391,8 @@ function renderStation() {
   $('sstats').innerHTML = `<span>${SHIPS[G.ship].name.toUpperCase()}</span><span>COQUE ${Math.ceil(player.hull)}/${ST.hull}</span><span>SOUTE ${cargoUsed()}/${ST.cargo}</span><span>MISSILES ${player.missiles}</span>`;
   for (const b of $('stabs').children) b.classList.toggle('on', b.dataset.tab === stationTab);
   const scroll = $('sbody').scrollTop;
-  $('sbody').innerHTML = { missions: missionsHtml, atelier: workshopHtml, marche: marketHtml, hangar: hangarHtml }[stationTab]();
+  $('sbody').innerHTML = ({ missions: missionsHtml, atelier: workshopHtml, marche: marketHtml, hangar: hangarHtml }[stationTab] || STATION_TABS[stationTab])();
+  runHooks('station', stationTab);
   $('sbody').scrollTop = scroll;
 }
 function stationAction(act, arg) {
@@ -399,6 +402,7 @@ function stationAction(act, arg) {
   else if (act === 'abandon') abandonContract();
   else if (act === 'track') G.track = arg;
   else if (act === 'admire') return setAdmire(true);
+  else if (STATION_ACTS[act]) STATION_ACTS[act](arg);
   else if (act === 'wbuy') {
     const w = WEAPONS.find(x => x.id === arg);
     if (!w || G.weapons.includes(arg) || G.credits < w.price) return;
@@ -635,7 +639,7 @@ function renderTitle() {
 }
 let pauseFrom = 'flight';
 function openPause() {
-  if (!['flight', 'landed', 'station', 'cine'].includes(mode)) return;
+  if (!PAUSABLE.has(mode)) return;
   pauseFrom = mode; mode = 'pause';
   $('pausetitle').innerHTML = neonText('PAUSE', '#27f3ff');
   renderOptions();

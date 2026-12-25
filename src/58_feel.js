@@ -54,9 +54,11 @@ function cycleWeapon(to) {
   Sound.fx.ui();
 }
 const coneV = new V3();
+const SPECIAL_WEAPONS = {};                       // armes ajoutées : id -> tir(arme, viseur)
+const WEAPON_REACH = { eclateur: 230, rayon: 430, essaim: 520, mines: 0 };
 function shootWeapon() {
   const w = weaponDef();
-  player.fireT = Math.max(.075, ST.fireInterval * w.rate);
+  player.fireT = Math.max(.075, ST.fireInterval * w.rate) * impair.fire;
   shipRoot.updateMatrixWorld(true);
   forwardOf(player.q, fwdV);
   if (lockTarget) leadPoint(lockTarget, aimPt, w.speed); else aimPt.copy(player.pos).addScaledVector(fwdV, 320);
@@ -65,7 +67,8 @@ function shootWeapon() {
     shipBody.localToWorld(gunPt);
     return shotDir.subVectors(aimPt, gunPt).normalize();
   };
-  if (w.id === 'eclateur') {
+  if (SPECIAL_WEAPONS[w.id]) SPECIAL_WEAPONS[w.id](w, aimFrom);
+  else if (w.id === 'eclateur') {
     const n = ST.fourGuns ? 13 : 9;
     for (let i = 0; i < n; i++) {
       aimFrom(i % 2).add(coneV.randomDirection().multiplyScalar(w.cone * Math.sqrt(Math.random()))).normalize();

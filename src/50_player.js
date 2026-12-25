@@ -1,11 +1,12 @@
 /* ============================================================ Partie en cours */
 const UP_ZERO = () => ({ canons: 0, bouclier: 0, coque: 0, moteurs: 0, soute: 0, missiles: 0, tracteur: 0, drone: 0 });
-const newGame = () => ({
+const newGameData = () => ({
   v: 2, credits: 600, ship: 'pie', paint: 'origine', paints: ['origine'], weapon: 'laser', weapons: ['laser'], level: 1, xp: 0, points: 0, skills: {}, inv: [], ach: {}, logs: [], owned: ['pie'], up: UP_ZERO(), cargo: {},
   story: 0, active: true, step: 0, data: {}, contract: null, contractSeq: 0,
   station: 'port', hull: null, track: 'story',
   stats: { kills: 0, earned: 0, deaths: 0, time: 0, contracts: 0, bosses: 0, perfect: 0, rocks: 0, aces: 0, legend: 0, landed: {} }, flags: {}
 });
+const newGame = () => { const g = newGameData(); runHooks('newGame', g); return g; };   // chaque module ajoute ses données
 let G = newGame();
 let ST = shipStats(G.ship, G.up);
 let mode = 'title';            // title, flight, cine, landed, station, map, pause, dead, choice, ending
@@ -223,14 +224,14 @@ function fly(dt, inp) {
   updateCruise(dt);
   updateDodge(dt);
   const turbo = buffed('turbo');
-  const boostOn = (inp.boost || turbo) && player.boost > 1 && player.cruise === 'off';
+  const boostOn = (inp.boost || turbo) && player.boost > 1 && player.cruise === 'off' && impair.speed === 1;
   if (boostOn && !player.boosting) Sound.fx.missile();
   player.boosting = boostOn;
   player.boost = clamp(player.boost + (turbo ? 0 : boostOn ? -30 : 16) * dt, 0, ST.boost);
   forwardOf(player.q, fwdV);
   if (player.cruise === 'on') player.vel.copy(fwdV).multiplyScalar(player.cruiseV);
   else {
-    const max = ST.speed * (surface ? .8 : 1);
+    const max = ST.speed * (surface ? .8 : 1) * impair.speed;
     tmp.copy(fwdV).multiplyScalar(boostOn ? max * 2.3 : max * player.throttle);
     player.vel.lerp(tmp, 1 - Math.exp(-2.6 * dt));
   }
@@ -300,11 +301,12 @@ function damagePlayer(dmg, from) {
     vibrate(45);
   }
   fx.trauma = Math.min(1, fx.trauma + .12 + dmg / 90);
+  runHooks('damage', dmg, rest);
   if (player.hull <= 0) { player.hull = 0; killPlayer(); }
 }
 function updateVitals(dt) {
   player.invuln -= dt;
-  if ((player.shieldDelay -= dt) <= 0) player.shield = Math.min(ST.shield, player.shield + ST.regen * dt);
+  if ((player.shieldDelay -= dt) <= 0) player.shield = Math.min(ST.shield, player.shield + ST.regen * impair.regen * dt);
   shieldPulse = Math.max(0, shieldPulse - dt * 2.6);
   shieldBubble.visible = shieldPulse > .01;
   shieldBubble.material.uniforms.uT.value = worldTime;

@@ -75,6 +75,9 @@ function arenaWave() {
   }
   const n = Math.min(2 + A.wave + Math.floor(A.wave / 4), 13);
   const types = Array.from({ length: n }, (_, i) => A.wave >= 3 && i % 5 === 4 ? 'bomber' : A.wave >= 2 && i % 3 === 2 ? 'fighter' : 'drone');
+  if (A.wave >= 4 && n > 2) types[1] = 'sniper';
+  if (A.wave >= 6 && n > 3) types[3] = 'shielder';
+  if (A.wave >= 7 && A.wave % 2 && n > 6) types[6] = 'carrier';
   const list = spawnGroup(types, A.wave % 10 > 5 ? 'consortium' : 'pirates', pointAhead(430), 130, { noBounty: true });
   for (const e of list) { e.hp = e.max = e.max * (1 + A.wave * .08); e.dmgK = .65 + A.wave * .045; }
   if (A.wave % 3 === 0) makeAce(list[0]);

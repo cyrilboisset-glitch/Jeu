@@ -90,6 +90,18 @@
   #thrfill { position:absolute; left:3px; right:3px; bottom:3px; top:3px; transform-origin:bottom; background:linear-gradient(0deg, rgba(39,243,255,.25), rgba(39,243,255,.75)); }
   #throttle span { position:absolute; left:0; right:0; top:-15px; text-align:center; font:700 9px var(--mono); color:#8cc; }
   body:not(.touch) #br, body:not(.touch) #throttle { display:none; }
+  #br button.cool { opacity:.45; }
+  #abilbar { position:absolute; right:calc(var(--sar) + 14px); bottom:calc(var(--sab) + 14px); display:flex; gap:7px; }
+  #abilbar span { min-width:74px; padding:6px 8px; border:1px solid var(--c); background:rgba(4,10,22,.6); font:700 10px var(--mono); letter-spacing:.08em; text-align:center; color:var(--c); }
+  #abilbar span b { display:block; font-size:12px; color:#fff; }
+  #abilbar span.cool { opacity:.45; }
+  #abilbar span.lock { opacity:.25; }
+  body.touch #abilbar, #hud.grounded #abilbar { display:none; }
+  #damagebox { position:absolute; left:50%; transform:translateX(-50%); top:calc(var(--sat) + 118px); display:flex; flex-direction:column; align-items:center; gap:4px; }
+  #damagebox span { padding:3px 10px; border:1px solid #ff3a5e; color:#ff8aa0; background:rgba(40,0,10,.55); font:800 10px var(--mono); letter-spacing:.14em; animation:blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity:.55; } }
+  #btnwing { position:absolute; right:calc(var(--sar) + 12px); top:calc(var(--sat) + 72px); pointer-events:auto; height:34px; padding:0 10px; font-size:10px; }
+  #hud.grounded #btnwing { display:none; }
   #stick { position:fixed; width:120px; height:120px; margin:-60px 0 0 -60px; border-radius:50%; border:1px solid rgba(39,243,255,.45);
     background:radial-gradient(circle, rgba(39,243,255,.1), transparent 70%); pointer-events:none; z-index:3; }
   #stick i { position:absolute; left:50%; top:50%; width:48px; height:48px; margin:-24px 0 0 -24px; border-radius:50%; background:rgba(39,243,255,.35); box-shadow:0 0 14px var(--cy); }
@@ -354,11 +366,15 @@
   <div id="toast"></div>
   <button id="action" class="hidden"></button>
   <div id="br">
+    <button id="btnpower">IEM</button><button id="btnpowernext">POUV. ⟳</button>
     <button id="btnweapon">ARME</button><button id="btndodge">ESQUIVE</button>
     <button id="btncruise">CROIS.</button><button id="btnmissile">MISSILE</button>
     <button id="btnboost">BOOST</button><button id="btnfire">TIR</button>
   </div>
   <div id="throttle"><span>GAZ</span><i id="thrfill"></i></div>
+  <div id="abilbar"></div>
+  <div id="damagebox"></div>
+  <button id="btnwing" class="hidden">AILIERS</button>
 </div>
 <div id="stick" class="hidden"><i></i></div>
 <div id="popups"></div>
@@ -396,7 +412,7 @@
     <div id="shead"><div><div id="sname"></div><div id="sdesc"></div></div><div id="scredits"></div></div>
     <div id="sstats"></div>
     <div id="stabs">
-      <button data-tab="missions">Missions</button><button data-tab="atelier">Atelier</button><button data-tab="marche">Marché</button><button data-tab="hangar">Hangar</button>
+      <button data-tab="missions">Missions</button><button data-tab="atelier">Atelier</button><button data-tab="marche">Marché</button><button data-tab="hangar">Hangar</button><button data-tab="equipage">Équipage</button>
     </div>
     <div id="sbody"></div>
     <div id="sfoot"><button id="smenu">Menu</button><button id="smap">Carte</button><button class="primary" id="undock">Décoller</button></div>

@@ -125,7 +125,7 @@ const lasers = Array.from({ length: LASER_N }, () => ({ alive: false, p: new V3(
 function spawnLaser(origin, direction, extra, color, dmg, o = {}) {
   const L = freeSlot(lasers);
   if (!L) return;
-  L.alive = true; L.life = o.life || .95; L.color = color; L.dmg = dmg; L.age = 0; L.w = o.w || 1; L.len = o.len || 1; L.pierce = !!o.pierce; L.hit = o.pierce ? new Set() : null;
+  L.alive = true; L.life = o.life || .95; L.color = color; L.dmg = dmg; L.age = 0; L.w = o.w || 1; L.len = o.len || 1; L.pierce = !!o.pierce; L.hit = o.pierce ? new Set() : null; L.seek = o.seek || null;
   L.p.copy(origin); L.prev.copy(origin);
   L.v.copy(direction).multiplyScalar(o.speed || 560).add(extra);
   L.q.setFromUnitVectors(FWD, tmp4.copy(L.v).normalize());
