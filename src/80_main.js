@@ -92,6 +92,13 @@ function undock() {
   });
 }
 
+/* descente courbe : au-dessus des nuages, puis au travers, et l'on se redresse sous le plafond */
+const entryEnd = new V3(0, 270, 720), entryA = new V3();
+function entryPose(u) {
+  const at = (t, o) => { const q = Math.pow(1 - t, 1.7); return o.copy(entryEnd).add(tmp4.set(0, 400 * q * (.55 + .45 * q), 760 * q + 90 * (1 - t))); };
+  at(u, player.pos); at(Math.min(1, u + .01), entryA).sub(player.pos); if (u >= .99) entryA.set(0, -.17, -.98); entryA.normalize();
+  player.q.setFromUnitVectors(FWD, entryA); player.vel.copy(entryA).multiplyScalar(lerp(260, 85, smooth(u, 0, .9)));
+}
 function enterAtmosphere(planet) {
   dropCruise(); player.auto = null;
   clearCombat();
@@ -99,42 +106,38 @@ function enterAtmosphere(planet) {
   const fromQ = player.q.clone(), toQ = lookQuat(player.pos, planet.pos, new Quat());
   let switched = false;
   Sound.fx.reentry();
-  startCine(4.8, (k, dt) => {
-    if (k < .55) {
+  startCine(6.4, (k, dt) => {
+    if (k < .44) {
       player.q.slerpQuaternions(fromQ, toQ, smooth(k, 0, .25));
       forwardOf(player.q, fwdV);
       const gap = Math.max(0, player.pos.distanceTo(planet.pos) - planet.R * 1.015);
       player.pos.addScaledVector(fwdV, gap * Math.min(1, dt * .8));
       player.vel.copy(fwdV).multiplyScalar(130);
       chaseCamera(dt);
-      fx.heat = smooth(k, .06, .34);
+      fx.heat = smooth(k, .05, .27);
       fx.trauma = Math.max(fx.trauma, .48 * fx.heat);
-      fx.fade = smooth(k, .45, .55);
+      fx.fade = smooth(k, .37, .44);
       return;
     }
     if (!switched) {
       switched = true;
       buildSurface(planet);
       setEnv('surface', planet);
-      player.pos.set(0, 300, 900);
-      player.q.setFromAxisAngle(AXX, -.17);
-      camQ.copy(player.q);
+      entryPose(0); camQ.copy(player.q);
       player.throttle = .55;
       visitedPad = false;
     }
-    const u = (k - .55) / .45;
-    forwardOf(player.q, fwdV);
-    player.pos.addScaledVector(fwdV, dt * 85);
-    player.vel.copy(fwdV).multiplyScalar(85);
+    const u = (k - .44) / .56;
+    entryPose(u);
     chaseCamera(dt);
-    fx.heat = 1 - smooth(u, 0, .75);
+    fx.heat = 1 - smooth(u, .05, .5);
     fx.trauma = Math.max(fx.trauma, .34 * fx.heat);
-    fx.fade = 1 - smooth(u, 0, .35);
+    fx.fade = 1 - smooth(u, 0, .16);
   }, () => {
-    mode = 'flight';
+    entryPose(1); mode = 'flight';
     fx.heat = fx.fade = 0;
     player.invuln = 1.5;
-    banner(planet.site.toUpperCase(), planet.name, '#27f3ff', 3000);
+    banner(planet.site.toUpperCase(), planet.name + moodLabel(), '#27f3ff', 3000);
     spawnGuards(planet);
   });
 }
@@ -625,7 +628,8 @@ function render() {
   u.uDamage.value = fx.damage; u.uHeat.value = fx.heat; u.uFade.value = fx.fade;
   u.uPx.value.copy(finalShader.uniforms.uPx.value); u.uAspect.value = camera.aspect; u.uRays.value = Q.rays; u.uTone.value.set(1.05, 1.04, 1.01);
   u.uGrade.value = photo ? photo.filter : 0; u.uCB.value = settings.cb;
-  composer.render();
+  const at = performance.now(); updateLens(clamp((at - lens.at) / 1000, .001, .1)); lens.at = at;
+  composer.render(); lensDone();
   takeSnapshot();
 }
 let camHook = null;
@@ -806,7 +810,7 @@ if (location.hash.includes('debug')) window.__game = { get ST0() { return ST; },
   spawnEnemy, spawnBoss, renderer, Sound, get rocks() { return rocks; }, get mines() { return mines; }, get lock() { return lockTarget; }, get ally() { return ally; }, get st() { return ST; },
   camera, shipRoot, shipBody, rig, set camHook(f) { camHook = f; }, applyShip, damagePlayer, startArena, openPilot, closePilot, pilotAction, setAdmire, tryDodge, startEvent, gainXP, spawnLoot, crates, choosePerk, logPos, spawnEnemy, makeAce, step, taskMarks, taskOf, doAction, contextAction, engageAutopilot, toDestination, destinations, stationAction, renderStation, contractOffers,
   undock, closeEnding, respawn, startNewGame, continueGame, showTitle, fireMissile, toggleCruise, syncTasks,
-  get skyRT() { return cubeRT; }, models: { crateModel, podModel, beaconModel, freighterModel, derelictModel, siteModel }, WRECKS, scene, bakeNebula, NURSERIES, leaveShip, enterWreck, goDeck(id) { dockedAt = id; enterFoot(buildStationDeck(id)); }, land() { player.pos.set(0, PAD_Y + 1.1, 0); player.q.identity(); landed(); loadingCargo = null; }, goSurface(id) { const p = planetById(id); clearCombat(); buildSurface(p); setEnv('surface', p); mode = 'flight'; visitedPad = false; },
+  get skyRT() { return cubeRT; }, models: { crateModel, podModel, beaconModel, freighterModel, derelictModel, siteModel }, WRECKS, scene, bakeNebula, NURSERIES, leaveShip, enterWreck, goDeck(id) { dockedAt = id; enterFoot(buildStationDeck(id)); }, land() { player.pos.set(0, PAD_Y + 1.1, 0); player.q.identity(); landed(); loadingCargo = null; }, weather, flora, surfInfo: () => { let n = 0, d = []; surfGroup.traverse(o => { const a = o.geometry?.attributes.aP; if (a) d.push([a.count, a.getW(0), o.visible, o.parent.visible]); n++; }); return [n, d]; }, strike: stormStrike, enterAtmosphere, goSurface(id) { const p = planetById(id); clearCombat(); buildSurface(p); setEnv('surface', p); mode = 'flight'; visitedPad = false; },
   sim(seconds, fn, dt = 1 / 30) { for (let t = 0; t < seconds; t += dt) { if (fn && fn(dt) === false) return false; step(dt); } return true; }
 };
 setTimeout(boot, 30);

@@ -68,10 +68,10 @@ const BIOMES = {
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
   uniforms: { uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSunCol: { value: new THREE.Color() }, uSunDir: { value: new V3() }, uAmb: { value: new THREE.Color() }, uSkyTex: cloudSky,
-              uStars: { value: 0 }, uAurora: { value: 0 }, uRing: { value: 0 }, uT: { value: 0 }, uCloud: { value: .5 }, uMoonD: { value: new V3(0, -1, 0) }, uMoonR: { value: 0 }, uMoonC: { value: new THREE.Color() }, uSoft: { value: 0 } },
+              uStars: { value: 0 }, uAurora: { value: 0 }, uRing: { value: 0 }, uT: { value: 0 }, uCloud: { value: .5 }, uMoonD: { value: new V3(0, -1, 0) }, uMoonR: { value: 0 }, uMoonC: { value: new THREE.Color() }, uSoft: { value: 0 }, uBolt: { value: new THREE.Vector4(0, 1, 0, 0) } },
   vertexShader: /* glsl */`varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position = p.xyww; }`,
   fragmentShader: /* glsl */`
-    uniform vec3 uSunCol, uSunDir, uAmb, uMoonD, uMoonC; uniform float uStars, uAurora, uRing, uMoonR, uSoft; varying vec3 vD; ${NOISE} ${SKY_GLSL}
+    uniform vec3 uSunCol, uSunDir, uAmb, uMoonD, uMoonC; uniform float uStars, uAurora, uRing, uMoonR, uSoft; uniform vec4 uBolt; varying vec3 vD; ${NOISE} ${SKY_GLSL}
     void main(){
       vec3 d = normalize(vD);
       float h = max(d.y, 0.), s = max(dot(d, uSunDir), 0.);
@@ -107,6 +107,7 @@ const skyMat = new THREE.ShaderMaterial({
       col += mie*(.35 + .65*ck.a);
       if (uSoft < .5) col += uSunCol*smoothstep(.99965,.99985, s)*pow(ck.a, 3.)*18.;
       col = col*ck.a + ck.rgb;
+      if (uBolt.w > .003) col += vec3(.50,.62,1.)*uBolt.w*(.10 + 1.3*pow(max(dot(d, uBolt.xyz), 0.), 9.))*(1. - ck.a*.55);
       col = mix(col, uHor + mie*.6, smoothstep(.008, -.02, d.y));
       if (uSoft > .5) col = mix(col, uAmb*.35, smoothstep(.0, -.25, d.y));
       gl_FragColor = vec4(col, 1.);
@@ -132,7 +133,7 @@ function bakeSurfaceEnv() {                                 // les coques posée
 /* ---------- Sol : matières mêlées selon la pente, l'altitude et le bruit, calculées au pixel ---------- */
 const groundUniforms = { uSunDir: { value: new V3() }, uSunCol: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uFog: { value: new THREE.Color() }, uDensity: { value: .0004 }, uT: { value: 0 },
   uFlatA: { value: new THREE.Color() }, uFlatB: { value: new THREE.Color() }, uRock: { value: new THREE.Color() }, uHigh: { value: new THREE.Color() }, uLow: { value: new THREE.Color() }, uBand: { value: new THREE.Vector4() },
-  uKind: { value: 0 }, uShade: { value: 0 }, uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSkyTex: cloudSky, uGT: groundTex, uGS: groundLayerSize, uRelief: reliefTex, uOcc: occTex, uSite: siteMask, uWood: woodMask, tNoise: noiseTex };
+  uKind: { value: 0 }, uShade: { value: 0 }, uWet: { value: 0 }, uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSkyTex: cloudSky, uGT: groundTex, uGS: groundLayerSize, uRelief: reliefTex, uOcc: occTex, uSite: siteMask, uWood: woodMask, tNoise: noiseTex };
 const FOGSUN = /* glsl */`vec3 ndFogCol(vec3 f){ vec3 fd = normalize(vW - cameraPosition); float s = max(dot(fd, uSunDir), 0.); return f*(.94 + .12*max(-fd.y, 0.)) + uSunCol*(pow(s, 5.)*.09 + pow(s, 40.)*.16); }`;
 const CLOUDSHADE = /* glsl */`float ndCloudShade(vec3 w){ if (uShade <= 0.) return 1.; vec2 q = (w.xz - uSunDir.xz/max(uSunDir.y,.2)*w.y)*.045 + uT*.10; float c = texture(tNoise, vec3(q, 7.3)/64.).r*.62 + texture(tNoise, vec3(q*2.3 + 5., 3.1)/64.).r*.38; return 1. - uShade*smoothstep(.46,.66,c); }`;
 const GROUND_KIND = { terra: 0, lava: 1, desert: 2, ice: 3, ocean: 4, bio: 5, moon: 6 };
@@ -143,7 +144,7 @@ groundMat.onBeforeCompile = sh => {
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW, vWN;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix*vec4(position,1.)).xyz; vWN = normal;');
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      uniform vec3 uSunDir, uSunCol, uTop, uHor, uFlatA, uFlatB, uRock, uHigh, uLow; uniform vec4 uBand; uniform float uT, uShade; uniform int uKind; uniform highp sampler3D tNoise; uniform highp sampler2DArray uGT; uniform float uGS[5]; uniform sampler2D uRelief, uOcc, uSite, uWood;
+      uniform vec3 uSunDir, uSunCol, uTop, uHor, uFlatA, uFlatB, uRock, uHigh, uLow; uniform vec4 uBand; uniform float uT, uShade, uWet; uniform int uKind; uniform highp sampler3D tNoise; uniform highp sampler2DArray uGT; uniform float uGS[5]; uniform sampler2D uRelief, uOcc, uSite, uWood;
       varying vec3 vW, vWN; ${FOGSUN} ${CLOUDSHADE}
       float gN(vec3 p){ return texture(tNoise, p/64.).r; }
       vec4 gUn(vec4 t){ return vec4((t.xy - .5)*4., t.zw); }
@@ -199,6 +200,11 @@ groundMat.onBeforeCompile = sh => {
         gGlow += (vec3(2.2,.30,.02) + vec3(1.6,.9,.2)*pow(gN(vec3(vp*.05, uT*.2)), 2.))*riv*1.6; gGlow += vec3(3.,.8,.12)*smoothstep(130., 40., vd)*(.4 + .8*gN(vec3(vp*.03, uT*.3)));
       }
       if (uKind == 5) { float my = pow(1. - abs(gN(vW*.21 + 3.)*2.-1.), 18.)*smoothstep(.50,.66,gL)*(.5 + gH); gGlow += mix(vec3(.01,.30,.27), vec3(.24,.045,.40), smoothstep(.4,.6,gN(vW*.02+7.)))*my*(.45 + .9*gS)*(.35 + .65*(1. - gFar)); }
+      if (uWet > 0.) {                                                                  // pluie : terre sombre, flaques qui reflètent le ciel, ronds dans l'eau
+        float pud = smoothstep(.50,.57, gN(vW*.062 + 60.)*.62 + gN(vW*.21 + 9.)*.22 + (1. - gH)*.16)*smoothstep(.955,.992, gSlope)*(1. - gFar*.6)*(1. - gHi);
+        gC *= mix(1., .60, uWet*(1. - gHi*.6)); gRough = mix(gRough, .46, uWet*.75); gC = mix(gC, gC*.45, pud); gRough = mix(gRough, .05, pud);
+        vec3 rq = vec3(vW.xz*1.6, uT*3.2); vec3 rp = vec3(gN(rq + vec3(.4,0.,0.)) - gN(rq), 0., gN(rq + vec3(0.,.4,0.)) - gN(rq))*.22*(1. - smoothstep(6., 40., gD)); gNn = normalize(mix(gNn, vec3(0.,1.,0.) + rp, pud));
+      }
       diffuseColor.rgb = gC;`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
     .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix*vec4(gNn, 0.)).xyz);')
@@ -209,7 +215,7 @@ groundMat.onBeforeCompile = sh => {
         if (gRough < .7) radiance += (mix(uHor, uTop + uHor*.12, sqrt(clamp(gR.y, 0., 1.))) + uSunCol*pow(max(dot(gR, uSunDir), 0.), 24.)*.25)*(1. - gRough)*.9; }`)
     .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= gOc.y*gCav; reflectedLight.indirectSpecular *= gOc.y*gCav;');
 };
-groundMat.customProgramCacheKey = () => 'nd-ground-4';
+groundMat.customProgramCacheKey = () => 'nd-ground-5';
 
 const WATER_HEAD = /* glsl */`uniform vec3 uSunDir, uSunCol, uSky, uFog; uniform float uDensity, uShade; varying vec3 vW; ${NOISE} ${SKY_GLSL} ${FOGSUN} ${CLOUDSHADE}
   vec3 ndHaze(vec3 c, float dist){ return mix(c, ndFogCol(uFog), 1. - exp(-pow(dist*uDensity, 1.6))); }`;
@@ -375,7 +381,7 @@ function clearFlora(spots) {                                          // spots :
     if (!e.src) floraTake(e);
     for (let i = 0; i < e.n; i++) if (hit(e.src[i * 16 + 12], e.src[i * 16 + 14])) { e.src.fill(0, i * 16, i * 16 + 12); e.src[i * 16 + 13] = -9999; e.ball[i * 4 + 1] = -9999; e.ball[i * 4 + 3] = 0; }
   }
-  surfGroup.traverse(o => { const a = o.geometry?.attributes.aP; if (!a) return; for (let i = 0; i < a.count; i++) if (hit(a.getX(i), a.getZ(i))) { a.setY(i, -9999); a.setW(i, .0001); } a.needsUpdate = true; });
+  surfGroup.traverse(o => { const a = o.geometry?.attributes.aP; if (!a || !o.geometry.attributes.aQ) return; for (let i = 0; i < a.count; i++) if (hit(a.getX(i), a.getZ(i))) { a.setY(i, -9999); a.setW(i, .0001); } a.needsUpdate = true; });
   floraView.half = -1;
 }
 function updateFlora() {
@@ -443,7 +449,7 @@ function tuftGeometry(blades, hgt, width) {
 }
 const light = (g, lo) => { g.userData.lo = lo; return g; };                // géométrie accompagnée de sa version lointaine
 function addProps(group) {
-  const k = Q.props, biome = BIOMES[surfType];
+  const k = Q.props, biome = weather.b;
   const std = o => new THREE.MeshStandardMaterial({ roughness: .92, metalness: 0, envMapIntensity: .6, vertexColors: true, ...o });
   const stones = (color, dust, count, big, keep, stretch = 1) => {
     const mat = rockMaterial({ color, dust });
@@ -614,7 +620,8 @@ function buildSurface(planet) {
   disposeSurface();
   surfType = planet.type;
   surfSeed = Math.round(planet.seed * 10);
-  const b = BIOMES[surfType], sunDir = new V3(...b.sunDir).normalize();
+  pickMood(planet);
+  const b = biomeNow(), sunDir = new V3(...b.sunDir).normalize();
   const u = skyMat.uniforms, sun = b.sun.map(v => v * b.power * .36);
   u.uTop.value.setRGB(...b.top); u.uHor.value.setRGB(...b.horizon); u.uSunCol.value.setRGB(...sun); u.uSunDir.value.copy(sunDir); u.uAmb.value.set(b.amb[0]);
   u.uStars.value = b.stars; u.uAurora.value = b.aurora || 0; u.uRing.value = b.ring || 0; u.uCloud.value = b.cloud;
@@ -658,13 +665,14 @@ function buildSurface(planet) {
   surfGrass = surfType === 'gas' ? null : buildGrass(surfGroup);
   if (Q.shadow > 1024) surfGroup.traverse(o => { if (o.isInstancedMesh && o.material.isMeshStandardMaterial) o.castShadow = true; });
   surfMotes = buildMotes();
-  surfGroup.add(surfMotes);
+  surfGroup.add(surfMotes); surfMotes.visible = !(b.rain || b.snow || b.sand);
+  buildWeather();
   surf.add(surfGroup);
 }
 function updateSurface(dt, time) {
   skyMat.uniforms.uT.value = time;
   groundUniforms.uT.value = time;
-  skyDome.position.copy(camera.position);
+  skyDome.position.copy(camera.position); updateWeather(dt, time);
   if (surfGrass) surfGrass.visible = camera.position.y - heightAt(camera.position.x, camera.position.z) < 48;
   if (surfSun.castShadow) shadowReach(surfSun, foot.on && !foot.rover ? 48 : 130);
   if (surfSun.castShadow) followShadow(surfSun, groundUniforms.uSunDir.value, foot.on ? foot.p : player.pos, 450);

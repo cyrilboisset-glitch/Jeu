@@ -132,7 +132,8 @@ hook('always', () => { if (tuto) { $('tuto').classList.toggle('hidden', mode !==
 $('tutoskip').addEventListener('click', () => { Sound.fx.ui(); endTuto(true); });
 
 /* ---------- Mode photo : la partie se fige, la caméra tourne librement ---------- */
-let photo = null, snapWanted = false;
+let photo = null, snapWanted = false, photoBlur = 1;
+const PHOTO_BLUR = ['Net', 'Flou léger', 'Flou fort'];
 const PHOTO_FILTERS = ['Naturel', 'Chaud', 'Froid', 'Noir et blanc', 'Argentique', 'Éclatant'];
 function openPhoto() {
   if (mode === 'pause') closePause();
@@ -146,7 +147,7 @@ function openPhoto() {
   input.keys.clear(); input.stick = null; input.fire = input.boost = input.mouseFire = false;
   document.body.classList.add('photo');
   $('photo').classList.remove('hidden');
-  $('photofilter').textContent = PHOTO_FILTERS[0];
+  $('photofilter').textContent = PHOTO_FILTERS[0]; $('photoblur').classList.toggle('hidden', !Q.ao); $('photoblur').textContent = PHOTO_BLUR[photoBlur];
 }
 function closePhoto() {
   if (!photo) return;
@@ -207,6 +208,7 @@ $('photosave').addEventListener('click', () => { Sound.fx.ui(); snapWanted = tru
 $('photoclose').addEventListener('click', () => { Sound.fx.ui(); closePhoto(); });
 $('photoin').addEventListener('click', () => zoomPhoto(.82));
 $('photoout').addEventListener('click', () => zoomPhoto(1.22));
+$('photoblur').addEventListener('click', () => { photoBlur = (photoBlur + 1) % 3; $('photoblur').textContent = PHOTO_BLUR[photoBlur]; });
 $('photofilter').addEventListener('click', () => { if (!photo) return; photo.filter = (photo.filter + 1) % PHOTO_FILTERS.length; $('photofilter').textContent = PHOTO_FILTERS[photo.filter]; });
 $('shotclose').addEventListener('click', () => $('shotview').classList.add('hidden'));
 

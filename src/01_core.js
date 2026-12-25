@@ -129,6 +129,7 @@ const finalShader = {
     uniform vec3 uFlashColor, uSunCol, uTone; uniform sampler2D tAO; uniform float uAO, uSharp; varying vec2 vUv;
     float h2(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y)*q.z); }
     float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
+    float nr(float a, float n, float y){ vec2 p = vec2((a*.15915494 + .5)*n, y), i = floor(p), f = fract(p); f = f*f*(3.-2.*f); float x1 = mod(i.x + 1., n); return mix(mix(h2(i), h2(vec2(x1, i.y)), f.x), mix(h2(i+vec2(0,1)), h2(vec2(x1, i.y + 1.)), f.x), f.y); }     // bruit qui se referme après un tour
     vec3 tap(vec2 p){ vec3 c = max(texture2D(tDiffuse, p).rgb, 0.); return c/(1. + max(c.r, max(c.g, c.b))); }     // domaine compressé : les néons ne crénellent plus
     float lu(vec3 c){ return dot(c, vec3(.299,.587,.114)); }
     vec3 smoothTap(vec2 p){
@@ -183,11 +184,11 @@ const finalShader = {
       col += vec3(1.,.02,.18) * uDamage * smoothstep(.07,.5,r2) * .55;
       if (uHeat > .01) {                                  // plasma d'entrée atmosphérique : langues de feu qui s'écoulent vers l'arrière
         float a = atan(d.y, d.x + 1e-5), rr = length(d);
-        float f1 = n2(vec2(a*7., rr*7. - uTime*9.)), f2 = n2(vec2(a*21. + 4., rr*15. - uTime*17.)), f3 = n2(vec2(a*55., rr*26. - uTime*31.));
+        float f1 = nr(a, 44., rr*7. - uTime*9.), f2 = nr(a, 131., rr*15. - uTime*17.), f3 = nr(a, 345., rr*26. - uTime*31.);
         float flame = f1*.5 + f2*.32 + f3*.18;
-        float m = smoothstep(.1,.62, rr*1.15 + (flame-.5)*.55);
+        float m = smoothstep(.30,.92, rr*1.15 + (flame-.5)*.62);
         vec3 fire = mix(vec3(.55,.03,.01), vec3(1.6,.34,.05), smoothstep(.3,.62,flame)); fire = mix(fire, vec3(2.4,1.5,.8), smoothstep(.62,.86,flame));
-        col = mix(col, fire*(.5 + 1.1*m), m*uHeat*.9);
+        col = mix(col, fire*(.5 + 1.1*m), m*uHeat*.78);
         col += vec3(1.,.32,.08) * uHeat*uHeat * .07;
       }
       col = pow(max(col, 0.), uTone);
@@ -256,7 +257,7 @@ function buildComposer() {
   composer = new EffectComposer(renderer, target);
   renderPass = new RenderPass(current, camera);
   composer.addPass(renderPass);
-  if (Q.ao) composer.addPass(new AOPass());
+  if (Q.ao) { composer.addPass(new AOPass()); composer.addPass(new LensPass()); }
   bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .34, .72, 1.0);
   bloom.highPassUniforms.smoothWidth.value = .9;
   bloom.materialHighPassFilter.fragmentShader = bloom.materialHighPassFilter.fragmentShader      // un néon très vif ne doit pas noyer l'écran

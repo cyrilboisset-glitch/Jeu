@@ -152,6 +152,7 @@ const impShot = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexColors:
   fragmentShader: 'uniform sampler2D map; uniform float uMode; varying vec2 vU; varying vec3 vN, vC; void main(){ vec4 t = textureLod(map, vU, 1.); float bark = step(vC.r, 0.); vec3 vc = abs(vC); if (mix(t.a, 1., bark) < .42) discard; vec3 c = mix(t.rgb*vc, vec3(.17,.17,.12)*vc.g, bark); gl_FragColor = uMode < .5 ? vec4(sqrt(clamp(c*.8, 0., 1.)), 1.) : vec4(normalize(vN)*.5 + .5, 1.); }' });
 const IMP_EL = [.0, .42, .84, 1.35];
 function bakeImpostors(geos, key) {                            // geos : essences (géométries proches), au plus deux
+  for (const g of geos) { g.computeBoundingSphere(); g.userData.impR = g.boundingSphere.radius * 1.02; g.userData.impC = g.boundingSphere.center.y; }      // à chaque passage : les géométries sont refaites, les images non
   if (impKey === key + Q.gtex) return;
   impKey = key + Q.gtex; impRT?.forEach(r => r.dispose());
   const S = Q.gtex >= 1024 ? 256 : Q.gtex >= 512 ? 192 : 128, sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 100);

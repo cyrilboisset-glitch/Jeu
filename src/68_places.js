@@ -425,7 +425,7 @@ function leaveShip() {
   clearComms();
   if (rover.model) { const place = foot.place; foot.place = town; placeRover(); foot.place = place; }
   enterFoot(town);
-  banner(planetHere.site.toUpperCase(), planetHere.name, '#ffb23e', 2400);
+  banner(planetHere.site.toUpperCase(), planetHere.name + moodLabel(), '#ffb23e', 2400);
 }
 
 /* ---------- Épaves géantes ---------- */

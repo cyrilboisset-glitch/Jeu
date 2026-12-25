@@ -111,7 +111,7 @@ function updateWounds(dt) {
   for (let i = 0; i < n; i++) {
     woundP.copy(woundSpots[i]).applyQuaternion(shipBody.quaternion).applyQuaternion(player.q).add(player.pos);
     const vx = player.vel.x * .72 + back.x * 5, vy = player.vel.y * .72 + back.y * 5, vz = player.vel.z * .72 + back.z * 5, w = 1 - h;
-    if (Math.random() < dt * 34) { const g = rand(.05, .11); exhaust.spawn(woundP.x, woundP.y, woundP.z, vx + rand(-2, 2), vy + rand(-1, 3), vz + rand(-2, 2), rand(.6, 1.3), rand(.7, 1.6), g, g, g * 1.1, .6); }
+    if (Math.random() < dt * 34) { const g = rand(.012, .03); exhaust.spawn(woundP.x, woundP.y, woundP.z, vx + rand(-2, 2), vy + rand(-1, 3), vz + rand(-2, 2), rand(.5, 1.1), rand(.5, 1.15), g * 1.15, g, g * .95, .6); }
     if (h < .42 && Math.random() < dt * 26) exhaust.spawn(woundP.x, woundP.y, woundP.z, vx + rand(-1, 1), vy + rand(-1, 1), vz + rand(-1, 1), rand(.14, .35), rand(.3, .6), 1.1, .42, .08, 1);
     if (Math.random() < dt * w * 2.2) { for (let k = 0; k < 7; k++) sparks.spawn(woundP.x, woundP.y, woundP.z, player.vel.x + rand(-9, 9), player.vel.y + rand(-4, 11), player.vel.z + rand(-9, 9), rand(.2, .55), rand(.03, .07), .7, 1.3, 2.4, 1); lightFlash(0, woundP, .5, .8, 1, 26, 14); }
   }

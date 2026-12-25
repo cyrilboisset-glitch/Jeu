@@ -69,6 +69,7 @@ const Sound = (() => {
     if (send) g.connect(gainNode(send, sendTo || reverb));
     o.start(t); o.stop(t + dur + .05);
   }
+  let wind = null;
   function burst({ dur = .3, vol = .2, type = 'lowpass', f = 1000, f1, q = 1, when = 0, attack = .003, bus = sfxBus, send }) {
     const t = ctx.currentTime + when;
     const src = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain();
@@ -147,6 +148,7 @@ const Sound = (() => {
     radio() { if (ready('radio', .4)) { burst({ type: 'bandpass', f: 2400, q: 2, dur: .14, vol: .09 }); tone({ type: 'sine', f: 1200, dur: .07, vol: .05, when: .1 }); } },
     spool() { if (ready('spool', 1)) { tone({ type: 'sawtooth', f: 50, f1: 520, dur: 1.7, vol: .12, lp: 2200, attack: 1.2 }); burst({ type: 'bandpass', f: 150, f1: 2600, q: 1.4, dur: 1.7, vol: .18, attack: 1.3 }); } },
     drop() { if (ready('drop', 1)) { tone({ f: 100, f1: 26, dur: 1, vol: .45, send: .8 }); burst({ f: 3200, f1: 100, dur: .9, vol: .24, send: .6 }); } },
+    thunder(d, k) { if (ready('thunder', .3)) { burst({ type: 'lowpass', f: 900, f1: 90, dur: .5, vol: .30 * k, when: d, send: .3 }); burst({ type: 'lowpass', f: 170, f1: 42, dur: 3.6, vol: .55 * k, when: d + .06, attack: .12, send: .35 }); burst({ type: 'lowpass', f: 110, f1: 40, dur: 2.6, vol: .3 * k, when: d + 1.1, attack: .5 }); } },
     reentry() { if (ready('reentry', 2)) { burst({ type: 'lowpass', f: 300, f1: 1400, dur: 2.6, vol: .5, attack: 1.1, send: .3 }); tone({ type: 'sawtooth', f: 40, f1: 70, dur: 2.6, vol: .2, lp: 300, attack: 1 }); } },
     thrusters() { if (ready('thr', 1)) burst({ type: 'lowpass', f: 1800, f1: 250, dur: 2.2, vol: .28, attack: .2, send: .4 }); },
     grab() { if (ready('grab', .07)) { tone({ type: 'sine', f: 700, f1: 1500, dur: .1, vol: .08 }); } },
@@ -226,6 +228,13 @@ const Sound = (() => {
     setMusic(on) { musicOn = on; store.set('nd.music', on ? '1' : '0'); if (ctx) musicBus.gain.setTargetAtTime(on ? .5 * duck : 0, ctx.currentTime, .05); },
     setLevel(l, m) { level = l; mood = m || {}; },
     setDuck(k) { duck = k; if (ctx && musicOn) musicBus.gain.setTargetAtTime(.5 * k, ctx.currentTime, .15); },
+    /* pluie, vent, sable : un seul souffle filtré, accordé au temps qu'il fait */
+    weather(kind, k) {
+      if (!ctx || ctx.state !== 'running' || (!kind && !wind)) return;
+      if (!wind) { const src = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = gainNode(0, sfxBus); src.buffer = noiseBuf; src.loop = true; fl.type = 'bandpass'; src.connect(fl); fl.connect(g); src.start(); wind = { fl, g }; }
+      const t = ctx.currentTime, [f, q, v] = { rain: [2600, .35, .085], snow: [520, .9, .13], sand: [900, .7, .12], ash: [260, .8, .06], spores: [420, 1.2, .025] }[kind] || [600, 1, 0];
+      wind.g.gain.setTargetAtTime(v * k * (kind === 'rain' ? 1 : .75 + .35 * Math.sin(t * .7) + .2 * Math.sin(t * 1.9)), t, .4); wind.fl.frequency.setTargetAtTime(f * (kind === 'rain' ? 1 : 1 + .35 * Math.sin(t * .53)), t, .3); wind.fl.Q.value = q;
+    },
     engine(intensity, on) {
       if (!engine || ctx.state !== 'running') return;
       const t = ctx.currentTime;
