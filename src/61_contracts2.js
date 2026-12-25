@@ -131,7 +131,7 @@ function raidBuild(rt) {
       hurt(dmg, at) { if (!this.alive) return; if (style.over > 0) dmg *= 1.4; this.hp -= dmg; this.flash = 1; hitFeedback(this, dmg, this.hp <= 0); Sound.fx.hit(); if (at) sparkAt(at, 1, .6, .3, 3, 20); if (this.hp <= 0) raidDown(this); } });
   });
   clearFlora([[best.x, best.z, 46], ...raidList.filter(t => t.rt === rt).map(t => [t.p.x, t.p.z, 32])]);
-  surf.add(group);
+  surfGroup.add(group);
 }
 function raidDown(t) {
   t.alive = false;
@@ -148,7 +148,7 @@ TASKS.raid = {
   onSurface: true,
   enter(rt) { rt.group = null; dataOf(rt).gone ||= []; },
   update(rt, dt) {
-    const on = env === 'surface' && planetHere?.id === rt.task.planet;
+    const on = env === 'surface' && air.arrived && planetHere?.id === rt.task.planet;
     if (!on) { if (rt.group) raidClear(rt); return; }
     if (!rt.group) { raidBuild(rt); rt.help = false; toast('Camp repéré : volez bas pour échapper aux tourelles'); }
     for (let i = pendingHurt.length - 1; i >= 0; i--) if ((pendingHurt[i].t -= dt) <= 0) { const h = pendingHurt.splice(i, 1)[0]; h.o.hurt(h.d, h.o.p); }

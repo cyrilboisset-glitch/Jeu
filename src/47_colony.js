@@ -189,11 +189,12 @@ function entrance(o, S, x, z, w = 3.4) {                       // sas : perron, 
 const COLONY_PLAN = [['tour', -72, -20, { floors: 9 }], ['serre', -66, 38, {}], ['hangar', 72, -34, {}], ['dome', 76, 24, { R: 13 }], ['usine', -34, -80, {}], ['tour', 36, -88, { floors: 13, round: 1, w: 21 }], ['radar', -110, -58, {}], ['tour', 112, -78, { floors: 17, w: 23, d: 19 }],
   ['modules', -118, 14, { rows: 3 }], ['dome', -24, 92, { R: 10 }], ['tour', 4, -140, { floors: 22, round: 1, w: 25 }], ['modules', 122, -14, { rows: 3 }]];
 let colonyPaths = [];
-function buildColony(group) {
+function* buildColony(group) {
   const S = COLONY[surfType], gas = surfType === 'gas', P = PAD_Y, r = seeded(surfSeed + 3), all = { h: [], n: [], g: [], v: [], t: [] };
   surfBuildings = []; colonyPaths = [];
-  COLONY_PLAN.forEach(([kind, x, z, opt], i) => {
-    if (gas && (kind === 'usine' || i > 8 && kind !== 'tour')) return;
+  for (const [i, [kind, x, z, opt]] of COLONY_PLAN.entries()) {
+    yield;
+    if (gas && (kind === 'usine' || i > 8 && kind !== 'tour')) continue;
     const o = { h: [], n: [], g: [], v: [], t: [] }, y = gas ? P - 14 + i % 3 * 7 : heightAt(x, z) + .15, box0 = BUILD[kind](o, S, r, opt);
     const turn = Math.abs(x) > Math.abs(z) * 1.05 ? (x > 0 ? 3 : 1) : z > 0 ? 2 : 0, ry = turn * Math.PI / 2, M = mtx(x, y, z, 0, ry, 0), [w, d] = turn % 2 ? [box0.d, box0.w] : [box0.w, box0.d];
     for (const k of ['h', 'n', 'g', 'v']) for (const q of o[k]) all[k].push(q.applyMatrix4(M));
@@ -201,7 +202,7 @@ function buildColony(group) {
     if (gas) {
       const W = Math.max(w, d) / 2; all.h.push(paint(tubeY([[.4, -60], [2, -52], [5, -28], [W + 3, -12.5], [W + 6, -4], [W + 6, -.6], [W + 5, 0], [.1, 0]], x, y, z, 36), S.G)); all.n.push(paint(ringWall(cpath(W + 6.05, 40), -2.4, -2.1).translate(x, y, z), soft(S.neon, .6)));
       const L = Math.hypot(x, z), a = Math.atan2(-z, x), dy = P - 3 - y; putPart(all.h, all.n, trussPart(L - 32 - W, 2.4, 9), mtx(x / L * 32, P - 3, z / L * 32, 0, a, -Math.atan2(dy, L - 32 - W)));
-      return;
+      continue;
     }
     const cuts = box0.cut ? [[1, .42], [.86, .70], [.62, .90]] : [[1, 1]]; for (const [a, b] of cuts) surfBuildings.push({ x0: x - w / 2 * a, x1: x + w / 2 * a, z0: z - d / 2 * b, z1: z + d / 2 * b, h: y + 30 });
     const fx = [0, 1, 0, -1][turn], fz = [1, 0, -1, 0][turn], door = [x + fx * (Math.max(box0.d) / 2 + 4), z + fz * (box0.d / 2 + 4)], L = Math.hypot(...door), k = 34 / L;
@@ -210,16 +211,17 @@ function buildColony(group) {
       const t = q / 6, bx = lerp(door[0] * k, door[0], t) - door[1] / L * 3.4 * s, bz = lerp(door[1] * k, door[1], t) + door[0] / L * 3.4 * s, by = heightAt(bx, bz);
       all.h.push(paint(tubeY([[.10, -.3], [.09, .62], [.13, .66], [.13, .72], [.02, .74]], bx, by, bz, 8), S.D)); all.n.push(paint(tubeY([[.092, .50], [.092, .61]], bx, by, bz, 8), soft(S.neon, .9)));
     }
-  });
+  }
+  yield;
   /* conduites au sol, conteneurs, pylônes : la vie entre les bâtiments */
   if (!gas) {
     const g = (x, z) => heightAt(x, z);
     for (const [ax, az, bx, bz] of [[-46, -76, -96, -52], [-34, -64, -60, -26], [52, -88, 96, -82], [88, 14, 112, -6]]) { const n = 6, pts = []; for (let i = 0; i <= n; i++) { const x = lerp(ax, bx, i / n), z = lerp(az, bz, i / n); pts.push([x, g(x, z) + .8, z]); } for (const s of [-.45, .45]) all.h.push(paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new V3(p[0] + s, p[1], p[2] + s))), 40, .26, 7, false), s > 0 ? S.W : S.A)); for (const p of pts) all.h.push(paint(box(1.7, 1.6, .3, p[0], p[1] - .7, p[2]), S.D)); }
     for (let i = 0; i < 16; i++) { const c = i < 8 ? [50 + (i % 4) * 3.1, -58] : [-52 - (i % 4) * 3.1, 8], x = c[0], z = c[1] + (i % 8 > 3 ? 7 : 0), lvl = i % 5 === 0 ? 1 : 0, col = [S.A, S.W, [.42, .08, .05], S.G][i * 7 % 4]; for (let k = 0; k <= lvl; k++) { const y = g(x, z) + 1.35 + k * 2.6; all.h.push(paint(box(2.5, 2.5, 6.1, x, y, z), col)); for (let q = 0; q < 11; q++) for (const s of [-1, 1]) all.h.push(paint(box(.08, 2.1, .22, x + s * 1.25, y, z - 2.6 + q * .52), col)); } surfBuildings.push({ x0: x - 1.4, x1: x + 1.4, z0: z - 3.2, z1: z + 3.2, h: 30 }); }
   }
-  const hm = meshPair(group, all.h, all.n, [.02, .03, .04], .42, 0); hm.roughness = .62; hm.metalness = .10; const big = group.children[group.children.length - 2];
-  const glass = new THREE.Mesh(mergeGeometries(all.g.map(q => q.index ? q.toNonIndexed() : q)), glassMaterial({ cool: S.cool, ...(b => b.power > 3.9 && surfType !== 'moon' ? { glow: .55, lit: .5 } : { glow: .9, lit: .6 })(weather.b) })); group.add(glass);
+  yield; const hm = meshPair(group, all.h, all.n, [.02, .03, .04], .42, 0); hm.roughness = .62; hm.metalness = .10; const big = group.children[group.children.length - 2];
+  yield; const glass = new THREE.Mesh(mergeGeometries(all.g.map(q => q.index ? q.toNonIndexed() : q)), glassMaterial({ cool: S.cool, ...(b => b.power > 3.9 && surfType !== 'moon' ? { glow: .55, lit: .5 } : { glow: .9, lit: .6 })(weather.b) })); group.add(glass);
   const pane3 = new THREE.Mesh(mergeGeometries(all.v.map(q => q.index ? q.toNonIndexed() : q)), clearGlass()); pane3.renderOrder = 2; group.add(pane3);
-  if (!gas) { splitMesh(big, 64); splitMesh(glass, 90); }
+  yield; if (!gas) { splitMesh(big, 64); yield; splitMesh(glass, 90); } yield;
   const c = new THREE.Color(); [0, 1].forEach(kind => { const L = all.t.filter(t => t[4] === kind); if (!L.length) return; const m = new THREE.InstancedMesh(kind ? fernClump(9, 3) : oakTree(5), leafMat(), L.length); L.forEach((t, i) => { dummy.position.set(t[0], t[1], t[2]); dummy.rotation.set(0, i * 2.4, 0); dummy.scale.setScalar(kind ? t[3] * 10 : t[3]); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); m.setColorAt(i, c.setRGB(.5 + (i % 5) * .08, .5, .42)); }); m.frustumCulled = false; m.receiveShadow = true; group.add(m); });
 }

@@ -18,14 +18,29 @@ const MOODS = {
   bio: { spores: { label: 'Nuée de spores', horizon: [.12, .20, .30], top: [.022, .022, .090], fog: .00092, power: 2.6, cloud: .46, spores: 1, mist: [.30, .55, .75] } },
   gas: { orage: { label: 'Orage', horizon: [.40, .24, .22], top: [.050, .034, .110], power: 2.2, cloud: .40, fog: .00040, bolt: 1.4 } }
 };
-const weather = { mood: '', b: null, bolt: 0, next: 6, flash: 0, wet: 0, force: null, fade: 1 };
-function pickMood(planet) {
-  const keys = ['', ...Object.keys(MOODS[planet.type] || {})], v = (G.visits ||= {}), n = v[planet.id] || 0;
-  weather.mood = weather.force !== null ? weather.force : keys[n ? 1 + (n - 1) % keys.length : 0] || '';
-  if (!MOODS[planet.type]?.[weather.mood]) weather.mood = '';
-  v[planet.id] = n + 1;
+/* crépuscule et nuit : tirés de l'ambiance de jour, pour les mondes qui n'en ont pas de propres */
+function duskOf(b) { return { label: 'Crépuscule', sunDir: [-.88, .16, .26], sun: [1.0, .52, .28], power: b.power * .92, top: b.top.map((v, i) => v * .55 + [.018, .022, .075][i]), horizon: b.horizon.map((v, i) => v * .42 + [.42, .17, .085][i]), hemi: b.hemi * .8, stars: Math.max(b.stars, .35), ...(b.moon ? { moon: b.moon } : {}) }; }
+function nightOf(b, type) {
+  const m = b.moon || [.42, .46, .22, [.75, .80, .92]], d = new V3(m[0], m[1], -.62).normalize(), hot = type === 'lava';
+  return { label: 'Nuit', night: 1, sunDir: [d.x, d.y, d.z], moon: m, sun: [.56, .70, 1.0], power: type === 'moon' ? .5 : 1.25, top: hot ? [.010, .006, .010] : [.0035, .0065, .020], horizon: hot ? [.075, .024, .014] : b.horizon.map((v, i) => v * .035 + [.010, .021, .046][i]),
+           amb: [hot ? 0x8a5a60 : 0x6a88c8, hot ? 0x5a2414 : 0x222c44], hemi: hot ? .9 : .72, stars: 1.5, aurora: b.aurora ? 1.6 : 0, fog: b.fog * .9, expo: hot ? 1 : 1.12, mist: null };
 }
-function biomeNow() { return weather.b = { ...BIOMES[surfType], ...(MOODS[surfType]?.[weather.mood] || {}) }; }
+/* l'heure locale dépend de l'endroit survolé : le soleil est-il levé au-dessus de ce point de la planète ? */
+const dayE = p => tmp4.subVectors(player.pos, p.pos).normalize().dot(tmp3.copy(sunOf(p.pos).pos).sub(p.pos).normalize());
+function dayTime(p, was) { const e = dayE(p), k = was === undefined ? 0 : .05; return e < -.12 + (was === 'nuit' ? k : -k) ? 'nuit' : e < .20 + (was === '' ? -k : k) ? 'soir' : ''; }
+const weather = { tod: '', mood: '', b: null, bolt: 0, next: 6, flash: 0, wet: 0, force: null, fade: 1 };
+function pickMood(planet) {
+  weather.tod = weather.force !== null ? (['soir', 'nuit'].includes(weather.force) ? weather.force : '') : dayTime(planet);
+  const keys = ['', ...Object.keys(MOODS[planet.type] || {}).filter(k => k !== 'soir')], v = (G.visits ||= {}), n = v[planet.id] || 0;
+  weather.mood = weather.force !== null ? weather.force : keys[n ? 1 + (n - 1) % keys.length : 0] || '';
+  if (weather.tod) weather.mood = weather.tod;
+  if (!weather.tod && !MOODS[planet.type]?.[weather.mood]) weather.mood = '';
+}
+const countVisit = p => { (G.visits ||= {})[p.id] = (G.visits[p.id] || 0) + 1; };       // une visite ne compte qu'une fois arrivé
+function biomeNow() {
+  const b = BIOMES[surfType], own = MOODS[surfType]?.[weather.mood];
+  return weather.b = { ...b, ...(own || (weather.mood === 'soir' ? duskOf(b) : weather.mood === 'nuit' ? nightOf(b, surfType) : {})) };
+}
 const moodLabel = () => weather.b?.label ? ' · ' + weather.b.label : '';
 
 /* ---------- Précipitations : traits étirés par la vitesse relative, enroulés autour de la caméra ---------- */
@@ -74,7 +89,7 @@ const puffShader = {
     void main(){ vec3 p = aP.xyz; p.xz += uWind.xz*uT; p.xz = mod(p.xz - uCam.xz + uRange.x, uRange.x*2.) - uRange.x + uCam.xz; float s = aP.w;
       vec3 tv = cameraPosition - p; float d = length(tv); tv /= d; vec3 rt = normalize(cross(vec3(0.,1.,0.), tv)), up = cross(tv, rt);
       vQ = position.xy; vSd = fract(aP.x*.0173 + aP.z*.0091)*40.; vS = max(dot(-tv, uSunDir), 0.); vUp = dot(rt*position.x + up*position.y, uSunDir);
-      vF = smoothstep(s*.10, s*.75, d)*(1. - smoothstep(uRange.x*.62, uRange.x*.96, d));
+      vF = smoothstep(s*.10, s*.75, d)*(1. - smoothstep(uRange.x*.62, uRange.x*.96, d))*(1. - smoothstep(.30, .72, abs(tv.y)));
       gl_Position = projectionMatrix*viewMatrix*vec4(p + (rt*position.x*uRange.y + up*position.y*uRange.z)*s, 1.); }`,
   fragmentShader: /* glsl */`
     uniform vec3 uCol, uSunCol; uniform float uA, uT, uFlash; varying vec2 vQ; varying float vF, vSd, vS, vUp; ${NOISE}
@@ -86,7 +101,7 @@ const puffShader = {
 const PUFF_N = { low: 5, medium: 11, ultra: 20 };
 function buildPuffs(o) {                                     // o : { y, s, range, flat, a, col, wind, n, ground }
   const n = Math.round(PUFF_N[settings.quality] * (o.n || 1)), g = new THREE.InstancedBufferGeometry(), A = new Float32Array(n * 4);
-  for (let i = 0; i < n; i++) A.set(o.path && i < 5 ? [rand(-110, 110), 560 - i * 34, 1430 - i * 85, rand(120, 210)] : [rand(-o.range, o.range), rand(...o.y), rand(-o.range, o.range), rand(...o.s)], i * 4);     // les premiers barrent la route de l'arrivée
+  for (let i = 0; i < n; i++) A.set([rand(-o.range, o.range), rand(...o.y), rand(-o.range, o.range), rand(...o.s)], i * 4);
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
   g.setAttribute('aP', new THREE.InstancedBufferAttribute(A, 4)); g.instanceCount = n;
   const m = new THREE.ShaderMaterial({ ...puffShader, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -104,14 +119,14 @@ const stormBolt = new THREE.Mesh(stormGeo, new THREE.ShaderMaterial({ transparen
 stormBolt.frustumCulled = false; stormBolt.visible = false; stormBolt.renderOrder = 4; surf.add(stormBolt);
 function stormStrike() {
   const yaw = Math.atan2(-camera.matrixWorld.elements[8], -camera.matrixWorld.elements[10]) + rand(-.75, .75) + (Math.random() < .25 ? Math.PI : 0), dist = rand(650, 1900), below = surfType === 'gas';
-  const x = camera.position.x + Math.sin(yaw) * dist, z = camera.position.z + Math.cos(yaw) * dist, y1 = below ? -80 : heightAt(x, z), y0 = below ? 300 : 620;
+  const x = eyeCam.position.x + Math.sin(yaw) * dist, z = eyeCam.position.z + Math.cos(yaw) * dist, y1 = below ? -80 : heightAt(x, z), y0 = below ? 300 : 620;
   let n = 0; const side = new V3(Math.cos(yaw), 0, -Math.sin(yaw));
   const seg = (a, b, w, k) => { if (n >= BOLT_SEG) return; [[a, -1], [a, 1], [b, -1], [b, 1]].forEach(([p, s], i) => { const o = (n * 4 + i) * 3; stormPos.set([p.x + side.x * s * w, p.y, p.z + side.z * s * w], o); stormUv.set([s, k, 0], o); }); n++; };
   const path = (p, end, steps, w, k, split) => { let a = p.clone(); for (let i = 1; i <= steps && n < BOLT_SEG; i++) { const t = i / steps, b = p.clone().lerp(end, t), j = (1 - t) * dist * .035 + 5; if (i < steps) b.addScaledVector(side, rand(-j, j)).y += rand(-j, j) * .4; seg(a, b, w * (1 - t * .4), k);
     if (split && Math.random() < .28) path(b, b.clone().addScaledVector(side, rand(-1, 1) * dist * .16).add(tmp.set(0, -rand(60, 200), 0)), 7, w * .6, k * .4, false); a = b; } };
   path(new V3(x + rand(-160, 160), y0, z), new V3(x, y1, z), 24, dist * .012, 1, true);
   stormGeo.setDrawRange(0, n * 6); stormGeo.attributes.position.needsUpdate = stormGeo.attributes.aQ.needsUpdate = true;
-  weather.bolt = .55; weather.flash = clamp(1.25 - dist / 2400, .35, 1); skyMat.uniforms.uBolt.value.set(x - camera.position.x, 220, z - camera.position.z, 0).normalize();
+  weather.bolt = .55; weather.flash = clamp(1.25 - dist / 2400, .35, 1); skyMat.uniforms.uBolt.value.set(x - eyeCam.position.x, 220, z - eyeCam.position.z, 0).normalize();
   Sound.fx.thunder(dist / 420, clamp(1.2 - dist / 2200, .25, 1));
 }
 
@@ -132,22 +147,22 @@ function buildWeather() {                                    // appelé une fois
   if (kind) surfGroup.add(buildPrecip(kind));
   groundUniforms.uWet.value = b.rain ? 1 : 0;
   const sky = tmpColor.setRGB(...b.horizon), dark = b.rain ? .55 : b.ash ? .5 : .8, col = [sky.r * dark + b.top[0] * .4, sky.g * dark + b.top[1] * .4, sky.b * dark + b.top[2] * .4];
-  if (surfType !== 'moon' && b.cloud < 1) buildPuffs({ path: true, y: [330, 470], s: [150, 330], range: 1900, flat: .42, a: b.rain || b.snow ? .85 : .62, col, wind: [9, 0, 4], n: b.cloud < .4 ? 1.5 : 1 });
+  if (surfType !== 'moon' && b.cloud < 1) buildPuffs({ y: [330, 470], s: [150, 330], range: 1900, flat: .42, a: b.rain || b.snow ? .85 : .62, col, wind: [9, 0, 4], n: b.cloud < .4 ? 1.5 : 1 });
   if (b.mist && surfType !== 'gas') { const fast = b.sand || b.snow; buildPuffs({ y: fast ? [6, 60] : [8, 26], s: fast ? [40, 90] : [70, 150], range: fast ? 260 : 620, flat: fast ? .55 : .22, a: fast ? .38 : b.rain ? .30 : .26, col: b.mist.map((v, i) => v * .55 + b.horizon[i] * .3), wind: b.sand ? [36, 0, 13] : b.snow ? [22, 0, 9] : [2.4, 0, 1], n: .8 }); }
 }
 function updateWeather(dt, time) {
   const b = weather.b; if (!b) return;
-  if (precip) { const u = precip.material.uniforms; u.uT.value += dt; u.uCam.value.copy(camera.position); u.uCamV.value.copy(foot.on ? tmp.set(0, 0, 0) : player.vel); precip.visible = camera.position.y < 430; }
+  if (precip) { const u = precip.material.uniforms; u.uT.value += dt; u.uCam.value.copy(eyeCam.position); u.uCamV.value.copy(foot.on ? tmp.set(0, 0, 0) : player.vel); precip.visible = eyeCam.position.y < 430; }
   if (b.bolt && (weather.next -= dt * b.bolt) <= 0) { weather.next = Math.random() < .3 ? rand(.3, .8) : rand(4, 11); stormStrike(); }
   weather.bolt = Math.max(0, weather.bolt - dt); const age = .55 - weather.bolt, on = weather.bolt > 0 ? (age < .09 || (age > .15 && age < .24) ? 1 : .35 * Math.exp(-(age - .2) * 6)) : 0, f = on * weather.flash;
   stormBolt.visible = weather.bolt > 0; stormBolt.material.uniforms.uI.value = on; skyMat.uniforms.uBolt.value.w = f; surfHemi.intensity = b.hemi * (1 + 2.4 * f);
-  for (const p of puffs) { const u = p.material.uniforms; u.uT.value += dt; u.uCam.value.copy(camera.position); u.uFlash.value = f * .5; }
+  for (const p of puffs) { const u = p.material.uniforms; u.uT.value += dt; u.uCam.value.copy(eyeCam.position); u.uFlash.value = f * .5; }
   if (b.rain && foot.on && Math.random() < dt * 40) { const x = camera.position.x + rand(-9, 9), z = camera.position.z + rand(-9, 9), y = foot.place.ground(x, z); sparks.spawn(x, y + .05, z, rand(-.6, .6), rand(1, 2.2), rand(-.6, .6), .16, .018, .5, .6, .75, 1); }
 }
 let sheathT = 0;
 hook('always', (g, dt) => {
-  const k = mode === 'cine' ? fx.heat : 0; sheath.visible = k > .03 && shipBody.visible;
-  if (sheath.visible) { sheathMat.uniforms.uK.value = k; sheathMat.uniforms.uT.value = sheathT += dt; lightFlash(0, tmp.set(0, 1.2, -6).applyQuaternion(player.q).add(player.pos), 1, .42, .12, 90 * k, 3);
-    if (Math.random() < dt * 60 * k) { tmp.set(rand(-3, 3), rand(-1.5, 1.5), -4).applyQuaternion(player.q).add(player.pos); sparks.spawn(tmp.x, tmp.y, tmp.z, player.vel.x * .1 + rand(-12, 12), player.vel.y * .1 + rand(-12, 12), player.vel.z * .1 + rand(-12, 12), rand(.2, .6), rand(.05, .14), 3, 1.1, .25, .4); } }
+  const k = air.heat; sheath.visible = k > .03 && shipBody.visible;
+  if (sheath.visible) { sheathMat.uniforms.uK.value = k * .7; sheathMat.uniforms.uT.value = sheathT += dt; lightFlash(0, tmp.set(0, 1.2, -6).applyQuaternion(player.q).add(player.pos), 1, .42, .12, 90 * k, 3);
+    if (Math.random() < dt * 60 * k) { tmp.set(rand(-3, 3), rand(-1.5, 1.5), -4).applyQuaternion(player.q).add(player.pos); sparks.spawn(tmp.x, tmp.y, tmp.z, player.vel.x * .45 + rand(-9, 9), player.vel.y * .45 + rand(-9, 9), player.vel.z * .1 + rand(-12, 12), rand(.2, .6), rand(.05, .14), 3, 1.1, .25, .4); } }
   const w = env === 'surface' && weather.b && (mode === 'flight' || mode === 'foot' || mode === 'landed') ? weather.kind : ''; Sound.weather(w, foot.on ? 1 : .6);
 });

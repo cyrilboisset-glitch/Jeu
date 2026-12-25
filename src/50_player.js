@@ -203,25 +203,26 @@ function levelShip(dt, rate) {
   player.q.multiply(tmpQ.setFromAxisAngle(AXZ, -err * (1 - Math.abs(fwdV.y)) * Math.min(1, dt * rate)));
 }
 function fly(dt, inp) {
-  const surface = env === 'surface';
+  const surface = env === 'surface', sky = airDense();
   updateDrift(dt);
   const slow = player.cruise === 'on' ? 0 : clamp(1 - player.speed / ST.speed, 0, 1) * .22;             // plus lent, il vire plus serré
   const turn = ST.agility * (player.cruise === 'on' ? .45 : drift.on ? 1.75 : 1 + slow) * settings.sens;
   if (isDown('KeyW')) { player.throttle = Math.min(1, player.throttle + dt * .8); manualThrottle(); }
   if (isDown('KeyS')) { player.throttle = Math.max(0, player.throttle - dt * .8); manualThrottle(); }
   updatePace(dt);
-  if (player.auto) { inp.x = inp.y = 0; }
+  const auto = airPilot(dt, inp);
+  if (player.auto || auto) { inp.x = inp.y = 0; }
   player.pr = damp(player.pr, -inp.y * 1.55 * turn * (settings.invertY ? -1 : 1), 8, dt);
   player.yr = damp(player.yr, -inp.x * 1.4 * turn, 8, dt);
   player.rr = damp(player.rr, -inp.roll * 2.5 * ST.agility, 8, dt);
   player.q.multiply(tmpQ.setFromAxisAngle(AXY, player.yr * dt));
   player.q.multiply(tmpQ.setFromAxisAngle(AXX, player.pr * dt));
   player.q.multiply(tmpQ.setFromAxisAngle(AXZ, player.rr * dt));
-  if (!inp.roll && !drift.on) levelShip(dt, surface ? 3 : 1.6);
-  aimMagnet(dt, inp);
-  if (surface && Math.abs(inp.y) < .05 && !drift.on && !(settings.aim && lockTarget)) {
-    forwardOf(player.q, fwdV);
-    player.q.multiply(tmpQ.setFromAxisAngle(AXX, -Math.asin(clamp(fwdV.y, -1, 1)) * Math.min(1, dt * .8)));
+  if (!inp.roll && !drift.on) levelShip(dt, lerp(3, 1.6, sky));
+  if (!auto) aimMagnet(dt, inp);
+  if (surface && !auto && Math.abs(inp.y) < .05 && !drift.on && !(settings.aim && lockTarget)) {      // près du sol, le nez revient à l'horizon, sauf si l'on grimpe franchement
+    const nose = Math.asin(clamp(forwardOf(player.q, fwdV).y, -1, 1));
+    player.q.multiply(tmpQ.setFromAxisAngle(AXX, -nose * Math.min(1, dt * .8) * (1 - smooth(sky, 0, .15)) * (1 - smooth(nose, .42, .75))));
   }
   if (player.auto) steerAutopilot(dt);
   player.q.normalize();
@@ -236,8 +237,8 @@ function fly(dt, inp) {
   forwardOf(player.q, fwdV);
   if (player.cruise === 'on') player.vel.copy(fwdV).multiplyScalar(player.cruiseV);
   else if (!drift.on) {
-    const max = ST.speed * (surface ? .8 : 1) * impair.speed;
-    tmp.copy(fwdV).multiplyScalar(boostOn ? max * 2.3 : max * player.throttle);
+    const max = ST.speed * lerp(.8, 1, sky) * impair.speed;
+    tmp.copy(fwdV).multiplyScalar(boostOn ? max * 2.3 : max * (auto ? 1.55 : player.throttle));
     player.vel.lerp(tmp, 1 - Math.exp(-(drift.kick > 0 ? .7 : 2.6) * dt));
   }
   player.pos.addScaledVector(player.vel, dt);

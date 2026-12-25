@@ -256,6 +256,7 @@ function buildComposer() {
   if (Q.ao) target.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
   composer = new EffectComposer(renderer, target);
   renderPass = new RenderPass(current, camera);
+  { const draw = renderPass.render.bind(renderPass); renderPass.render = (rd, write, read, ...o) => { airViews(read); draw(rd, write, read, ...o); airDone(); }; }      // voir 49_air.js
   composer.addPass(renderPass);
   if (Q.ao) { composer.addPass(new AOPass()); composer.addPass(new LensPass()); }
   bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .34, .72, 1.0);

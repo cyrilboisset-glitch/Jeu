@@ -1,20 +1,17 @@
 /* ============================================================ Scènes et cinématiques */
-function setEnv(next, planet = null) {
+function setEnv(next, planet = null, keep = false) {      // keep : on passe en vol, tout ce qui entoure le vaisseau suit
   env = next; planetHere = planet;
   const target = next === 'space' ? scene : surf;
   target.add(actors);
   renderPass.scene = target;
-  dust.visible = next === 'space';
+  dust.visible = next === 'space' || air.on;
   tuneBloom();
-  clearCombat();
+  if (!keep) clearCombat();
 }
 function tuneBloom() {                      // la neige et les sols clairs ne doivent pas s'embraser
-  const ground = env === 'surface';
-  bloom.strength = ground ? .22 : .34;
-  bloom.threshold = ground ? 1.3 : 1.0;
-  renderer.toneMappingExposure = ground ? (surfType === 'ice' ? .78 : .92) : 1.05;
+  airTone();
 }
-let cine = null, entryOut = new V3(0, 0, 1), loadingCargo = null, visitedPad = false, deadT = 0, stationAngle = 0;
+let cine = null, loadingCargo = null, visitedPad = false, deadT = 0, stationAngle = 0;
 function startCine(duration, update, done) {
   mode = 'cine';
   cine = { t: 0, dur: duration, update, done };
@@ -54,7 +51,7 @@ function dockAt(s) {
 }
 function arrive(id) {
   const s = stationObj(id);
-  if (env !== 'space') { setEnv('space'); disposeSurface(); }
+  if (env !== 'space') dropSurface();
   clearCombat(); clearComms();
   player.pos.copy(s.dock);
   lookQuat(s.dock, s.dock.clone().add(s.out), player.q);
@@ -92,55 +89,6 @@ function undock() {
   });
 }
 
-/* descente courbe : au-dessus des nuages, puis au travers, et l'on se redresse sous le plafond */
-const entryEnd = new V3(0, 270, 720), entryA = new V3();
-function entryPose(u) {
-  const at = (t, o) => { const q = Math.pow(1 - t, 1.7); return o.copy(entryEnd).add(tmp4.set(0, 400 * q * (.55 + .45 * q), 760 * q + 90 * (1 - t))); };
-  at(u, player.pos); at(Math.min(1, u + .01), entryA).sub(player.pos); if (u >= .99) entryA.set(0, -.17, -.98); entryA.normalize();
-  player.q.setFromUnitVectors(FWD, entryA); player.vel.copy(entryA).multiplyScalar(lerp(260, 85, smooth(u, 0, .9)));
-}
-function enterAtmosphere(planet) {
-  dropCruise(); player.auto = null;
-  clearCombat();
-  entryOut.subVectors(player.pos, planet.pos).normalize();
-  const fromQ = player.q.clone(), toQ = lookQuat(player.pos, planet.pos, new Quat());
-  let switched = false;
-  Sound.fx.reentry();
-  startCine(6.4, (k, dt) => {
-    if (k < .44) {
-      player.q.slerpQuaternions(fromQ, toQ, smooth(k, 0, .25));
-      forwardOf(player.q, fwdV);
-      const gap = Math.max(0, player.pos.distanceTo(planet.pos) - planet.R * 1.015);
-      player.pos.addScaledVector(fwdV, gap * Math.min(1, dt * .8));
-      player.vel.copy(fwdV).multiplyScalar(130);
-      chaseCamera(dt);
-      fx.heat = smooth(k, .05, .27);
-      fx.trauma = Math.max(fx.trauma, .48 * fx.heat);
-      fx.fade = smooth(k, .37, .44);
-      return;
-    }
-    if (!switched) {
-      switched = true;
-      buildSurface(planet);
-      setEnv('surface', planet);
-      entryPose(0); camQ.copy(player.q);
-      player.throttle = .55;
-      visitedPad = false;
-    }
-    const u = (k - .44) / .56;
-    entryPose(u);
-    chaseCamera(dt);
-    fx.heat = 1 - smooth(u, .05, .5);
-    fx.trauma = Math.max(fx.trauma, .34 * fx.heat);
-    fx.fade = 1 - smooth(u, 0, .16);
-  }, () => {
-    entryPose(1); mode = 'flight';
-    fx.heat = fx.fade = 0;
-    player.invuln = 1.5;
-    banner(planet.site.toUpperCase(), planet.name + moodLabel(), '#27f3ff', 3000);
-    spawnGuards(planet);
-  });
-}
 function spawnGuards(planet) {
   const task = taskOf('story');
   if (!task || task.type !== 'land' || task.planet !== planet.id || !task.defenders || G.data.cleared) return;
@@ -152,49 +100,6 @@ function spawnGuards(planet) {
   say([['echo', task.faction === 'choir' ? 'Des drones du Chœur tournent au-dessus du site. Impossible de se poser tant qu’ils volent.' : 'Des drones du Consortium gardent le site. Impossible de se poser tant qu’ils volent.']]);
   Sound.fx.alarm();
 }
-function leaveAtmosphere() {
-  const planet = planetHere;
-  clearCombat();
-  const fromQ = player.q.clone();
-  forwardOf(player.q, fwdV).setY(0).normalize();
-  const toQ = lookQuat(player.pos, player.pos.clone().add(fwdV).add(new V3(0, 1.7, 0)), new Quat());
-  let switched = false;
-  Sound.fx.reentry();
-  startCine(4, (k, dt) => {
-    if (k < .55) {
-      player.q.slerpQuaternions(fromQ, toQ, smooth(k, 0, .22));
-      forwardOf(player.q, fwdV);
-      player.pos.addScaledVector(fwdV, dt * (60 + k * 900));
-      player.vel.copy(fwdV).multiplyScalar(200);
-      chaseCamera(dt);
-      fx.heat = smooth(k, .2, .5) * .75;
-      fx.trauma = Math.max(fx.trauma, .4 * smooth(k, .1, .4));
-      fx.fade = smooth(k, .42, .55);
-      return;
-    }
-    if (!switched) {
-      switched = true;
-      setEnv('space');
-      disposeSurface();
-      player.pos.copy(planet.pos).addScaledVector(entryOut, planet.R * 1.45);
-      lookQuat(player.pos, player.pos.clone().add(entryOut), player.q);
-      camQ.copy(player.q);
-    }
-    const u = (k - .55) / .45;
-    player.pos.addScaledVector(entryOut, dt * 180);
-    player.vel.copy(entryOut).multiplyScalar(180);
-    chaseCamera(dt);
-    fx.heat = (1 - smooth(u, 0, .6)) * .5;
-    fx.fade = 1 - smooth(u, 0, .4);
-  }, () => {
-    mode = 'flight';
-    fx.heat = fx.fade = 0;
-    player.throttle = .65; player.invuln = 1.5;
-    player.vel.copy(entryOut).multiplyScalar(ST.speed * .65);
-    syncTasks();
-  });
-}
-
 function startLanding() {
   const from = player.pos.clone(), fromQ = player.q.clone();
   forwardOf(player.q, fwdV);
@@ -294,7 +199,7 @@ function respawn() {
 /* ============================================================ Parties */
 function resetWorld() {
   resetTasks(); clearCombat(); clearComms();
-  if (env !== 'space') { setEnv('space'); disposeSurface(); }
+  dropSurface();
   deadRocks.clear(); rockDamage.clear(); lastRockBuild.set(1e9, 0, 0);
   for (const c of chunks) c.alive = false;
   clearCrates();
@@ -410,15 +315,19 @@ function updateTractor(dt) {
 }
 
 /* ============================================================ Action contextuelle */
+const fwdUp = () => forwardOf(player.q, tmp4).y;
 function contextAction() {
   if (mode === 'landed') return loadingCargo ? null : ['Décoller', takeOff];
   if (mode !== 'flight' || !player.alive || G.arena) return null;
   if (env === 'surface') {
     const dist = Math.hypot(player.pos.x, player.pos.z);
-    if (dist < 140 && player.pos.y < 240) return enemies.some(e => e.guard) ? null : ['Se poser', startLanding];
+    if (!air.on && dist < 140 && player.pos.y < 240) return enemies.some(e => e.guard) ? null : ['Se poser', startLanding];
+    if (air.auto) return ['Reprendre les commandes', () => endAuto('Pilotage manuel')];
+    if (air.on) return player.vel.y > 4 || fwdUp() > .2 ? ['Regagner l’espace', leaveAtmosphere] : ['Descente automatique', () => enterAtmosphere(planetHere)];
     return (player.pos.y > 420 || dist > 650 || visitedPad) && !raidList.length ? ['Regagner l’espace', leaveAtmosphere] : null;
   }
   if (player.cruise === 'on') return null;
+  if (air.auto) return ['Reprendre les commandes', () => endAuto('Pilotage manuel')];
   for (const f of ACTIONS) { const a = f(); if (a) return a; }
   for (const s of activeStations()) if (player.pos.distanceTo(s.dock) < 240 && !enemies.some(e => !e.passive && e.p.distanceTo(player.pos) < 350))
     return dockingRefused(s.def) ? ['Amarrage refusé', () => toast('Payez votre amende au Consortium depuis une autre station')] : [`S’amarrer · ${s.def.name}`, () => dockAt(s)];
@@ -440,13 +349,13 @@ function step(dt) {
     const inp = steering();
     fly(gdt, inp);
     if (env === 'space') {
-      for (const p of PLANETS) if (player.pos.distanceTo(p.pos) < p.R * 1.17) { enterAtmosphere(p); break; }
       if (mode === 'flight') { collideSpace(gdt); collideBoss(); updateMineAI(gdt); updateAmbient(gdt); }
-    } else {
+    } else if (!air.on) {
       collideSurface(gdt);
       const t = taskOf('story');
-      if (t?.type === 'land' && t.defenders && t.planet === planetHere.id && !enemies.some(e => e.guard)) G.data.cleared = true;
+      if (air.arrived && t?.type === 'land' && t.defenders && t.planet === planetHere.id && !enemies.some(e => e.guard)) G.data.cleared = true;
     }
+    airWatch(gdt);
   }
   if (mode === 'flight') {
     updateVitals(gdt);
@@ -489,7 +398,7 @@ function step(dt) {
   }
 
   if (fx.fade > 0 && mode === 'flight') fx.fade = Math.max(0, fx.fade - dt * .7);
-  if (mode === 'flight' && env === 'space' && fx.heat > 0) fx.heat = Math.max(0, fx.heat - dt * .9);
+  if (mode === 'flight' && !air.on && fx.heat > 0) fx.heat = Math.max(0, fx.heat - dt * .9);
   updateTractor(gdt);
   updateLasers(gdt);
   updateBolts(gdt * hostileK);
@@ -533,7 +442,8 @@ function updateScreenFx(dt) {
   d.uCam.value.copy(camera.position); camVel.value.copy(player.vel);
   if (speed > 1 && mode !== 'title') d.uDir.value.copy(player.vel).normalize();
   d.uLen.value = mode === 'flight' || mode === 'cine' ? clamp(speed * .028, 0, 34) : 0;
-  d.uI.value = clamp(.3 + speed / 500, .3, .85);
+  d.uI.value = clamp(.3 + speed / 500, .3, .85) * (air.on ? smooth(airH(), 3300, 4500) : 1); dust.visible = env === 'space' || air.on && d.uI.value > .01;
+  if (air.on) airTone();
   tunnel.visible = env === 'space' && fx.warp > .25;
   if (tunnel.visible) {
     tunnel.position.copy(camera.position);
@@ -554,9 +464,9 @@ function updateScreenFx(dt) {
 const PLANET_LIGHT = { lava: [1, .34, .12], terra: [.38, .62, 1], desert: [1, .62, .34], ice: [.66, .86, 1], gas: [1, .74, .5], moon: [.8, .8, .85], ocean: [.3, .8, .85], bio: [.6, .36, 1] };
 const sunScreen = new V3(), planetDir = new V3();
 function updateSunAndSky() {
-  const sun = sunOf(player.pos);
-  sunLight.position.copy(sun.pos).sub(player.pos).normalize();
-  if (env === 'space') sunDirW.value.copy(sunLight.position);
+  const from = env === 'space' ? player.pos : (air.planet || planetHere || player).pos, sun = sunOf(from);
+  sunLight.position.copy(sun.pos).sub(from).normalize();
+  sunDirW.value.copy(env === 'space' ? sunLight.position : air.on ? airSunV : skyMat.uniforms.uSunDir.value);
   let best = null, bk = 0;
   for (const p of planetObjs) { const d = p.def.pos.distanceTo(player.pos), k = (p.def.R / d) ** 2; if (k > bk) { bk = k; best = p; } }
   if (best) {
@@ -569,13 +479,13 @@ function updateSunAndSky() {
   const u = finalPass.uniforms;
   u.uSunI.value = 0;
   if (mode === 'foot' && foot.place?.indoor !== false && env === 'space') return;
-  if (env === 'space') sunScreen.copy(sun.pos); else sunScreen.copy(skyMat.uniforms.uSunDir.value).multiplyScalar(1e5).add(camera.position);
+  if (env === 'space') sunScreen.copy(sun.pos); else sunScreen.copy(air.on ? airSunV : skyMat.uniforms.uSunDir.value).multiplyScalar(1e5).add(camera.position);
   sunScreen.project(camera);
   if (sunScreen.z > 1) return;
   const off = Math.max(Math.abs(sunScreen.x), Math.abs(sunScreen.y));
   u.uSunPos.value.set(sunScreen.x * .5 + .5, sunScreen.y * .5 + .5);
   u.uSunCol.value.copy(sunLight.color);
-  u.uSunI.value = 1 - smooth(off, 1, 1.25);
+  u.uSunI.value = (1 - smooth(off, 1, 1.25)) * (env !== 'space' && weather.b?.night ? .06 * airDense() : 1);
 }
 
 /* ============================================================ Affichage */
@@ -606,7 +516,8 @@ function applyQuality() {
   bakeNebula();
   bakePlanets([...planetObjs, ...moonObjs]);
   lastRockBuild.set(1e9, 0, 0);
-  if (env === 'surface') { buildSurface(planetHere); renderPass.scene = surf; }
+  prep.planet = prep.steps = null; prep.ready = false;
+  if (env === 'surface') { buildSurface(planetHere); renderPass.scene = surf; prep.planet = planetHere; prep.ready = true; } else disposeSurface();
   tuneBloom();
 }
 function setQuality(name) {
@@ -620,7 +531,7 @@ function setQuality(name) {
 }
 function render() {
   tickLite();
-  if (env === 'surface') { updateFlora(); if (surfGrass?.visible) updateGrass(); }
+  if (env === 'surface' && surfGroup) { updateFlora(); if (surfGrass?.visible) updateGrass(); }
   const u = finalPass.uniforms;
   u.uTime.value = worldTime % 1000;
   u.uFlash.value = fx.flash; u.uFlashColor.value.copy(fx.flashColor);
@@ -804,13 +715,13 @@ function boot() {
   requestAnimationFrame(frame);
   setTimeout(warmPrograms, 900);
 }
-if (location.hash.includes('debug')) window.__game = { get ST0() { return ST; }, belt, BELT, clearLine, blocked, footShoot, footNade, footDash, crawler, guardian, keyHold: (c, on) => on ? input.keys.add(c) : input.keys.delete(c), raidList, makeContract, withBonus, acceptContract, squad, style, overdrive, drift, camFeel, pace, lite, torpedoes, launchTorpedo, falls, chunkPool, shatter, spawnGroup, settings, watchFluidity, net, coop, netCfg, hurtEnemy, openMulti, closeMulti, get tuto() { return tuto; }, get photo() { return photo; }, tilt, startTuto, openPhoto, closePhoto, dodge, steering, dailyMods, exportData, hurtBoss, killEnemy, SITES, GATES, film, FILMS, playFilm, STORY, startAct2, startNewGamePlus, showEnding, foot, hero, rover, WRECKS, DECKS, ZONES, GATES, WHALES, jellies, patrol, spawnPatrol, repAdd, useAbility, breakSystem, wings,
+if (location.hash.includes('debug')) window.__game = { surfaceSteps, leaveAtmosphere, air, AIR, prep, airH, airRTs: () => airRT, get ST0() { return ST; }, belt, BELT, clearLine, blocked, footShoot, footNade, footDash, crawler, guardian, keyHold: (c, on) => on ? input.keys.add(c) : input.keys.delete(c), raidList, makeContract, withBonus, acceptContract, squad, style, overdrive, drift, camFeel, pace, lite, torpedoes, launchTorpedo, falls, chunkPool, shatter, spawnGroup, settings, watchFluidity, net, coop, netCfg, hurtEnemy, openMulti, closeMulti, get tuto() { return tuto; }, get photo() { return photo; }, tilt, startTuto, openPhoto, closePhoto, dodge, steering, dailyMods, exportData, hurtBoss, killEnemy, SITES, GATES, film, FILMS, playFilm, STORY, startAct2, startNewGamePlus, showEnding, foot, hero, rover, WRECKS, DECKS, ZONES, GATES, WHALES, jellies, patrol, spawnPatrol, repAdd, useAbility, breakSystem, wings,
   get G() { return G; }, get mode() { return mode; }, get env() { return env; }, get planet() { return planetHere; },
   player, input, RT, enemies, boss, comms, items, chunks, fx, settings, stations: stationObjs, planets: PLANETS,
   spawnEnemy, spawnBoss, renderer, Sound, get rocks() { return rocks; }, get mines() { return mines; }, get lock() { return lockTarget; }, get ally() { return ally; }, get st() { return ST; },
   camera, shipRoot, shipBody, rig, set camHook(f) { camHook = f; }, applyShip, damagePlayer, startArena, openPilot, closePilot, pilotAction, setAdmire, tryDodge, startEvent, gainXP, spawnLoot, crates, choosePerk, logPos, spawnEnemy, makeAce, step, taskMarks, taskOf, doAction, contextAction, engageAutopilot, toDestination, destinations, stationAction, renderStation, contractOffers,
   undock, closeEnding, respawn, startNewGame, continueGame, showTitle, fireMissile, toggleCruise, syncTasks,
-  get skyRT() { return cubeRT; }, models: { crateModel, podModel, beaconModel, freighterModel, derelictModel, siteModel }, WRECKS, scene, bakeNebula, NURSERIES, leaveShip, enterWreck, goDeck(id) { dockedAt = id; enterFoot(buildStationDeck(id)); }, land() { player.pos.set(0, PAD_Y + 1.1, 0); player.q.identity(); landed(); loadingCargo = null; }, weather, flora, surfInfo: () => { let n = 0, d = []; surfGroup.traverse(o => { const a = o.geometry?.attributes.aP; if (a) d.push([a.count, a.getW(0), o.visible, o.parent.visible]); n++; }); return [n, d]; }, strike: stormStrike, enterAtmosphere, goSurface(id) { const p = planetById(id); clearCombat(); buildSurface(p); setEnv('surface', p); mode = 'flight'; visitedPad = false; },
+  get skyRT() { return cubeRT; }, models: { crateModel, podModel, beaconModel, freighterModel, derelictModel, siteModel }, WRECKS, scene, bakeNebula, NURSERIES, leaveShip, enterWreck, goDeck(id) { dockedAt = id; enterFoot(buildStationDeck(id)); }, land() { player.pos.set(0, PAD_Y + 1.1, 0); player.q.identity(); landed(); loadingCargo = null; }, weather, flora, surfInfo: () => { let n = 0, d = []; surfGroup.traverse(o => { const a = o.geometry?.attributes.aP; if (a) d.push([a.count, a.getW(0), o.visible, o.parent.visible]); n++; }); return [n, d]; }, strike: stormStrike, enterAtmosphere, goSurface(id) { const p = planetById(id); clearCombat(); dropSurface(); buildSurface(p); countVisit(p); prep.planet = p; prep.ready = true; air.planet = p; airLaw(p); airFrame(p, tmp4.copy(p.pos).add(tmp3.set(0, p.R, p.R * .4))); air.arrived = true; setEnv('surface', p); mode = 'flight'; visitedPad = false; },
   sim(seconds, fn, dt = 1 / 30) { for (let t = 0; t < seconds; t += dt) { if (fn && fn(dt) === false) return false; step(dt); } return true; }
 };
 setTimeout(boot, 30);

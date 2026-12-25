@@ -14,6 +14,12 @@ function bakeMark(name) {                                    // mesure des cuiss
 const worleyTex = { value: null };
 const layerScene = new THREE.Scene(), layerQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
 layerQuad.frustumCulled = false; layerScene.add(layerQuad);
+/* Travaux longs : écrits comme des suites d'étapes. En vol, on n'en fait que quelques-unes par image ; au besoin, finish() les enchaîne d'un trait. */
+function finish(steps) { for (;;) { const r = steps.next(); if (r.done) return r.value; } }
+function* bakeTiles(rt, nx, ny, draw) {                             // une image découpée en carreaux
+  const w = Math.ceil(rt.width / nx), h = Math.ceil(rt.height / ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { rt.scissorTest = true; rt.scissor.set(i * w, j * h, Math.min(w, rt.width - i * w), Math.min(h, rt.height - j * h)); draw(); rt.scissorTest = false; rt.scissor.set(0, 0, rt.width, rt.height); yield; }
+}
 function bakeLayers(rt, depth, mat, each) {                        // une image par tranche
   const before = renderer.getRenderTarget(), auto = renderer.autoClear;
   layerQuad.material = mat;
@@ -138,7 +144,7 @@ const matSlope = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false,
     void main(){ vec2 g = vec2(H(vec2(1.,0.)) - H(vec2(-1.,0.)), H(vec2(0.,1.)) - H(vec2(0.,-1.)))/(2.*uPx)*.045;        // pente pour un relief d'environ un vingtième de carreau
       g /= sqrt(1. + dot(g,g)*.35); vec2 c = textureLod(tM, vUv, 0.).rg; gl_FragColor = vec4(clamp(g*.25 + .5, 0., 1.), clamp(c.x, 0., 1.), c.y); }` });
 let groundTexType = '';
-function bakeGroundTex(type) {
+function* bakeGroundTex(type) {
   const def = GROUND_LAYERS[type], key = type + Q.gtex;
   if (!def || groundTexType === key) return;
   groundTexType = key;
@@ -147,7 +153,10 @@ function bakeGroundTex(type) {
   const t = rt.texture; t.wrapS = t.wrapT = THREE.RepeatWrapping;
   const raw = new THREE.WebGLRenderTarget(Q.gtex, Q.gtex, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
   matSlope.uniforms.uPx.value = 1 / Q.gtex; matSlope.uniforms.tM.value = raw.texture;
-  bakeLayers(rt, 5, matSlope, i => bakePass(matFor(def[0][i]), raw));
+  for (let i = 0; i < 5; i++) {
+    yield* bakeTiles(raw, 1, Q.gtex > 512 ? 3 : 1, () => bakePass(matFor(def[0][i]), raw));
+    const before = renderer.getRenderTarget(); layerQuad.material = matSlope; rt.texture.generateMipmaps = i === 4; matSlope.uniforms.uLayer.value = i; renderer.setRenderTarget(rt, i); renderer.render(layerScene, bakeQuadCam); renderer.setRenderTarget(before); yield;
+  }
   raw.dispose();
   t.userData.rt = rt;
   groundTex.value = t; groundLayerSize.value = def[1];
@@ -192,16 +201,16 @@ const occMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, u
       for (int i=0;i<44;i++) { k = min(k, (y + uSun.y*t - H(p + uSun.xz*t))/t*11. + .5); t *= 1.115; }
       float o = 0.; for (int i=0;i<12;i++) { float a = float(i)*.5236; vec2 d = vec2(cos(a), sin(a)); float m = 0.; for (int j=0;j<6;j++) { float r = 9.*pow(2., float(j)); m = max(m, (H(p + d*r) - y)/r); } o += m/sqrt(1. + m*m); }
       gl_FragColor = vec4(smoothstep(0.,1.,k), clamp(1. - o/12.*1.2, .15, 1.), 0., 1.); }` });
-function bakeRelief(kind, seed, sun) {
+function* bakeRelief(kind, seed, sun) {
   reliefRT?.dispose(); occRT?.dispose();
   reliefRT = new THREE.WebGLRenderTarget(Q.htex, Q.htex, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   const full = renderer.extensions.has('EXT_color_buffer_float'), raw = new THREE.WebGLRenderTarget(Q.htex, Q.htex, { type: full ? THREE.FloatType : THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   reliefMat.uniforms.uGK.value = kind; reliefMat.uniforms.uGSeed.value = seed;
-  bakePass(reliefMat, raw); reliefSlope.uniforms.tH.value = raw.texture; reliefSlope.uniforms.uN.value = Q.htex;
+  yield* bakeTiles(raw, 2, 4, () => bakePass(reliefMat, raw)); reliefSlope.uniforms.tH.value = raw.texture; reliefSlope.uniforms.uN.value = Q.htex;
   bakePass(reliefSlope, reliefRT); raw.dispose(); bakeMark('pentes');
   occRT = new THREE.WebGLRenderTarget(Q.occ, Q.occ, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   occMat.uniforms.tH.value = reliefRT.texture; occMat.uniforms.uSun.value.copy(sun);
-  bakePass(occMat, occRT);
+  yield* bakeTiles(occRT, 2, 2, () => bakePass(occMat, occRT));
   reliefTex.value = reliefRT.texture; occTex.value = occRT.texture;
 }
 
@@ -256,16 +265,14 @@ const cloudSkyMat = new THREE.ShaderMaterial({
       float s1 = max(dot(d, uSunD), 0.); sum += T*ci*(uSunC*(.42 + .9*pow(s1, 10.)) + uHorC*.35); T *= 1. - ci*.75;
       gl_FragColor = vec4(sum, T)*uW; }`
 });
-function bakeCloudSky(b, sunDir, sun, seed) {
+function* bakeCloudSky(b, sunDir, sun, seed) {
   bakeWorley(); bakeMark('cellules');
   cloudSkyRT?.dispose();
   cloudSkyRT = new THREE.WebGLRenderTarget(Q.sky, Q.sky / 2, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping });
-  const u = cloudSkyMat.uniforms, clear = renderer.getClearAlpha();
+  const u = cloudSkyMat.uniforms;
   u.uCover.value = b.cloud; u.uSunD.value.copy(sunDir); u.uSunC.value.setRGB(...sun); u.uTopC.value.setRGB(...b.top); u.uHorC.value.setRGB(...b.horizon); u.uSteps.value = Q.skySteps; u.uSeed.value = seed; u.uDark.value = b.cloud > 1 ? 1 : 0; u.uGround.value.set(b.amb[1]);
-  const passes = Q.skySteps > 40 ? 4 : 3, auto = renderer.autoClear, before = renderer.getRenderTarget();
-  renderer.setRenderTarget(cloudSkyRT); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.autoClear = false;
-  bakeQuad.material = cloudSkyMat; u.uW.value = 1 / passes;
-  for (let i = 0; i < passes; i++) { u.uJit.value = i + .5; renderer.render(bakeQuadScene, bakeQuadCam); }
-  renderer.autoClear = auto; renderer.setClearColor(0x000000, clear); renderer.setRenderTarget(before);
+  const passes = Q.skySteps > 40 ? 4 : 3, rt = cloudSkyRT; u.uW.value = 1 / passes;
+  const draw = first => { const clear = renderer.getClearAlpha(), auto = renderer.autoClear, before = renderer.getRenderTarget(); renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.autoClear = first; bakeQuad.material = cloudSkyMat; renderer.render(bakeQuadScene, bakeQuadCam); renderer.autoClear = auto; renderer.setClearColor(0x000000, clear); renderer.setRenderTarget(before); };
+  for (let i = 0; i < passes; i++) yield* bakeTiles(rt, 4, 2, () => { u.uJit.value = i + .5; draw(!i); });
   cloudSky.value = cloudSkyRT.texture;
 }

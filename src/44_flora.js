@@ -209,9 +209,10 @@ function meshAt(x, z) {                                        // altitude exact
 }
 function meshSlope(x, z) { const e = 4; return Math.hypot(meshAt(x + e, z) - meshAt(x - e, z), meshAt(x, z + e) - meshAt(x, z - e)) / (2 * e); }
 /* species : [{ geo, density(x, z, y) → 0..1, size(r) → [xz, y], tint(r) }] */
-function plantForest(group, species, count, o = {}) {
+function* plantForest(group, species, count, o = {}) {
   const r = seeded(surfSeed * 17 + 5), all = [], per = species.map(() => []), W = 512, wood = new Float32Array(W * W), reach = o.reach || 2350, inner = o.inner || 96;
   for (let tries = 0; tries < count * 7 && all.length < count; tries++) {
+    if (tries % 1500 === 1499) yield;
     const a = r() * TAU, d = inner + Math.pow(r(), .74) * (reach - inner), x = Math.cos(a) * d, z = Math.sin(a) * d;
     if (surfBuildings.some(w => x > w.x0 - 9 && x < w.x1 + 9 && z > w.z0 - 9 && z < w.z1 + 9)) continue;
     const y = meshAt(x, z), pick = r();
@@ -224,15 +225,16 @@ function plantForest(group, species, count, o = {}) {
   }
   const px = new Uint8Array(W * W); for (let i = 0; i < px.length; i++) px[i] = Math.min(255, wood[i] * 255);
   woodMask.value = new THREE.DataTexture(px, W, W, THREE.RedFormat); woodMask.value.minFilter = woodMask.value.magFilter = THREE.LinearFilter; woodMask.value.needsUpdate = true;
-  bakeImpostors(species.map(s => s.geo), species.map(s => s.key).join('+'));
-  group.add(impostorMesh(all, species.map(s => s.geo)));
+  yield; bakeImpostors(species.map(s => s.geo), species.map(s => s.key).join('+'));
+  yield; group.add(impostorMesh(all, species.map(s => s.geo))); yield;
   impNear.value = Q.shadow > 1024 ? 105 : Q.shadow ? 62 : 34;
-  species.forEach((s, k) => {
+  for (const [k, s] of species.entries()) {
     const L = per[k], m = new THREE.InstancedMesh(s.geo, leafMat(), Math.max(1, L.length)), c = new THREE.Color();
-    L.forEach((t, i) => { dummy.position.set(t[0], t[1], t[2]); dummy.rotation.set(0, t[5], 0); dummy.scale.set(t[3], t[4], t[3]); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); m.setColorAt(i, c.setRGB(t[6], t[7], t[8])); });
+    for (const [i, t] of L.entries()) { if (i % 4000 === 3999) yield; dummy.position.set(t[0], t[1], t[2]); dummy.rotation.set(0, t[5], 0); dummy.scale.set(t[3], t[4], t[3]); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); m.setColorAt(i, c.setRGB(t[6], t[7], t[8])); }
     m.count = L.length; m.frustumCulled = false; m.receiveShadow = m.castShadow = !!Q.shadow;
     if (L.length) { group.add(floraSet(m, null)); flora[flora.length - 1].reach = impNear; }
-  });
+    yield;
+  }
 }
 
 /* ---------- Herbe : touffes repliées autour de la caméra ; le processeur pose chacune une seule fois et n'envoie que celles que l'on voit ---------- */
@@ -303,9 +305,10 @@ function updateGrass() {
   }
 }
 /* abords : R = herbe permise, G = terre battue ou dalle, B = ombre au pied des murs */
-function bakeSite(rects, paths = []) {
+function* bakeSite(rects, paths = []) {
   const N = 384, d = new Uint8Array(N * N * 4), px = SITE_HALF * 2 / N;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    if (!i && j % 24 === 23) yield;
     const x = (i + .5) * px - SITE_HALF, z = (j + .5) * px - SITE_HALF, R = Math.hypot(x, z);
     let near = Math.max(R - 36, 0), walk = Math.max(0, 1 - Math.abs(R - 40) / 6);
     for (const w of rects) near = Math.min(near, Math.hypot(Math.max(w.x0 - x, x - w.x1, 0), Math.max(w.z0 - z, z - w.z1, 0)));

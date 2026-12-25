@@ -233,11 +233,15 @@ function planetMaterial(def, sunDir) {
       varying vec3 vN, vW, vObj; varying vec2 vUv; ${NOISE} ${RING_GLSL} ${AIR_GLSL}
       void main(){
         vec2 uv = vec2(vUv.x + uRot, vUv.y);
-        vec4 t = texture2D(uMap, uv), r = texture2D(uNrm, uv);
+        vec4 t, r;
         vec3 N = normalize(vN), v = normalize(cameraPosition - vW), T = normalize(vec3(vObj.z, 0., -vObj.x) + vec3(1e-5,0.,0.)), B = normalize(vec3(0.,1.,0.) - N*N.y + vec3(0.,0.,1e-5));
         float a = uRot*6.2831853, ca = cos(a), sa = sin(a);
         vec3 q = vec3(vObj.x*ca - vObj.z*sa, vObj.y, vObj.x*sa + vObj.z*ca);
-        float px = length(fwidth(q)), water = uType == 0 ? 0. : r.b;
+        float px = length(fwidth(q)), near = 1. - smoothstep(.0012,.0045,px);
+        if (near > 0. && uType != 4) {                                      // de près, les contours de la carte se découpent en vraies côtes et en vraies vallées
+          vec3 c = q*46.; uv += ((vec2(noise(c), noise(c + 31.)) - .5)*.0052 + (vec2(noise(c*2.7 + 5.), noise(c*2.7 + 47.)) - .5)*.0024 + (vec2(noise(c*7.3 + 9.), noise(c*7.3 + 71.)) - .5)*.0011)*near; }
+        t = texture2D(uMap, uv); r = texture2D(uNrm, uv);
+        float water = uType == 0 ? 0. : smoothstep(.5 - .5*(1. - near*.8), .5 + .5*(1. - near*.8), r.b);
         vec2 g = (r.rg*2. - 1.)*(1. - water);
         vec3 base = t.rgb*t.rgb;
         if (uType != 4) {                                                   // grain et pentes supplémentaires quand on s'approche

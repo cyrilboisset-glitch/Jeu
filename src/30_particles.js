@@ -47,6 +47,10 @@ function makeParticles(capacity, streak = 0) {
       base[k] = r; base[k+1] = gr; base[k+2] = b;
       life[i] = max[i] = ttl; size[i] = s; drag[i] = dr;
     },
+    move(P, D) {                                              // changement de repère
+      const v = new V3();
+      for (let i = 0; i < this.limit; i++) { if (life[i] <= 0) continue; const k = i * 3; P(v.set(pos[k], pos[k+1], pos[k+2])); pos[k] = v.x; pos[k+1] = v.y; pos[k+2] = v.z; D(v.set(vel[k], vel[k+1], vel[k+2])); vel[k] = v.x; vel[k+1] = v.y; vel[k+2] = v.z; }
+    },
     update(dt) {
       for (let i = 0; i < this.limit; i++) {
         if (life[i] <= 0) { dat[i*2+1] = 0; continue; }
