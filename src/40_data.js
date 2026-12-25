@@ -53,7 +53,10 @@ const MARKET = {
   citadelle: { vivres: 1.4, glace: 1.2, metaux: 1.1, gaz: .55, electro: .62, medic: 1.05, contrebande: 1.55, ferrite: 1.15, cristal: 1.35 }
 };
 const buyPrice = (station, good) => Math.round(GOODS[good].base * MARKET[station][good] * priceK(station, 1));
-const sellPrice = (station, good) => Math.round(GOODS[good].base * MARKET[station][good] * .9 * priceK(station, -1));
+const sellPrice = (station, good) => {   // jamais plus que le prix d'achat sur place : sinon l'argent se fabriquerait tout seul
+  const p = Math.round(GOODS[good].base * MARKET[station][good] * .9 * priceK(station, -1));
+  return GOODS[good].mined ? p : Math.min(p, buyPrice(station, good) - 1);
+};
 
 /* ============================================================ Vaisseaux et améliorations */
 /* peintures : coque, blindage, accent, néons (RVB HDR) et traînées */

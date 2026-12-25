@@ -300,7 +300,7 @@ function updateBolts(dt) {
     if (player.alive && player.dodgeT > 0) grazeBolt(b);        // en tonneau, les tirs passent au travers
     else if (player.alive) {            // test dans le repère du joueur, qui bouge vite lui aussi
       tmp.copy(b.prev).addScaledVector(player.vel, dt);
-      if (segHit(tmp, b.p, player.pos, (G.ship === 'atlas' ? 4 : 3) + b.size * .5)) {
+      if (segHit(tmp, b.p, player.pos, (SHIPS[G.ship].size > 1.1 ? 4 : 3) + b.size * .5)) {
         b.alive = false; sparkAt(b.p, 1, .4, .5, 5); damagePlayer(b.dmg, tmp.copy(player.pos).addScaledVector(b.v, -.2).addScaledVector(player.vel, .2)); continue;
       }
     }
@@ -408,7 +408,7 @@ function collideSpace(dt) {
     if (Math.abs(r.p.x - player.pos.x) > reach || Math.abs(r.p.y - player.pos.y) > reach || Math.abs(r.p.z - player.pos.z) > reach) continue;
     pushOut(r.p, min, .16);
   }
-  for (const s of stationObjs) pushOut(s.pos, s.radius + 2, .08);
+  for (const s of activeStations()) pushOut(s.pos, s.radius + 2, .08);
   for (const m of moonObjs) pushOut(m.def.pos, m.def.R * 1.03, .1);
   pushOut(derelict.position, 17, .06);
   const sun = sunOf(player.pos), sd = player.pos.distanceTo(sun.pos);

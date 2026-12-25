@@ -136,7 +136,7 @@ function repAdd(f, n) {
 }
 function priceK(station, dir) {                          // l'estime d'une faction se lit sur ses prix
   const r = G.rep?.[stationById(station)?.faction] || 0;
-  return dir > 0 ? 1 - r / 700 : 1 + r / 800;
+  return (dir > 0 ? 1 - r / 700 : 1 + r / 800) * (hasCrew('trader') ? 1 - .08 * dir : 1);   // Mira marchande pour vous
 }
 const contractK = station => 1 + Math.max(0, G.rep?.[stationById(station)?.faction] || 0) / 250;
 const dockingRefused = def => def.faction === 'consortium' && (G.rep?.consortium ?? 0) < -60 && !(G.active && chapter()?.steps[G.step]?.station === def.id);

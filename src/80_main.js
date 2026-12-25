@@ -417,7 +417,7 @@ function contextAction() {
   }
   if (player.cruise === 'on') return null;
   for (const f of ACTIONS) { const a = f(); if (a) return a; }
-  for (const s of stationObjs) if (player.pos.distanceTo(s.dock) < 240 && !enemies.some(e => !e.passive && e.p.distanceTo(player.pos) < 350))
+  for (const s of activeStations()) if (player.pos.distanceTo(s.dock) < 240 && !enemies.some(e => !e.passive && e.p.distanceTo(player.pos) < 350))
     return dockingRefused(s.def) ? ['AMARRAGE REFUSÉ', () => toast('Payez votre amende au Consortium depuis une autre station')] : [`S’AMARRER · ${s.def.name}`, () => dockAt(s)];
   for (const p of PLANETS) if (player.pos.distanceTo(p.pos) < p.R * 1.58) return [`ATMOSPHÈRE · ${p.name}`, () => enterAtmosphere(p)];
   return null;

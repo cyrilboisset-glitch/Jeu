@@ -83,10 +83,10 @@ function buildStationDeck(stationId) {
   holo.position.set(5, 2.7, 2);
   group.add(holo);
   /* terminaux */
-  const spots = [], tabs = [['missions', 'MISSIONS'], ['atelier', 'ATELIER'], ['marche', 'MARCHÉ'], ['hangar', 'HANGAR'], ['equipage', 'ÉQUIPAGE']];
+  const spots = [], tabs = d.tabs || [['missions', 'MISSIONS'], ['atelier', 'ATELIER'], ['marche', 'MARCHÉ'], ['hangar', 'HANGAR'], ['equipage', 'ÉQUIPAGE'], ['base', 'VOTRE BASE']];
   let openTab = null;
   tabs.forEach(([tab, label], i) => {
-    const z = -12 + i * 7.2, x = W - 3.4, col = i % 2 ? d.b : d.a;
+    const z = -13 + i * (tabs.length > 5 ? 6.2 : 7.2), x = W - 3.4, col = i % 2 ? d.b : d.a;
     wall(x, .65, z, 1.5, 1.3, 2.6, C.H2); wall(x + .5, 2.6, z, .25, 2.4, 2.9, C.H3);
     n.push(paint(box(.04, 1.9, 2.5, x + .34, 2.65, z), dim(col, .12)), paint(box(.06, .08, 2.6, x + .33, 3.75, z), col), paint(box(.06, .08, 2.6, x + .33, 1.55, z), col), paint(box(.9, .05, 1.9, x - .2, 1.34, z), dim(col, .5)));
     for (let k = 0; k < 6; k++) n.push(paint(box(.03, .07, .5 + r() * 1.5, x + .31, 2.05 + k * .26, z - .4 + r() * .8), dim(col, .55)));
@@ -120,7 +120,8 @@ function buildStationDeck(stationId) {
   let talk = 0;
   makeNpc(place, { who: d.who, name: d.name, x: 8, z: -16.6, r: 4.6, face: Math.PI, suit: 0x33384a, trim: d.who === 'rook' ? 0xb02a80 : 0xd8862a, lines: () => d.lines[talk++ % d.lines.length].map(t => [d.who, t]) });
   const colors = [0x6a7488, 0x8a6a5a, 0x50688a, 0x6a8a70, 0x8a5a7a];
-  for (let i = 0; i < 5; i++) makeNpc(place, { name: 'Voyageur', x: -4 + r() * 20, z: -7 + r() * 24, suit: colors[i], trim: [0x2ad8d8, 0xd84aa0, 0xe0902a][i % 3], wander: 9 });
+  d.populate?.(place);
+  for (let i = 0; i < (d.visitors ?? 5); i++) makeNpc(place, { name: 'Voyageur', x: -4 + r() * 20, z: -7 + r() * 24, suit: colors[i], trim: [0x2ad8d8, 0xd84aa0, 0xe0902a][i % 3], wander: 9 });
   return place;
 }
 let paintFor = id => PAINTS.find(p => p.id === id) || PAINTS[0];

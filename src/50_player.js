@@ -63,7 +63,7 @@ function applyShip() {
   applyProgress();
   if (G.arena) applyArena();
   buildPlayerShip(G.ship, G.up, G.paint);
-  shieldBubble.scale.setScalar(G.ship === 'atlas' ? 1.35 : 1);
+  shieldBubble.scale.setScalar(SHIPS[G.ship].size > 1.1 ? 1.35 : 1);
   player.hull = Math.min(player.hull, ST.hull);
   player.shield = Math.min(player.shield, ST.shield);
   player.boost = Math.min(player.boost, ST.boost);
@@ -106,7 +106,7 @@ function lookQuat(from, to, out) {       // oriente le nez (-Z) vers la cible
 function bodiesList() {
   const list = planetObjs.map(p => ({ c: p.def.pos, r: p.def.R * 1.3 }));
   for (const s of SUNS) list.push({ c: s.pos, r: s.r * 1.7 });
-  for (const s of stationObjs) list.push({ c: s.pos, r: s.radius + 70 });
+  for (const s of activeStations()) list.push({ c: s.pos, r: s.radius + 70 });
   return list;
 }
 const BODIES = bodiesList();
@@ -266,7 +266,7 @@ function chaseCamera(dt, snap) {
     if (dodge.t > 0) camera.rotateZ(-dodge.dir * .5 * Math.sin(Math.PI * clamp(1 - dodge.t / DODGE_T, 0, 1)));
   } else {
     const wide = settings.view === 'far' ? 1.75 : 1;
-    const d = ((portrait ? 11 : 8.4) * (G.ship === 'atlas' ? 1.2 : 1) + far) * wide;
+    const d = ((portrait ? 11 : 8.4) * (SHIPS[G.ship].size || 1) + far) * wide;
     camera.position.set(0, (portrait ? 2.6 : 2.0) * wide, d).applyQuaternion(camQ).add(player.pos);
     camera.quaternion.copy(camQ);
   }

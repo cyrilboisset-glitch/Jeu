@@ -13,6 +13,7 @@ const stationObjs = STATIONS.map(def => {
   return { id: def.id, def, model, pos: def.pos, radius: model.radius, dock, out };
 });
 const stationObj = id => stationObjs.find(s => s.id === id);
+const activeStations = () => stationObjs.filter(s => !s.def.hidden?.());   // votre base n'existe qu'une fois acquise
 
 const derelict = derelictModel();
 derelict.position.copy(SITES.derelict.pos);

@@ -287,5 +287,6 @@ function shipAttachments(def, up) {
     p.magenta.push(hoop(def.engineR[i] * 1.33, .014, e.x, e.y, e.z - .27, 28));
     if (up.moteurs >= 4) p.cyan.push(hoop(def.engineR[i] * 1.4, .012, e.x, e.y, e.z - .46, 28));
   });
+  for (const f of SHIP_EXTRAS) f(p, def, up);
   return p;
 }

@@ -285,7 +285,7 @@ function applyImpair() {
   impair.speed = broken.reactor > 0 ? .62 : 1;
   impair.fire = broken.weapon > 0 ? 1.9 : 1;
   impair.regen = broken.shield > 0 ? 0 : 1;
-  impair.radar = broken.radar > 0 || radarJam;
+  impair.radar = broken.radar > 0 || (radarJam && !hasCrew('tech'));
 }
 hook('always', dt => {
   if (mode === 'station') { if (Object.values(broken).some(v => v > 0)) repairAll(); return; }

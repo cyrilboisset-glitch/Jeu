@@ -20,7 +20,7 @@ function setAdmire(on) {
 }
 function admireCamera(dt) {
   if (!admire.drag) admire.a += dt * .16;
-  const r = (G.ship === 'atlas' ? 9 : 6.6) * (innerHeight > innerWidth ? 1.2 : 1);
+  const r = (SHIPS[G.ship].size > 1.1 ? 9 : 6.6) * (innerHeight > innerWidth ? 1.2 : 1);
   orbitCamera(player.pos, r * Math.cos(admire.h), r * Math.sin(admire.h), admire.a);
 }
 renderer.domElement.addEventListener('pointerdown', e => { if (admire) admire.drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; });

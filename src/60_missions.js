@@ -460,7 +460,7 @@ const round10 = v => Math.round(v / 10) * 10;
 const arr = v => [Math.round(v.x), Math.round(v.y), Math.round(v.z)];
 
 function makeContract(kind, id, r) {
-  const here = stationById(id), others = STATIONS.filter(s => s.id !== id && systemAt(s.pos) === systemAt(here.pos));
+  const here = stationById(id), others = STATIONS.filter(s => s.id !== id && !s.hidden && systemAt(s.pos) === systemAt(here.pos));
   const worlds = PLANETS.filter(p => systemAt(p.pos) === systemAt(here.pos));
   const pick = list => list[Math.floor(r() * list.length)];
   const around = (p, min, max) => { const a = r() * TAU, d = min + r() * (max - min); return p.clone().add(new V3(Math.cos(a) * d, (r() - .5) * 500, Math.sin(a) * d)); };

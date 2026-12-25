@@ -122,6 +122,10 @@
   #footstick i { position:absolute; left:40px; top:40px; width:44px; height:44px; border-radius:50%; background:rgba(39,243,255,.35); }
   #foothelp { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(var(--sab) + 10px); font:600 10px var(--mono); color:rgba(207,239,255,.55); white-space:nowrap; }
   body.touch #foothelp, body:not(.touch) #footbtns { display:none; }
+  .picks { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }
+  .picks label { display:flex; align-items:center; gap:10px; border:1px solid rgba(39,243,255,.25); padding:8px 10px; font-size:12px; cursor:pointer; }
+  .picks input { width:44px; height:34px; border:0; padding:0; background:none; cursor:pointer; }
+  .note { font-size:12px; color:#8fb6c8; }
   .rep { position:relative; height:6px; background:rgba(255,255,255,.08); margin:7px 0 2px; }
   .rep i { position:absolute; top:0; bottom:0; }
   .rep::after { content:''; position:absolute; left:50%; top:-2px; bottom:-2px; width:1px; background:#cfefff; }
@@ -451,7 +455,7 @@
     <div id="shead"><div><div id="sname"></div><div id="sdesc"></div></div><div id="scredits"></div></div>
     <div id="sstats"></div>
     <div id="stabs">
-      <button data-tab="missions">Missions</button><button data-tab="atelier">Atelier</button><button data-tab="marche">Marché</button><button data-tab="hangar">Hangar</button><button data-tab="equipage">Équipage</button>
+      <button data-tab="missions">Missions</button><button data-tab="atelier">Atelier</button><button data-tab="marche">Marché</button><button data-tab="hangar">Hangar</button><button data-tab="equipage">Équipage</button><button data-tab="base">Base</button>
     </div>
     <div id="sbody"></div>
     <div id="sfoot"><button id="smenu">Menu</button><button id="smap">Carte</button><button id="swalk">À pied</button><button class="primary" id="undock">Décoller</button></div>
