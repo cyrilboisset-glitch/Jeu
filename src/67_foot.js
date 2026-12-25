@@ -287,7 +287,7 @@ function driveRover(dt, inp) {
   rover.heading -= inp.mx * dt * 1.6 * clamp(rover.speed / 12, -1, 1);
   if (footLook.id === null) foot.yaw = dampAngle(foot.yaw, rover.heading, Math.min(1, Math.abs(rover.speed) / 8) * 3, dt);
   const x = rover.p.x - Math.sin(rover.heading) * rover.speed * dt, z = rover.p.z - Math.cos(rover.heading) * rover.speed * dt;
-  if (!blocked(x, z, 2.4) && (place.passable?.(x, z) ?? true) && Math.hypot(x, z) < 1500) { rover.p.x = x; rover.p.z = z; }
+  if (!blocked(x, z, 2.4) && (place.passable?.(x, z) ?? true) && Math.hypot(x, z) < 2060) { rover.p.x = x; rover.p.z = z; }
   else rover.speed *= -.3;
   rover.p.y = damp(rover.p.y, place.ground(rover.p.x, rover.p.z), 14, dt);
   placeRover();

@@ -267,10 +267,11 @@ const airCloudMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: fal
     if (T > .999) return; float ds = fw/(1. - T), ae = 1. - exp(-max(ds - 900., 0.)*.00011); vec3 hz = uHor*1.02 + uSunCol*.05*pow(max(mu, 0.), 4.); sum = mix(sum, hz*(1. - T), ae); float fd = smoothstep(26000., 13000., t0);
     gl_FragColor = vec4(sum*fd, (1. - T)*fd); }` });
 const airMixMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, fog: false, toneMapped: false, uniforms: { ...airShared, tSpace: { value: null }, tGround: { value: null }, tDepth: { value: null }, tCloud: { value: null }, uZ: { value: new THREE.Vector2() }, uFwd: { value: new V3() },
-  uK: { value: 0 }, uLand: { value: 0 }, uReveal: { value: 0 }, uDip: { value: 0 }, uDeck: { value: 0 }, uTexel: { value: new THREE.Vector2() }, uHave: { value: 0 } }, vertexShader: AIR_VERT, fragmentShader: /* glsl */`
-  varying vec2 vUv; varying vec3 vD; uniform sampler2D tSpace, tGround, tCloud; uniform highp sampler2D tDepth; uniform vec2 uZ, uTexel; uniform vec3 uEye, uFwd, uHor, uSunCol, uSunDir; uniform float uK, uLand, uReveal, uDip, uDeck, uHave;
+  uK: { value: 0 }, uLand: { value: 0 }, uReveal: { value: 0 }, uDip: { value: 0 }, uDeck: { value: 0 }, uTexel: { value: new THREE.Vector2() }, uHave: { value: 0 }, uMatch: { value: new V3(1, 1, 1) } }, vertexShader: AIR_VERT, fragmentShader: /* glsl */`
+  varying vec2 vUv; varying vec3 vD; uniform sampler2D tSpace, tGround, tCloud; uniform highp sampler2D tDepth; uniform vec2 uZ, uTexel; uniform vec3 uEye, uFwd, uHor, uSunCol, uSunDir, uMatch; uniform float uK, uLand, uReveal, uDip, uDeck, uHave;
   void main(){
     vec3 d = normalize(vD), S = texture2D(tSpace, vUv).rgb; float el = d.y + uDip, s = max(dot(d, uSunDir), 0.), air = mix(1. - exp(-uK/(abs(el) + .10)), 1., uLand);       // épaisseur d'air traversée
+    S *= mix(vec3(1.), uMatch, smoothstep(-.004, .012, -el));
     vec3 hz = uHor*(.94 + .12*max(-d.y, 0.)) + uSunCol*(pow(s, 5.)*.09 + pow(s, 40.)*.16), far = hz, c = vec3(0.); float w = 0.;
     if (uHave > .5) {
       vec3 g = texture2D(tGround, vUv).rgb; float z = texture2D(tDepth, vUv).r;
@@ -328,6 +329,7 @@ function airViews(read) {                                      // juste avant l'
   airShared.uEye.value.set(groundCam.position.x, H, groundCam.position.z);
   const ge = groundCam.projectionMatrix.elements; u.uZ.value.set(ge[10], ge[14]); u.uFwd.value.set(0, 0, -1).applyQuaternion(camera.quaternion);
   u.uTexel.value.set(1 / T.cloud.width, 1 / T.cloud.height); u.tSpace.value = T.space.texture; u.tGround.value = T.ground.texture; u.tDepth.value = T.ground.depthTexture; u.tCloud.value = T.cloud.texture;
+  if (surfType === 'moon') u.uMatch.value.set(1, 1, 1).lerp(tmp.set(.42, .36, .28), 1 - smooth(H, 2500, 4560)); else u.uMatch.value.set(1, 1, 1);      // sans air pour les fondre, la lune vue de loin glisse vers la teinte de son sol
   u.uK.value = p.atmo === '#000000' ? 0 : 1.7 * low * low + 3 * low ** 6; u.uLand.value = land; u.uReveal.value = have ? 1 - smooth(H, 1900, AIR.show - 100) : 0; u.uDip.value = Math.sin(dip); u.uDeck.value = deck; u.uHave.value = have ? 1 : 0;
   airSeen = airParts().map(o => o?.visible); for (const o of airParts()) if (o) o.visible = false;
   if (weather.b) shipLight(H); const L = airLow(H);
