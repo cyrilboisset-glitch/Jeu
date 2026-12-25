@@ -547,6 +547,7 @@ function updateScreenFx(dt) {
 
 /* ============================================================ Affichage */
 function resize() {
+  if (!renderer || !composer) return;          // écran tourné pendant le chargement
   const pr = Math.min(devicePixelRatio || 1, Q.dpr) * resScale;
   renderer.setPixelRatio(pr);
   renderer.setSize(innerWidth, innerHeight, false);
