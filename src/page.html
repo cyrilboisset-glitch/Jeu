@@ -103,6 +103,25 @@
   #scanbox { position:absolute; left:50%; transform:translateX(-50%); top:30%; width:min(320px, 70vw); text-align:center; font:800 10px var(--mono); letter-spacing:.12em; color:#ff8aa0; }
   #scanbox div { margin-top:5px; height:8px; border:1px solid #ff3a5e; background:rgba(40,0,10,.55); }
   #scanbox i { display:block; height:100%; background:#ff3a5e; transform-origin:left; }
+  #btnout { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(var(--sab) + 224px); pointer-events:auto; white-space:nowrap; min-height:44px; padding:0 22px; }
+  #hud.canout #toast { bottom:calc(var(--sab) + 282px); }
+  #foothud { display:none; }
+  #hud.onfoot #foothud { display:block; }
+  #hud.onfoot #tl, #hud.onfoot #tc, #hud.onfoot #bl, #hud.onfoot #bc, #hud.onfoot #br, #hud.onfoot #throttle, #hud.onfoot #abilbar, #hud.onfoot #btnwing, #hud.onfoot #damagebox, #hud.onfoot #scanbox, #hud.onfoot #btnview, #hud.onfoot #btnpilot, #hud.onfoot #mapbtn, #hud.onfoot #btnout { display:none; }
+  #hud.onfoot ~ #crosshair, body.onfoot #crosshair, body.onfoot #lead { display:none; }
+  #foottop { position:absolute; top:calc(var(--sat) + 10px); left:calc(var(--sal) + 14px); max-width:60vw; }
+  #foottitle { font:800 13px var(--mono); letter-spacing:.16em; color:#fff; }
+  #footgoal { margin-top:3px; font-size:12px; color:#9fdcff; }
+  #foothp { position:absolute; left:calc(var(--sal) + 14px); top:calc(var(--sat) + 56px); width:160px; font:700 9px var(--mono); letter-spacing:.14em; color:#8fb6c8; }
+  #foothp div { margin-top:4px; height:7px; background:rgba(255,255,255,.1); }
+  #foothp i { display:block; height:100%; background:linear-gradient(90deg,#27f3ff,#4dffa6); transform-origin:left; }
+  #footbtns { position:absolute; right:calc(var(--sar) + 16px); bottom:calc(var(--sab) + 22px); display:flex; gap:12px; }
+  #footbtns button { pointer-events:auto; width:68px; height:68px; border-radius:50%; font-size:12px; }
+  #footexit { position:absolute; right:calc(var(--sar) + 12px); top:calc(var(--sat) + 84px); pointer-events:auto; min-height:34px; padding:0 10px; font-size:10px; }
+  #footstick { position:fixed; width:124px; height:124px; margin:-62px 0 0 -62px; border:1px solid rgba(39,243,255,.4); border-radius:50%; }
+  #footstick i { position:absolute; left:40px; top:40px; width:44px; height:44px; border-radius:50%; background:rgba(39,243,255,.35); }
+  #foothelp { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(var(--sab) + 10px); font:600 10px var(--mono); color:rgba(207,239,255,.55); white-space:nowrap; }
+  body.touch #foothelp, body:not(.touch) #footbtns { display:none; }
   .rep { position:relative; height:6px; background:rgba(255,255,255,.08); margin:7px 0 2px; }
   .rep i { position:absolute; top:0; bottom:0; }
   .rep::after { content:''; position:absolute; left:50%; top:-2px; bottom:-2px; width:1px; background:#cfefff; }
@@ -243,6 +262,8 @@
     #radar { width:92px; height:92px; }
     #action { bottom:calc(var(--sab) + 126px); padding:10px 18px; }
     #toast { bottom:calc(var(--sab) + 172px); }
+    #btnout { bottom:calc(var(--sab) + 174px); }
+    #hud.canout #toast { bottom:calc(var(--sab) + 226px); }
     #br { grid-template-columns:repeat(2, 50px); gap:7px; }
     #br button { width:50px; height:50px; }
     #throttle { height:120px; }
@@ -266,6 +287,8 @@
     #bc { left:calc(var(--sal) + 14px); transform:none; }
     #action { bottom:calc(var(--sab) + 230px); }
     #toast { bottom:calc(var(--sab) + 282px); }
+    #btnout { bottom:calc(var(--sab) + 288px); }
+    #hud.canout #toast { bottom:calc(var(--sab) + 342px); }
     #br { grid-template-columns:repeat(2, 56px); right:calc(var(--sar) + 60px); }
     #br button { width:56px; height:56px; }
   }
@@ -371,6 +394,15 @@
   <div id="bc"><canvas id="radar" width="256" height="256"></canvas><div id="speed"></div></div>
   <div id="toast"></div>
   <button id="action" class="hidden"></button>
+  <button id="btnout" class="hidden">Sortir du vaisseau</button>
+  <div id="foothud">
+    <div id="foottop"><div id="foottitle"></div><div id="footgoal"></div></div>
+    <div id="foothp"><span>COMBINAISON</span><div><i id="foothpfill"></i></div></div>
+    <div id="footstick" class="hidden"><i></i></div>
+    <div id="footbtns"><button id="fbfire">TIR</button><button id="fbjump">SAUT</button></div>
+    <button id="footexit">Retour au vaisseau</button>
+    <div id="foothelp">Z Q S D : marcher · glisser la souris ou ← → : regarder · Maj : courir · Espace : sauter · F : tirer · E : agir</div>
+  </div>
   <div id="br">
     <button id="btnpower">IEM</button><button id="btnpowernext">POUV. ⟳</button>
     <button id="btnweapon">ARME</button><button id="btndodge">ESQUIVE</button>
@@ -422,7 +454,7 @@
       <button data-tab="missions">Missions</button><button data-tab="atelier">Atelier</button><button data-tab="marche">Marché</button><button data-tab="hangar">Hangar</button><button data-tab="equipage">Équipage</button>
     </div>
     <div id="sbody"></div>
-    <div id="sfoot"><button id="smenu">Menu</button><button id="smap">Carte</button><button class="primary" id="undock">Décoller</button></div>
+    <div id="sfoot"><button id="smenu">Menu</button><button id="smap">Carte</button><button id="swalk">À pied</button><button class="primary" id="undock">Décoller</button></div>
   </div>
 </div>
 

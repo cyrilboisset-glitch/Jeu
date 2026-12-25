@@ -316,8 +316,10 @@ function buildBase(group) {
   }
   const r = seeded(surfSeed + 3), warm = surfType === 'ice' ? C.CY : [3, 1.8, .5];
   const spots = [[-72, -20], [-64, 34], [68, -36], [78, 18], [-30, -74], [34, -82], [-104, -52], [108, -70]];
+  surfBuildings = [];
   spots.forEach(([x, z], i) => {
     const w = 16 + r() * 16, hh = 9 + r() * (i > 5 ? 30 : 14), d = 14 + r() * 12, y = heightAt(x, z);
+    if (surfType !== 'gas') surfBuildings.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h: y + hh });
     h.push(paint(box(w, hh, d, x, y + hh / 2, z), i % 3 ? C.H1 : C.HR), paint(box(w * .6, 3, d * .6, x, y + hh + 1.5, z), C.H2));
     for (let k = 0; k < 14; k++) n.push(paint(box(1.4, .9, .3, x - w / 2 + 2 + r() * (w - 4), y + 2 + r() * (hh - 3), z + d / 2 + .1), r() < .7 ? warm : C.CY));
     n.push(paint(bar([x - w / 2, y + hh + .2, z + d / 2], [x + w / 2, y + hh + .2, z + d / 2], .25), i % 2 ? C.MG : C.CY), paint(ball(.6, x, y + hh + 5, z), C.RD));

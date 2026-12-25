@@ -4,13 +4,15 @@ const hook = (name, fn) => HOOKS[name].push(fn);
 const runHooks = (name, a, b) => { for (const f of HOOKS[name]) f(a, b); };
 const MODES = {};                                   // modes ajoutés par les extensions : nom -> fonction(dt)
 const PAUSING = new Set(['pause', 'map', 'perk', 'pilot']);       // modes qui figent la partie
-const PAUSABLE = new Set(['flight', 'landed', 'station', 'cine']); // modes depuis lesquels on peut mettre en pause
+const PAUSABLE = new Set(['flight', 'landed', 'station', 'cine', 'foot']); // modes depuis lesquels on peut mettre en pause
 const STATION_TABS = {}, STATION_ACTS = {};                      // onglets et boutons ajoutés aux stations
 const impair = { speed: 1, fire: 1, regen: 1, radar: false };    // avaries en cours
 let hostileK = 1;                                                // ralenti des seuls adversaires
 let warpForce = 0;                                               // hyperespace imposé par une scène
 const ACTIONS = [];                                              // boutons contextuels ajoutés : () => [libellé, fonction] | null
 const TARGETS = [];                                              // cibles ajoutées, touchées par les tirs mais jamais verrouillées : () => liste
+const DESTINATIONS = [];                                         // destinations ajoutées à la carte : () => liste
+let surfBuildings = [];                                          // emprises des bâtiments de la base au sol
 let hasCrew = () => false;                                       // membre d'équipage à bord ?
 /* portraits des personnages ajoutés (dessin au trait, repère 52 x 52) */
 const face = extra => '<path d="M16 21c0-8 4-12 10-12s10 4 10 12c0 11-5 18-10 18s-10-7-10-18z"/><path d="M20 23h4M29 23h4M23 32c2 1.4 4 1.4 6 0M9 49c2-7 8-9 13-10M43 49c-2-7-8-9-13-10"/>' + extra;

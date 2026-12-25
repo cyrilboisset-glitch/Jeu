@@ -76,7 +76,7 @@ function updateMessages(dt) {
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('show');
   if (bannerDur > 0) {
     bannerT += dt;
-    const hidden = !['flight', 'landed', 'cine'].includes(mode);
+    const hidden = !['flight', 'landed', 'cine', 'foot'].includes(mode);
     $('banner').style.opacity = hidden ? 0 : clamp(Math.min(bannerT / .25, (bannerDur - bannerT) / .5), 0, 1);
     if (bannerT > bannerDur) bannerDur = 0;
   }
@@ -200,6 +200,7 @@ function drawMarkers() {
       runHooks('markers');
     }
   }
+  if (mode === 'foot') footMarkers();
   for (let i = markCount; i < markPool.length; i++) markPool[i].el.style.display = 'none';
   $('crosshair').classList.toggle('hidden', !crossOn);
   $('lead').classList.toggle('hidden', !leadOn);
@@ -270,14 +271,16 @@ function placeName() {
 }
 let hudSlow = 0;
 function updateHud(dt) {
-  const visible = mode === 'flight' || mode === 'landed' || mode === 'cine';
+  const visible = mode === 'flight' || mode === 'landed' || mode === 'cine' || mode === 'foot';
   $('hud').classList.toggle('hidden', !visible);
+  $('hud').classList.toggle('onfoot', mode === 'foot');
   $('hud').classList.toggle('dim', mode === 'cine');
   $('hud').classList.toggle('grounded', mode === 'landed');
   $('hud').classList.toggle('cockpit', mode === 'flight' && settings.view === 'cockpit');
   document.body.classList.toggle('flying', mode === 'flight');
   $('stick').classList.toggle('hidden', mode !== 'flight' || !input.stick);
   if (!visible) { $('toast').classList.toggle('show', false); return; }
+  if (mode === 'foot') return footHud();
   gauge('shieldfill', player.shield / ST.shield);
   gauge('hullfill', player.hull / ST.hull);
   gauge('boostfill', player.boost / ST.boost);
@@ -481,6 +484,7 @@ function destinations() {
   for (const s of stationObjs) if (systemAt(s.pos) === here()) list.push({ type: 'station', id: s.id, name: s.def.name, desc: s.def.desc + '.', p: s.pos, color: s.def.faction === 'pirates' ? '#ff2fc4' : s.def.faction === 'consortium' ? '#ff3a5e' : '#27f3ff' });
   const rho = Math.hypot(player.pos.x, player.pos.z) || 1;
   if (!here()) list.push({ type: 'belt', name: 'La Ceinture', desc: 'Astéroïdes. Ferrite (veines orange) et cristal (veines bleues).', p: new V3(player.pos.x / rho * BELT.r, 0, player.pos.z / rho * BELT.r), color: '#a8743a' });
+  for (const f of DESTINATIONS) list.push(...f());
   for (const src of ['story', 'contract']) {
     if (!RT[src] && !taskOf(src)) continue;
     syncTasks();
