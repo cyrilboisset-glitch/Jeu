@@ -22,35 +22,29 @@ derelict.scale.setScalar(2.2);
 scene.add(derelict);
 
 /* ---------- Astéroïdes : générés autour du joueur, stables d'un passage à l'autre ---------- */
-function rockGeometry(detail, seed) {
-  const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, v = new V3();
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i);
-    const k = 1 + .28 * Math.sin(v.x * 3.1 + v.y * 2.3 + seed) * Math.cos(v.z * 3.7 - seed) + .16 * Math.sin(v.y * 7 + v.z * 5 + seed) + .08 * Math.sin(v.x * 13);
-    v.multiplyScalar(k);
-    p.setXYZ(i, v.x, v.y, v.z);
-  }
-  g.computeVertexNormals();
-  return g;
-}
-function veinMaterial(color) {
-  const m = new THREE.MeshStandardMaterial({ color: 0x3a2d28, roughness: .85, metalness: .25, flatShading: true });
-  m.onBeforeCompile = sh => {
-    sh.uniforms.uVein = { value: new THREE.Color(...color) }; sh.uniforms.tNoise = noiseTex;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObj;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uVein; varying vec3 vObj; ${NOISE}`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance += uVein * pow(max(1.-abs(noise(vObj*2.3)*2.-1.), 0.), 9.);`);
-  };
-  m.customProgramCacheKey = () => 'nd-vein';
-  return m;
-}
+/* chaque minerai existe en deux finesses : détaillé près du vaisseau, léger au loin */
 const ROCK_N = MAX.rocks;
+function crystalRock(detail, seed, shards) {               // cristaux hexagonaux plantés dans la roche, par bouquets
+  const g = rockGeometry(detail, seed, { craters: 5 }), r = seeded(seed + 5), list = [];
+  const tag = (geo, v) => geo.setAttribute('aCry', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count).fill(v), 1));
+  list.push(tag(g, 0));
+  for (let k = 0; k < Math.ceil(shards / 5); k++) {
+    const c = new V3(r() - .5, r() - .5, r() - .5).normalize();
+    for (let i = 0; i < 5; i++) {
+      const d = c.clone().add(new V3(r() - .5, r() - .5, r() - .5).multiplyScalar(.55)).normalize(), l = .28 + r() * .5, w = .05 + r() * .055;
+      const s = mergeRaw([new THREE.CylinderGeometry(w, w * .8, l, 6).toNonIndexed(), new THREE.CylinderGeometry(.002, w, w * 1.7, 6).translate(0, l / 2 + w * .85, 0).toNonIndexed()]);
+      s.deleteAttribute('uv'); s.computeVertexNormals();
+      s.applyQuaternion(new Quat().setFromUnitVectors(new V3(0, 1, 0), d)).translate(d.x * (.85 + l * .3), d.y * (.85 + l * .3), d.z * (.85 + l * .3));
+      list.push(tag(s, 1));
+    }
+  }
+  return mergeGeometries(list);
+}
+const rockMats = { plain: rockMaterial({}), ferrite: rockMaterial({ color: 0x5e463c, dust: 0x9a6248, vein: [2.6, .85, .10] }), cristal: rockMaterial({ color: 0x4a5058, dust: 0x7d8890, vein: [.22, 1.7, 2.3], crystal: true }) };
 const rockMeshes = {
-  plain: instanced(rockGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0x4a4048, roughness: .92, metalness: .15, flatShading: true }), ROCK_N, scene),
-  ferrite: instanced(rockGeometry(1, 2), veinMaterial([3.2, 1.1, .08]), ROCK_N, scene),
-  cristal: instanced(rockGeometry(1, 4), veinMaterial([.25, 2.4, 3.2]), 120, scene)
+  plain:   [instanced(rockGeometry(13, 1), rockMats.plain, 40, scene), instanced(rockGeometry(4, 1, { craters: 5 }), rockMats.plain, ROCK_N, scene)],
+  ferrite: [instanced(rockGeometry(13, 2), rockMats.ferrite, 24, scene), instanced(rockGeometry(4, 2, { craters: 5 }), rockMats.ferrite, ROCK_N, scene)],
+  cristal: [instanced(crystalRock(11, 4, 30), rockMats.cristal, 16, scene), instanced(crystalRock(3, 4, 20), rockMats.cristal, 120, scene)]
 };
 const CELL = 260, ROCK_VIEW = 1150;
 let rocks = [];
@@ -88,17 +82,18 @@ function buildRocks(center) {
 }
 function updateRocks(dt, center) {
   if (center.distanceToSquared(lastRockBuild) > 90 * 90) buildRocks(center);
-  const counts = { plain: 0, ferrite: 0, cristal: 0 };
+  for (const k in rockMeshes) for (const m of rockMeshes[k]) m.count = 0;
   for (const r of rocks) {
     r.rot.x += r.w.x * dt; r.rot.y += r.w.y * dt; r.rot.z += r.w.z * dt;
-    const mesh = rockMeshes[r.ore], i = counts[r.ore];
+    const dist = r.p.distanceTo(center), pair = rockMeshes[r.ore];
+    const mesh = dist < r.r * 26 && pair[0].count < pair[0].instanceMatrix.count ? pair[0] : pair[1], i = mesh.count;
     if (i >= mesh.instanceMatrix.count) continue;
-    counts[r.ore]++;
-    const appear = 1 - smooth(r.p.distanceTo(center), ROCK_VIEW * .82, ROCK_VIEW);
+    mesh.count++;
+    const appear = 1 - smooth(dist, ROCK_VIEW * .82, ROCK_VIEW);
     dummy.position.copy(r.p); dummy.rotation.copy(r.rot); dummy.scale.setScalar(r.r * appear); dummy.updateMatrix();
     mesh.setMatrixAt(i, dummy.matrix);
   }
-  for (const k in rockMeshes) { rockMeshes[k].count = counts[k]; rockMeshes[k].instanceMatrix.needsUpdate = true; }
+  for (const k in rockMeshes) for (const m of rockMeshes[k]) if (m.count) m.instanceMatrix.needsUpdate = true;
 }
 
 /* ---------- Minerai flottant ---------- */

@@ -149,81 +149,7 @@ function epilogue(pick) {
 }
 
 /* ---------- Deux nouveaux boss ---------- */
-function hydraModel() {
-  const h = [], n = [], group = new THREE.Group();
-  h.push(paint(loft([{ z: -6.4, w: .2, h: .2, y: 0 }, { z: -4.2, w: 1.3, h: 1.1, y: 0 }, { z: -1.2, w: 2.5, h: 2.1, y: 0 }, { z: 1.6, w: 2.1, h: 1.8, y: 0 }, { z: 2.9, w: 1.2, h: 1.1, y: 0 }]), C.HR));
-  for (let i = 0; i < 26; i++) {
-    const a = i * 2.4, z = -4.4 + i * .26, rad = 1.2 + Math.sin(i / 26 * Math.PI) * 1.1;
-    const dir = new V3(Math.cos(a), Math.sin(a), -.5).normalize(), q = new Quat().setFromUnitVectors(UP, dir);
-    h.push(paint(new THREE.ConeGeometry(.22, 1.5 + (i % 3) * .5, 5).translate(0, .8, 0).applyQuaternion(q).translate(Math.cos(a) * rad, Math.sin(a) * rad, z), i % 2 ? C.H2 : C.H3));
-    if (i % 2) n.push(paint(ball(.13, Math.cos(a + 1) * (rad + .1), Math.sin(a + 1) * (rad + .1), z), i % 4 === 1 ? C.GN : C.MG));
-  }
-  for (const [r, z, c] of [[2.35, -1.2, C.GN], [2.1, 1.0, C.MG], [1.25, 2.95, C.GN]]) n.push(paint(hoop(r, .07, 0, 0, z, 48), c));
-  h.push(paint(hoop(1.55, .3, 0, 0, 3.0, 28), C.H2));
-  meshPair(group, h, n, [.02, .22, .12], 1.1, .1, bossNeon);
-  const segGeo = paint(new THREE.IcosahedronGeometry(1, 1), C.H2), segMat = hullMaterial([.04, .3, .18], 1, .06);
-  const necks = [], turrets = [0, 1, 2, 3, 4].map(() => {
-    const g = new THREE.Group(), th = [], tn = [];
-    th.push(paint(loft([{ z: -.9, w: .55, h: .5, y: 0 }, { z: 0, w: .95, h: .75, y: .05 }, { z: 1.5, w: .35, h: .28, y: .12 }]), C.HR));
-    th.push(paint(plate([[-.7, -.2], [-.18, -1.7], [.18, -1.7], [.7, -.2]], .18, -.55), C.H2));
-    for (const s of [-1, 1]) {
-      th.push(paint(new THREE.ConeGeometry(.16, 1.3, 5).rotateX(-1.1).translate(s * .55, .75, -.6), C.H1));
-      tn.push(paint(ball(.17, s * .48, .28, .75), C.RD), paint(bar([s * .3, -.32, .2], [s * .12, -.28, 1.45], .04), C.GN));
-    }
-    tn.push(paint(ball(.2, 0, -.14, 1.25), C.GN));
-    const mat = meshPair(g, th, tn, [.3, .02, .12], 1, 0, bossNeon);
-    group.add(g);
-    const segs = Array.from({ length: 7 }, (_, k) => { const m = new THREE.Mesh(segGeo, segMat); m.scale.setScalar(.72 - k * .045); group.add(m); return m; });
-    necks.push(segs);
-    return { group: g, mat };
-  });
-  const coreMat = irisMaterial(), core = new THREE.Mesh(new THREE.SphereGeometry(1.35, 36, 24), coreMat);
-  core.position.z = 3.2;
-  const shield = new THREE.Mesh(new THREE.SphereGeometry(2.0, 36, 24), shieldMaterial('#30ffb0'));
-  shield.position.z = 3.2;
-  group.add(core, shield);
-  return { group, core, coreMat, shield, turrets, necks };
-}
-function choirModel() {
-  const group = new THREE.Group(), h = [], n = [];
-  h.push(paint(hoop(2.7, .42, 0, 0, -.6, 48), C.H1), paint(hoop(3.4, .14, 0, 0, -1.2, 48), C.H2));
-  n.push(paint(hoop(3.05, .06, 0, 0, -.5, 64), C.MG), paint(hoop(2.35, .05, 0, 0, .25, 56), C.CY));
-  for (let i = 0; i < 24; i++) {
-    const a = i / 24 * TAU, q = new Quat().setFromUnitVectors(UP, new V3(Math.cos(a), Math.sin(a), -.9).normalize());
-    h.push(paint(new THREE.ConeGeometry(.2, 3 + (i % 3) * 1.3, 5).translate(0, 4.2, 0).applyQuaternion(q), i % 2 ? C.H2 : C.HR));
-    if (i % 3 === 0) n.push(paint(ball(.17, Math.cos(a) * 4.9, Math.sin(a) * 4.9, -4.2), C.GN));
-  }
-  meshPair(group, h, n, [.18, .02, .3], 1, .08, bossNeon);
-  const spins = [];
-  for (const [r, count, color, speed] of [[5.2, 40, C.MG, .25], [9.4, 56, C.CY, -.16], [11.4, 72, C.GN, .09]]) {
-    const vh = [paint(new THREE.TorusGeometry(r, .07, 5, 96), C.H2)], vn = [];
-    for (let i = 0; i < count; i++) { const a = i / count * TAU; vn.push(paint(ball(.07 + (i % 4) * .03, Math.cos(a) * r, Math.sin(a) * r, Math.sin(a * 5) * .7, 5, 4), color)); }
-    const s = new THREE.Group();
-    meshPair(s, vh, vn, [.1, .02, .2], 1, 0, bossNeon);
-    group.add(s);
-    spins.push({ s, speed });
-  }
-  const turrets = [0, 1, 2, 3, 4, 5].map(() => {
-    const g = new THREE.Group(), th = [], tn = [];
-    th.push(paint(new THREE.SphereGeometry(1.25, 20, 16).scale(.85, 1.15, .45), C.H2), paint(new THREE.TorusGeometry(1.2, .14, 6, 24).scale(.85, 1.15, 1), C.HR));
-    for (const s of [-1, 1]) {
-      th.push(paint(new THREE.SphereGeometry(.26, 10, 8).scale(1.3, .75, .5).translate(s * .4, .36, .5), [.02, .01, .04]));
-      tn.push(paint(ball(.09, s * .4, .36, .64), C.CY), paint(bar([s * .12, .62, .54], [s * .7, .72, .45], .045), C.MG));
-    }
-    th.push(paint(new THREE.SphereGeometry(.3, 12, 10).scale(1, 1.35, .5).translate(0, -.45, .5), [.02, .01, .04]));
-    tn.push(paint(new THREE.TorusGeometry(.33, .06, 6, 24).scale(1, 1.35, 1).translate(0, -.45, .66), C.MG));
-    const mat = meshPair(g, th, tn, [.25, .03, .4], 1, 0, bossNeon);
-    group.add(g);
-    return { group: g, mat };
-  });
-  const coreMat = irisMaterial(), core = new THREE.Mesh(new THREE.SphereGeometry(2.1, 44, 30), coreMat);
-  core.position.z = .4;
-  const shield = new THREE.Mesh(new THREE.SphereGeometry(2.7, 44, 30), shieldMaterial('#a050ff'));
-  shield.position.z = .4;
-  group.add(core, shield);
-  return { group, core, coreMat, shield, turrets, spins };
-}
-const neckA = new V3(), neckB = new V3();
+const neckA = new V3(), neckB = new V3(), neckP = new V3(), neckT = new V3(), neckQ = new Quat(), neckM = new THREE.Matrix4(), neckS = new V3();
 Object.assign(BOSSES, {
   hydre: { name: 'HYDRE', K: 9, turretHp: 1700, coreHp: 7500, turretR: 1.3, coreR: 1.5, hull: [2.5, 2.2, 4.6], mouth: [0, 0, 4.8], turn: .5, color: 1, coreZ: 3.2,
     model: hydraModel, order: ['fan', 'spiral', 'wall', 'fan', 'beam'], turretRate: 2.6, intro: 'Tranchez les cinq têtes, puis frappez le cœur', exposed: 'Le cœur est à découvert', minions: 'choir',
@@ -236,13 +162,14 @@ Object.assign(BOSSES, {
         if (p.core) return;
         neckA.set(p.local.x * .22, p.local.y * .25, -.5);
         neckB.set(p.local.x * .95, p.local.y * .95, -.6);
-        m.necks[i].forEach((seg, k) => {
-          const t = (k + 1) / 8, u = 1 - t;
-          seg.position.set(0, 0, 0).addScaledVector(neckA, u * u).addScaledVector(neckB, 2 * u * t).addScaledVector(p.local, t * t);
-          seg.visible = p.alive;
-          seg.rotation.set(k + time, k * 2, 0);
-        });
+        for (let k = 0; k < HYDRA_SEGS; k++) {               // vertèbres alignées sur la courbe du cou
+          const t = (k + .6) / (HYDRA_SEGS + .3), u = 1 - t;
+          neckP.set(0, 0, 0).addScaledVector(neckA, u * u).addScaledVector(neckB, 2 * u * t).addScaledVector(p.local, t * t);
+          neckT.set(0, 0, 0).addScaledVector(neckA, -2 * u).addScaledVector(neckB, 2 * (u - t)).addScaledVector(p.local, 2 * t).normalize();
+          m.necks.setMatrixAt(i * HYDRA_SEGS + k, neckM.compose(neckP, neckQ.setFromUnitVectors(AXZ, neckT), neckS.setScalar(p.alive ? .78 - k * .032 : 0)));
+        }
       });
+      m.necks.instanceMatrix.needsUpdate = true;
     } },
   choeur: { name: 'LE CHŒUR', K: 11, turretHp: 1800, coreHp: 11000, turretR: 1.45, coreR: 2.1, hull: [3, 3, 1.6], mouth: [0, 0, 2.6], turn: .4, color: 2, coreZ: .4,
     model: choirModel, order: ['spiral', 'wall', 'beam', 'fan', 'spiral', 'beam'], turretRate: 3.4, regrow: true, intro: 'Brisez les six masques', exposed: 'Le cœur du Chœur est à nu', minions: 'choir',

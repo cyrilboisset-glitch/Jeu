@@ -792,6 +792,7 @@ if (location.hash.includes('debug')) window.__game = { net, coop, netCfg, hurtEn
   spawnEnemy, spawnBoss, renderer, Sound, get rocks() { return rocks; }, get mines() { return mines; }, get lock() { return lockTarget; }, get ally() { return ally; }, get st() { return ST; },
   camera, shipRoot, shipBody, rig, set camHook(f) { camHook = f; }, applyShip, damagePlayer, startArena, openPilot, closePilot, pilotAction, setAdmire, tryDodge, startEvent, gainXP, spawnLoot, crates, choosePerk, logPos, spawnEnemy, makeAce, step, taskMarks, taskOf, doAction, contextAction, engageAutopilot, toDestination, destinations, stationAction, renderStation, contractOffers,
   undock, closeEnding, respawn, startNewGame, continueGame, showTitle, fireMissile, toggleCruise, syncTasks,
+  get skyRT() { return cubeRT; }, bakeNebula, NURSERIES, leaveShip, enterWreck, goDeck(id) { dockedAt = id; enterFoot(buildStationDeck(id)); }, land() { player.pos.set(0, PAD_Y + 1.1, 0); player.q.identity(); landed(); loadingCargo = null; }, goSurface(id) { const p = planetById(id); clearCombat(); buildSurface(p); setEnv('surface', p); mode = 'flight'; visitedPad = false; },
   sim(seconds, fn, dt = 1 / 30) { for (let t = 0; t < seconds; t += dt) { if (fn && fn(dt) === false) return false; step(dt); } return true; }
 };
 setTimeout(boot, 30);

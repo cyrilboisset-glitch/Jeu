@@ -1,140 +1,206 @@
 /* ============================================================ Stations, convoi, balises et objets */
-function windowsOnCylinder(list, radius, y0, y1, count, color, seed) {
-  const r = seeded(seed);
-  for (let i = 0; i < count; i++) {
-    const a = r() * TAU, y = lerp(y0, y1, Math.floor(r() * 14) / 13);
-    list.push(paint(box(.9, .45, .25, 0, 0, 0), color).rotateY(a).translate(Math.sin(a) * radius, y, Math.cos(a) * radius));
-  }
-}
-function dockFrame(n, x, y, z, w, h, color) {
-  const c = [[-w, -h], [w, -h], [w, h], [-w, h]];
-  for (let i = 0; i < 4; i++) {
-    const a = c[i], b = c[(i + 1) % 4];
-    n.push(paint(bar([x + a[0], y + a[1], z], [x + b[0], y + b[1], z], .28), color));
-  }
-  for (let i = 1; i < 6; i++) for (const s of [-1, 1]) n.push(paint(ball(.32, x + s * w * .7, y - h - .3, z + i * 3.2, 6, 5), color));
-}
 function station(build, rim) {
-  const group = new THREE.Group(), h = [], n = [];
-  const spin = new THREE.Group(), sh = [], sn = [];
-  const info = build(h, n, sh, sn);
-  meshPair(group, h, n, rim, .34, .2);             // grandes plaques et rangées de hublots
-  if (sh.length) { meshPair(spin, sh, sn, rim, .34, .2); group.add(spin); }
+  const group = new THREE.Group(), h = [], n = [], spin = new THREE.Group(), sh = [], sn = [], extra = [];
+  const info = build(h, n, sh, sn, extra);
+  rim = rim.map(v => v * .28);
+  meshPair(group, h, n, rim, .15, 0);
+  if (sh.length) { meshPair(spin, sh, sn, rim, .15, 0); spin.position.y = info.spinY || 0; group.add(spin); }
+  if (extra.length) group.add(...extra);
   return { group, spin, ...info };
+}
+/* anneau habité : profil fermé tourné autour de Y, en trois tôles */
+function habRing(h, n, R, w, hh, seed, accent, neonC, fill = .62) {
+  const W = w / 2, H = hh / 2, c = Math.min(W, H) * .55;
+  h.push(paint(tubeY([[R + W, -H + c], [R + W, H - c], [R + W - c, H], [R - W + c, H], [R - W, H - c], [R - W, -H + c]], 0, 0, 0, 96), SK.W));
+  h.push(paint(tubeY([[R - W, -H + c], [R - W + c, -H], [R + W - c, -H], [R + W, -H + c]], 0, 0, 0, 96), SK.G));
+  h.push(paint(tubeY([[R + W, -.32], [R + W + .28, -.24], [R + W + .28, .24], [R + W, .32]], 0, -H * .72, 0, 96), accent));
+  for (let i = 0; i < 48; i++) {                                       // couples de l'anneau
+    const a = i / 48 * TAU, wide = i % 8 === 0;
+    h.push(paint(box(wide ? 1.7 : .42, hh + .5, w + .5, 0, 0, R), wide ? SK.G : SK.D).rotateY(a));
+  }
+  for (const [y, k] of [[H * .42, 0], [H * .02, 1], [-H * .38, 2]]) {
+    windowRing(n, R + W, y, 320, .62, .5, seed + k, fill);
+    windowRing(n, R - W, y, 280, .56, .5, seed + 9 + k, fill, -1);
+  }
+  n.push(paint(tubeY([[R + W - c * .4, H - c * .35], [R + W - c * .55, H - c * .2]], 0, .12, 0, 96), neonC));
+  const r = seeded(seed + 40);
+  for (let i = 0; i < 90; i++) {                                       // toiture technique
+    const a = r() * TAU, d = R + (r() - .5) * w * .5, s = .5 + r();
+    h.push(paint(box(s * 1.8, s * .7, s * 1.3, 0, H + s * .25, d), [SK.G, SK.D, SK.W][i % 3]).rotateY(a));
+  }
+  for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * TAU; n.push(paint(ball(.34, Math.sin(a) * (R + W + .5), H * .9, Math.cos(a) * (R + W + .5), 8, 6), i % 2 ? C.RD : [1.6, 1.7, 1.9])); }
 }
 
 const STATION_MODELS = {
+  /* Port-Aurore : un fuseau, un grand anneau habité, des ailes solaires */
   port: () => station((h, n, sh, sn) => {
-    h.push(paint(new THREE.CylinderGeometry(9, 12, 44, 16), C.H2), paint(new THREE.CylinderGeometry(2, 9, 12, 16).translate(0, 28, 0), C.H1),
-           paint(new THREE.CylinderGeometry(12, 4, 14, 16).translate(0, -29, 0), C.H1), paint(hoop(11, 1.4, 0, 0, 0, 40).rotateX(Math.PI / 2).translate(0, 10, 0), C.HR));
-    windowsOnCylinder(n, 11.2, -16, 18, 90, [2.6, 1.7, .5], 5);
-    windowsOnCylinder(n, 10.6, -4, 20, 30, C.CY, 9);
-    h.push(paint(bar([0, 34, 0], [0, 52, 0], .5), C.H2), paint(bar([0, 44, 0], [6, 48, 0], .25), C.H2));
-    n.push(paint(ball(.9, 0, 52.5, 0), C.RD), paint(ball(.6, 6, 48, 0), C.RD));
+    h.push(paint(tubeY([[1, -46], [3.4, -44], [4.2, -40], [4.2, -36], [9, -31], [9, -24], [7, -22]], 0, 0, 0, 40), SK.G),
+           paint(tubeY([[7, -22], [10.5, -18], [11.5, -15], [11.5, 4], [10, 7], [7.4, 9]], 0, 0, 0, 48), SK.W),
+           paint(tubeY([[7.4, 9], [7.4, 27], [11, 30], [11, 35], [9.6, 37]], 0, 0, 0, 40), SK.G),
+           paint(tubeY([[9.6, 37], [8.4, 41], [5, 44], [2.4, 45], [2.4, 49], [1, 51]], 0, 0, 0, 40), SK.W));
+    for (const [R, y, w, c] of [[11.7, -12, 1, SK.O], [11.7, 1.5, .5, SK.D], [11.7, -5, .4, SK.D], [11.2, 32.5, .7, SK.O], [9.2, -27.5, 1, SK.D], [7.7, 13, .4, SK.D], [7.7, 23, .4, SK.D]]) h.push(paint(tubeY([[R - .4, y - w], [R, y - w * .8], [R, y + w * .8], [R - .4, y + w]], 0, 0, 0, 48), c));
+    for (const [y, k] of [[-9, 1], [-7.4, 2], [-2.4, 3], [-.8, 4], [3, 5]]) windowRing(n, 11.52, y, 90, .5, .5, k * 7, .6);
+    for (const y of [15.5, 17.5, 19.5]) windowRing(n, 7.42, y, 60, .5, .55, 50 + y, .5);
+    windowRing(n, 9.2, 39, 50, .7, 1.1, 77, .95, 1, .1);
+    greebleRing(h, 11.5, -17, 5, 70, 3, .8); greebleRing(h, 7.4, 10, 27, 60, 4, .7); greebleRing(h, 9, -31, -23, 40, 5, .8);
+    for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + .5; putPart(h, n, habModule(11, 2.5, 11 + i, i % 2 ? SK.T : SK.O), mtx(Math.sin(a) * 13.4, -26, Math.cos(a) * 13.4)); h.push(paint(bar([Math.sin(a) * 8, -26, Math.cos(a) * 8], [Math.sin(a) * 13, -26, Math.cos(a) * 13], .8), SK.D)); }
+    putPart(h, n, mastPart(26, 4), mtx(0, 50, 0)); putPart(h, n, mastPart(12, 9), mtx(4, 42, 3)); putPart(h, n, dishPart(4.2), mtx(-7, 44, 3, .9, -.8, 0));
     for (const s of [-1, 1]) {
-      h.push(paint(bar([0, -26, 0], [s * 46, -26, 0], .7), C.H2));
-      for (let i = 0; i < 3; i++) {
-        h.push(paint(box(9, .4, 16, s * (18 + i * 11), -26, 0), C.H3));
-        n.push(paint(box(8.6, .5, .25, s * (18 + i * 11), -26, 8.1), C.CY), paint(box(8.6, .5, .25, s * (18 + i * 11), -26, -8.1), C.CY));
-      }
+      putPart(h, n, trussPart(52, 2.6, 13), mtx(s * 4, -38, 0, 0, s < 0 ? Math.PI : 0, 0));
+      for (let i = 0; i < 3; i++) for (const q of [-1, 1]) putPart(h, n, solarPart(11, 17), mtx(s * (19 + i * 13), -38, q * 11, .55, 0, 0));
+      n.push(paint(ball(.5, s * 57, -38, 0), s < 0 ? C.RD : C.GN));
+      putPart(h, n, radiatorPart(8, 9), mtx(s * 9.6, -30, -6, 0, s * .9, s * -1.3));
     }
-    h.push(paint(box(18, 12, 10, 0, -2, 14), C.H1));
-    n.push(paint(box(13, 7, .3, 0, -2, 19.2), [.04, .35, .5]));
-    dockFrame(n, 0, -2, 19.6, 8, 5, C.CY);
-    sh.push(paint(new THREE.TorusGeometry(48, 3.4, 10, 80).rotateX(Math.PI / 2), C.H2), paint(new THREE.TorusGeometry(52, .9, 6, 80).rotateX(Math.PI / 2), C.HR));
-    sn.push(paint(new THREE.TorusGeometry(48, .22, 4, 120).rotateX(Math.PI / 2).translate(0, 3.5, 0), C.CY), paint(new THREE.TorusGeometry(52.9, .2, 4, 120).rotateX(Math.PI / 2), C.MG));
+    putPart(h, n, hangarBay(17, 10, 15, C.CY, 5), mtx(0, -2, 20));
+    h.push(paint(box(23, 3, 11, 0, 5.8, 11.5), SK.G), paint(box(12, 1.6, 8, 0, 8, 11), SK.W));
+    windowRow(n, -10, 10, 5.9, 17.05, 26, .5, .7, 21, .7);
+    greebleFace(h, -9, 9, 4, 13, 20, 8, mtx(0, 7.4, 5, -Math.PI / 2), .6);
+    // l'anneau tourne au-dessus du couloir d'approche
+    habRing(sh, sn, 47, 9.5, 8, 200, SK.O, [.05, .8, 1.05]);
     for (let i = 0; i < 6; i++) {
-      const a = i / 6 * TAU;
-      sh.push(paint(bar([Math.cos(a) * 11, 0, Math.sin(a) * 11], [Math.cos(a) * 46, 0, Math.sin(a) * 46], 1.1), C.H1));
-      sh.push(paint(box(9, 9, 9, 0, 0, 0), C.H1).rotateY(-a).translate(Math.cos(a) * 48, 0, Math.sin(a) * 48));
+      const a = i / 6 * TAU, p = { h: [], n: [] };
+      putPart(p.h, p.n, trussPart(34, 2.4, 8), mtx(9.5, 0, 0));
+      p.h.push(paint(box(6, 9.5, 11.5, 47, 0, 0), SK.G), paint(box(6.4, 2, 7, 47, 5, 0), SK.O), paint(bar([9, 1.6, 0], [43, 1.6, 0], .5), SK.W));
+      for (const q of [-1, 1]) p.n.push(paint(box(3, .3, .1, 47, 2.4, q * 5.85), C.CY), paint(ball(.3, 26, 0, q * 1.6), [1.6, 1.2, .6]));
+      putPart(sh, sn, p, mtx(0, 0, 0, 0, a, 0));
     }
-    for (let i = 0; i < 96; i++) {
-      const a = i / 96 * TAU;
-      if (i % 4) sn.push(paint(box(.3, .8, 1.4, 0, 0, 0), i % 3 ? [2.6, 1.7, .5] : C.WH).rotateY(-a).translate(Math.cos(a) * 44.6, 0, Math.sin(a) * 44.6));
-    }
-    return { radius: 16, dock: v3(0, -2, 24) };
+    sh.push(paint(tubeY([[7.6, -2.6], [9.8, -2], [9.8, 2], [7.6, 2.6]], 0, 0, 0, 40), SK.D));
+    return { radius: 16, dock: v3(0, -2, 24), spinY: 18 };
   }, [.05, .35, .6]),
 
+  /* La Forge : raffinerie à étages, creusets, torchères, bras de coulée */
   forge: () => station((h, n) => {
-    h.push(paint(box(46, 18, 28, 0, 0, 0), C.H1), paint(box(20, 30, 20, -16, 6, -2), C.H2), paint(box(30, 8, 36, 4, -12, 0), C.H3),
-           paint(box(14, 12, 14, 18, 14, -4), C.HR));
-    for (let i = 0; i < 4; i++) {
-      const x = -6 + i * 9;
-      h.push(paint(new THREE.CylinderGeometry(2.6, 3.2, 26, 10).translate(x, 20, -8), C.H2), paint(hoop(3, .6, 0, 0, 0, 20).rotateX(Math.PI / 2).translate(x, 32, -8), C.H3));
-      n.push(paint(new THREE.CylinderGeometry(2.1, 2.1, .6, 12).translate(x, 33.2, -8), C.OR), paint(hoop(3.1, .15, 0, 0, 0, 20).rotateX(Math.PI / 2).translate(x, 26, -8), C.RD));
+    const HOT = [2.6, .75, .10], EMB = [1.1, .22, .03];
+    h.push(paint(box(48, 7, 26, 0, -11, -1), SK.D), paint(box(42, 11, 22, 0, -2, -3), SK.G), paint(box(34, 6, 18, -2, 6.6, -4), SK.W), paint(box(52, 1.4, 30, 0, -7, -1), SK.O), paint(box(44, .9, 24, 0, 3.8, -3.4), SK.D));
+    greebleFace(h, -20, 20, -6, 3, 60, 3, mtx(0, 0, 8), .9); greebleFace(h, -20, 20, -6, 3, 70, 4, mtx(0, 0, -14, 0, Math.PI), .9);
+    greebleFace(h, -22, 22, -14, -8.5, 50, 6, mtx(0, 0, 12), .8); greebleFace(h, -16, 14, -11, 3, 60, 8, mtx(0, 9.6, -7, -Math.PI / 2), .9);
+    for (const s of [-1, 1]) greebleFace(h, -12, 10, -13, 4, 34, 12 + s, mtx(s * 21, 0, 0, 0, s * Math.PI / 2), .9);
+    for (const [y, k] of [[-4.6, 1], [-3, 2], [1.6, 3]]) { windowRow(n, -20, -7, y, 8.08, 26, .4, .5, k, .55); windowRow(n, 8, 20, y, 8.08, 22, .4, .5, k + 7, .55); windowRow(n, -20, 20, y, -14.08, 60, .4, .5, k + 20, .5, Math.PI); }
+    windowRow(n, -18, 14, 7.6, 5.08, 40, .55, .8, 33, .7);
+    for (let i = 0; i < 4; i++) {                                      // creusets et torchères
+      const x = -15 + i * 9.4, y = 9;
+      h.push(paint(tubeY([[4, y], [4.4, y + 1], [4.4, y + 8], [3.2, y + 11], [2.1, y + 12.5], [2.1, y + 24], [2.7, y + 25], [2.7, y + 27], [2.2, y + 27.4], [1.8, y + 26.6], [1.7, y + 22]], x, 0, -7, 28), i % 2 ? SK.G : SK.W));
+      for (const q of [2.4, 6]) h.push(paint(tubeY([[4.3, y + q - .3], [4.7, y + q - .2], [4.7, y + q + .2], [4.3, y + q + .3]], x, 0, -7, 28), SK.D));
+      n.push(paint(tubeY([[4.42, y + 3.6], [4.46, y + 4.8]], x, 0, -7, 28), EMB), paint(new THREE.CircleGeometry(1.75, 20).rotateX(-Math.PI / 2).translate(x, y + 25.4, -7), HOT));
+      for (let k = 0; k < 6; k++) n.push(paint(box(.18, 1.1, .1, 0, y + 4.2, 4.47).rotateY(k / 6 * TAU).translate(x, 0, -7), HOT));
+      if (i < 3) h.push(paint(bar([x + 3, y + 9, -7], [x + 7, y + 9, -7], .7), SK.D), paint(bar([x + 3, y + 3, -4], [x + 7, y + 3, -4], .4), SK.O));
+      h.push(paint(bar([x + 2.2, y + 12, -7], [x + 2.2, y + 25, -7], .16), SK.D));
     }
     for (const s of [-1, 1]) {
-      h.push(paint(bar([s * 23, 0, 0], [s * 40, 14, 0], 1), C.H2), paint(bar([s * 40, 14, 0], [s * 40, -8, 8], .6), C.H2), paint(box(6, 4, 6, s * 40, -10, 8), C.HR));
-      n.push(paint(bar([s * 23, -9, 14.2], [s * 23, 9, 14.2], .25), C.OR), paint(ball(1, s * 40, 15, 0), C.OR));
+      for (let i = 0; i < 3; i++) putPart(h, n, tankPart(3.1, 6, [SK.W, SK.O, SK.W][i]), mtx(s * 26, -9 + i * 7.6, -7, Math.PI / 2, 0, 0));
+      h.push(paint(box(3, 26, 3, s * 22.4, -2, -7), SK.D));
+      putPart(h, n, trussPart(21, 2.8, 6), mtx(s * 21, -2, 6, 0, s < 0 ? Math.PI : 0, s * .62));
+      h.push(paint(ball(2.1, s * 38.4, 10.6, 6, 16, 12), SK.O));
+      putPart(h, n, trussPart(20, 1.9, 7), mtx(s * 38.4, 10.6, 6, 0, 0, -Math.PI / 2 + s * .1));
+      h.push(paint(box(5.5, 2.2, 5.5, s * 40, -9.6, 6), SK.G));                    // grappin et lingot
+      for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) h.push(paint(bar([s * 40 + a * 2, -10.6, 6 + b * 2], [s * 40 + a * 1.5, -14, 6 + b * 1.5], .35), SK.D));
+      n.push(paint(box(2.7, 2, 2.7, s * 40, -13.4, 6), EMB), paint(ball(.4, s * 38.4, 13, 6), C.OR));
+      putPart(h, n, radiatorPart(12, 13, EMB), mtx(s * 16, 9, 4, .2, 0, 0));
     }
-    const r = seeded(17);
-    for (let i = 0; i < 70; i++) n.push(paint(box(1.3, .6, .2, -22 + r() * 44, -7 + Math.floor(r() * 6) * 2.6, 14.15), r() < .7 ? C.OR : C.RD));
-    n.push(paint(box(12, 7, .3, 4, -2, 14.3), [1.2, .35, .02]));
-    dockFrame(n, 4, -2, 14.8, 7.5, 5, C.OR);
+    n.push(paint(box(26, .3, .2, 0, -14.7, 12.1), EMB), paint(box(38, .22, .16, 0, -7, 14.1), HOT));
+    for (let i = 0; i < 11; i++) n.push(paint(box(1.5, .7, .1, -20 + i * 4, -11.4, 12.08), i % 3 ? EMB : HOT));   // gueules des fours
+    putPart(h, n, hangarBay(15, 10, 14, C.OR, 9, SK.G), mtx(4, -2, 15.4));
+    h.push(paint(box(21, 2.6, 8, 4, 6, 10.6), SK.O)); windowRow(n, -5, 13, 6, 14.68, 22, .5, .7, 60, .7);
+    putPart(h, n, mastPart(18, 3), mtx(17, 9, 1));
     return { radius: 26, dock: v3(4, -2, 20) };
   }, [.7, .22, .02]),
 
+  /* Relais Boréal : longue poutre d'écoute, deux grandes paraboles */
   relais: () => station((h, n, sh, sn) => {
-    h.push(paint(bar([-46, 0, 0], [46, 0, 0], 1.2), C.H2), paint(bar([-46, 5, 0], [46, 5, 0], .5), C.H1));
-    for (let x = -46; x < 46; x += 6) h.push(paint(bar([x, 0, 0], [x + 3, 5, 0], .3), C.H1), paint(bar([x + 3, 5, 0], [x + 6, 0, 0], .3), C.H1));
-    h.push(paint(new THREE.CylinderGeometry(7, 7, 18, 14).rotateZ(Math.PI / 2), C.H2), paint(box(10, 8, 12, 0, -7, 3), C.H1));
-    windowsOnCylinder(n, 4, -9, -4, 26, C.CY, 3);
-    for (const x of [-44, 44]) {
-      const dish = new THREE.LatheGeometry([[0, 0], [5, 1], [9, 3.6], [11, 6.4]].map(([a, b]) => new THREE.Vector2(a, b)), 24);
-      h.push(paint(dish.translate(x, 6, 0), C.H2), paint(bar([x, 0, 0], [x, 14, 0], .35), C.H1));
-      n.push(paint(ball(.7, x, 14.4, 0), C.CY), paint(hoop(11, .14, 0, 0, 0, 48).rotateX(Math.PI / 2).translate(x, 12.4, 0), C.CY));
+    for (const s of [-1, 1]) {
+      putPart(h, n, trussPart(42, 4.4, 10), mtx(s * 9, 0, 0, 0, s < 0 ? Math.PI : 0, 0));
+      h.push(paint(tubeY([[2.6, -3], [3.4, -2], [3.4, 2], [2.6, 3]], s * 49, 0, 0, 24), SK.G), paint(tubeY([[1.1, 0], [1.1, 7], [2, 8]], s * 49, 2, 0, 20), SK.D));
+      putPart(h, n, dishPart(13), mtx(s * 49, 13, 0, .62, 0, s * -.12));
+      for (let i = 0; i < 2; i++) for (const q of [-1, 1]) putPart(h, n, solarPart(9, 15), mtx(s * (21 + i * 11), 0, q * 11, .35, 0, 0));
+      for (let i = 0; i < 3; i++) putPart(h, n, tankPart(1.4, 2.4, i % 2 ? SK.O : SK.W), mtx(s * (15 + i * 3.2), -3.6, 0, Math.PI / 2, 0, 0));
+      n.push(paint(ball(.4, s * 53, 0, 0), s < 0 ? C.RD : C.GN));
     }
-    n.push(paint(box(7, 4.5, .3, 0, -7, 9.2), [.05, .3, .6]));
-    dockFrame(n, 0, -7, 9.5, 5, 3.4, C.CY);
-    for (const x of [-26, 26]) for (const s of [-1, 1]) { h.push(paint(box(10, .3, 14, x, 2, s * 9), C.H3)); n.push(paint(box(9.6, .4, .2, x, 2, s * 16.1), C.CY)); }
-    sh.push(paint(new THREE.TorusGeometry(13, 1.1, 8, 40).rotateY(Math.PI / 2), C.H2));
-    sn.push(paint(new THREE.TorusGeometry(14.2, .14, 4, 80).rotateY(Math.PI / 2), C.CY));
+    putPart(h, n, habModule(24, 5.6, 5, SK.T), mtx(0, 0, 0, 0, 0, Math.PI / 2));
+    putPart(h, n, habModule(13, 3.1, 8, SK.O), mtx(-6, 8.6, 0)); putPart(h, n, habModule(10, 2.6, 12, SK.T), mtx(6.4, 7.6, 1.5));
+    h.push(paint(tubeY([[3.1, 14], [3.6, 15], [3.6, 17.4], [2.4, 18.6]], -6, 1, 0, 24), SK.G)); windowRing(n, 0, 0, 0, 1, 1, 1);
+    const cab = { h: [], n: [] }; windowRing(cab.n, 3.62, 17.2, 26, .6, 1, 14, .95, 1, .15); putPart(h, n, cab, mtx(-6, 0, 0));
+    h.push(paint(box(17, 5, 13, 0, -7.4, -2), SK.G)); greebleFace(h, -8, 8, -9.6, -5, 24, 3, mtx(0, 0, -8.5, 0, Math.PI), .7);
+    putPart(h, n, hangarBay(10, 6.8, 10, C.CY, 3), mtx(0, -7, 10));
+    putPart(h, n, mastPart(20, 6), mtx(6.4, 13, 1.5)); putPart(h, n, dishPart(3), mtx(0, 6.4, -4, -.7, .5, 0)); putPart(h, n, radiatorPart(9, 8), mtx(0, 5, -4.6, -.7, 0, 0));
+    // couronne de capteurs : tourne autour de l'axe de la poutre
+    sh.push(paint(tubeY([[12.4, -.9], [13.6, -.9], [13.6, .9], [12.4, .9], [12.4, -.9]], 0, 0, 0, 72).rotateZ(Math.PI / 2), SK.W));
+    for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; sh.push(paint(box(2.4, 1.6, 2, 0, 13, 0), i % 3 ? SK.G : SK.O).rotateX(a)); if (i % 3 === 0) sh.push(paint(bar([0, 5.6, 0], [0, 12.6, 0], .35), SK.D).rotateX(a)); sn.push(paint(box(.6, .14, 1, 0, 13.9, 0), C.CY).rotateX(a)); }
     return { radius: 14, dock: v3(0, -7, 15), spinAxis: 'x' };
   }, [.1, .4, .7]),
 
-  repaire: () => station((h, n) => {
-    const rock = new THREE.IcosahedronGeometry(34, 4), p = rock.attributes.position, v = new V3();
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i);
-      const k = 1 + .2 * Math.sin(v.x * .13 + v.y * .09) * Math.cos(v.z * .17) + .1 * Math.sin(v.y * .31 + v.z * .23) + .05 * Math.sin(v.x * .7);
-      p.setXYZ(i, v.x * k, v.y * k * .82, v.z * k);
+  /* Le Nid : repaire creusé dans un astéroïde, passerelles et baraquements */
+  repaire: () => station((h, n, sh, sn, extra) => {
+    const rock = new THREE.Mesh(rockGeometry(34, 5, { craters: 12, shape: .4, flat: .8 }).scale(33, 33, 33), rockMaterial({ color: 0x5b4a44, dust: 0x8a7060, freq: .09 }));
+    const p = rock.geometry.attributes.position, r = seeded(23), v = new V3();
+    for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < 14 && Math.abs(p.getY(i) + 2) < 10 && p.getZ(i) > 0) p.setZ(i, Math.min(p.getZ(i), 21));      // entaille du hangar
+    rock.geometry.computeBoundingSphere(); extra.push(rock);
+    const top = (x, z) => { let y = -99; for (let i = 0; i < p.count; i += 1) if (Math.abs(p.getX(i) - x) < 1.8 && Math.abs(p.getZ(i) - z) < 1.8) y = Math.max(y, p.getY(i)); return y; };
+    putPart(h, n, hangarBay(18, 10.8, 15, C.MG, 7, SK.G), mtx(0, -2, 35));
+    h.push(paint(box(30, 3.4, 9, 0, 6.6, 28), SK.G), paint(box(22, 2.4, 7, -2, 9.4, 27.5), SK.R), paint(box(30, 2.4, 9, 0, -10.6, 28), SK.D));
+    windowRow(n, -13, 13, 6.7, 32.58, 30, .5, .7, 5, .6); windowRow(n, -12, 8, 9.5, 31.08, 22, .5, .6, 6, .6);
+    greebleFace(h, -14, 14, 5, 8, 18, 4, mtx(0, 0, 32.5), .6);
+    for (let i = 0; i < 15; i++) {                                     // baraquements accrochés à la roche
+      const a = r() * TAU, d = 6 + r() * 17, x = Math.cos(a) * d, z = Math.sin(a) * d * .8 - 4, y = top(x, z), s = .8 + r() * .7;
+      if (y < 4) continue;
+      const q = { h: [], n: [] };
+      if (r() < .4) putPart(q.h, q.n, habModule(6, 1.9, 60 + i, SK.R), mtx(0, .8, 0, 0, 0, Math.PI / 2));
+      else { const hh = 3 + r() * 6; q.h.push(paint(box(4, hh, 4, 0, hh / 2 - 1.5, 0), [SK.G, SK.R, SK.D][i % 3]), paint(box(4.6, .5, 4.6, 0, hh - 1.4, 0), SK.D)); for (let k = 0; k < hh - 2; k += 1.2) for (const ry of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) { const w = { h: [], n: [] }; windowRow(w.n, -1.7, 1.7, k, 2.05, 5, .4, .5, i * 9 + k * 3 + ry, .6); putPart([], q.n, w, mtx(0, 0, 0, 0, ry, 0)); } }
+      putPart(h, n, q, mtx(x, y, z, 0, r() * 6, 0, s));
+      if (i % 4 === 0) putPart(h, n, mastPart(12, i), mtx(x, y + 4, z));
     }
-    rock.computeVertexNormals();
-    h.push(paint(rock, [.16, .11, .1]));
-    h.push(paint(box(24, 14, 12, 0, -2, 28), C.H3), paint(box(30, 3, 8, 0, 7, 28), C.HR));
-    n.push(paint(box(15, 8, .3, 0, -2, 34.2), [.5, .02, .3]));
-    dockFrame(n, 0, -2, 34.6, 9, 5.4, C.MG);
-    const r = seeded(23);
-    for (let i = 0; i < 90; i++) {
-      v.set(r() - .5, (r() - .5) * .7, r() - .5).normalize().multiplyScalar(33 + r() * 5);
-      v.y *= .82;
-      n.push(paint(ball(.35 + r() * .5, v.x, v.y, v.z, 6, 5), r() < .55 ? C.MG : C.OR));
+    for (let i = 0; i < 6; i++) {                                      // jetées
+      const a = i / 6 * TAU + .3, c = Math.cos(a), s = Math.sin(a), y = 3 - i % 2 * 8;
+      if (s > .8) continue;
+      putPart(h, n, trussPart(26, 2, 8), mtx(c * 26, y, s * 26, 0, -a, 0));
+      h.push(paint(box(5, 1, 7, c * 52, y, s * 52), SK.G), paint(ball(1, c * 52, y + 1, s * 52, 10, 8), SK.D));
+      n.push(paint(ball(.5, c * 52, y + 2.2, s * 52), C.MG));
+      for (let k = 1; k < 5; k++) n.push(paint(ball(.17, c * (28 + k * 5), y + 1.2, s * (28 + k * 5), 6, 5), SK.warm));
     }
-    for (let i = 0; i < 6; i++) {
-      const a = i / 6 * TAU;
-      h.push(paint(bar([Math.cos(a) * 30, 0, Math.sin(a) * 30], [Math.cos(a) * 50, 6, Math.sin(a) * 50], .8), C.H2));
-      n.push(paint(ball(1.1, Math.cos(a) * 50, 6, Math.sin(a) * 50), C.MG));
-    }
+    putPart(h, n, dishPart(6), mtx(-9, top(-9, 4) + 3, 4, .5, .4, .2));
     return { radius: 34, dock: v3(0, -2, 40) };
   }, [.55, .04, .35]),
 
+  /* La Citadelle : flèche hexagonale du Consortium, blindée, symétrique, menaçante */
   citadelle: () => station((h, n, sh, sn) => {
-    h.push(paint(new THREE.CylinderGeometry(14, 20, 60, 6), C.H1), paint(new THREE.CylinderGeometry(0, 14, 60, 6).translate(0, 60, 0), C.H2),
-           paint(new THREE.CylinderGeometry(20, 0, 46, 6).translate(0, -53, 0), C.H2));
+    const hexa = (r0, y0, r1, y1, c) => { const g = new THREE.CylinderGeometry(r1, r0, y1 - y0, 6).toNonIndexed(); g.computeVertexNormals(); return paint(g.translate(0, (y0 + y1) / 2, 0), c); };
+    const RD = [2.2, .12, .07];
+    h.push(hexa(2, -78, 11, -44, SK.G), hexa(11, -44, 17, -30, SK.D), hexa(18.5, -30, 18.5, -26, SK.G), hexa(15, -26, 15, 18, SK.D), hexa(17, 18, 17, 22, SK.G), hexa(14, 22, 11, 44, SK.D), hexa(12.6, 44, 12.6, 47, SK.G), hexa(9, 47, 1, 104, SK.G));
     for (let i = 0; i < 6; i++) {
-      const a = i / 6 * TAU + Math.PI / 6;
-      h.push(paint(new THREE.ConeGeometry(3, 56, 4).translate(Math.sin(a) * 28, 12, Math.cos(a) * 28), C.H3),
-             paint(bar([Math.sin(a) * 16, -8, Math.cos(a) * 16], [Math.sin(a) * 28, -8, Math.cos(a) * 28], 1.4), C.H2));
-      n.push(paint(bar([Math.sin(a) * 15, -28, Math.cos(a) * 15], [Math.sin(a) * 12.5, 28, Math.cos(a) * 12.5], .35), C.RD), paint(ball(1, Math.sin(a) * 28, 41, Math.cos(a) * 28), C.RD));
+      const a = i / 6 * TAU, q = { h: [], n: [] };
+      // face : colonnes de hublots, contreforts et blindages en écailles
+      for (let k = 0; k < 9; k++) if (i) windowRow(q.n, -5.6, 5.6, -22 + k * 4.4, 13.06, 20, .3, .8, i * 31 + k, .5, 0, .25);
+      for (let k = 0; k < 5; k++) windowRow(q.n, -4, 4, 25 + k * 3.6, 12.06 - (k * 3.6 + 3) * .118, 14, .3, .7, i * 17 + k + 90, .5, 0, .25);
+      greebleFace(q.h, -6, 6, -24, 16, i ? 34 : 12, i + 70, mtx(0, 0, 13), .8);
+      q.n.push(paint(box(.2, 36, .12, -6.4, -4, 13.05), RD.map(v => v * .5)));
+      putPart(h, n, q, mtx(0, 0, 0, 0, a, 0));
+      const b = a + Math.PI / 6, w = { h: [], n: [] };
+      w.h.push(paint(plate([[-1.6, 13], [1.6, 13], [1.1, 24], [-1.1, 24]], 26, 0, .3).translate(0, -6, 0), SK.G));
+      w.h.push(paint(tube([[.2, -46], [2.2, -18], [3.2, 0], [3.2, 10], [2.2, 22], [.12, 58]], 0, 0, 0, 6).rotateX(-Math.PI / 2).translate(0, -4, 27), SK.D));
+      for (const y of [-14, -4, 6]) w.h.push(paint(box(4.4, 1.2, 8, 0, y, 25), SK.G));
+      w.n.push(paint(ball(.45, 0, 55, 27), C.RD), paint(box(.18, 17, .16, 0, -4, 30.3), RD));
+      putPart(h, n, w, mtx(0, 0, 0, 0, b, 0));
     }
-    windowsOnCylinder(n, 16.5, -24, 24, 130, C.WH, 31);
-    h.push(paint(box(20, 14, 12, 0, -10, 19), C.H3));
-    n.push(paint(box(13, 8, .3, 0, -10, 25.2), [.6, .02, .06]));
-    dockFrame(n, 0, -10, 25.6, 8, 5.4, C.RD);
-    sh.push(paint(new THREE.TorusGeometry(56, 2.6, 6, 6).rotateX(Math.PI / 2), C.H2), paint(new THREE.TorusGeometry(44, 1.2, 6, 6).rotateX(Math.PI / 2), C.H1));
-    sn.push(paint(new THREE.TorusGeometry(56, .3, 4, 6).rotateX(Math.PI / 2).translate(0, 2.8, 0), C.RD), paint(new THREE.TorusGeometry(44, .2, 4, 6).rotateX(Math.PI / 2).translate(0, 1.4, 0), C.MG));
-    for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; sh.push(paint(bar([Math.cos(a) * 14, 0, Math.sin(a) * 14], [Math.cos(a) * 56, 0, Math.sin(a) * 56], .7), C.H1)); }
-    return { radius: 26, dock: v3(0, -10, 30) };
+    putPart(h, n, hangarBay(17, 11, 13, C.RD, 13, SK.G), mtx(0, -10, 26));
+    h.push(paint(box(23, 4, 13, 0, -1.4, 18.5), SK.D), paint(plate([[-11, 14], [11, 14], [7, 30], [-7, 30]], 1.4, 1.4, .1), SK.G), paint(box(23, 3, 13, 0, -18, 18.5), SK.D));
+    windowRow(n, -10, 10, -1.2, 25.06, 30, .4, .8, 8, .7, 0, .2);
+    n.push(paint(new THREE.OctahedronGeometry(1.5, 0).scale(1, 2, 1).translate(0, 107, 0), C.RD));
+    // couronne hexagonale blindée
+    const beam = (R, w, hh, c) => { for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + Math.PI / 6; sh.push(paint(box(R * 1.0, hh, w, 0, 0, R * .866), c).rotateY(a)); } };
+    beam(58, 7, 5, SK.G); beam(58, 4, 7, SK.D); beam(45, 2.4, 2, SK.D);
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * TAU + Math.PI / 6, q = { h: [], n: [] };
+      windowRow(q.n, -24, 24, .6, 53.8, 90, .3, .6, i * 5 + 3, .55, 0, .2); windowRow(q.n, -24, 24, -.9, 53.8, 90, .3, .5, i * 5 + 4, .4, 0, .2);
+      q.n.push(paint(box(50, .16, .16, 0, 3.6, 52), RD));
+      greebleFace(q.h, -25, 25, -2, 2, 40, i + 40, mtx(0, 2.5, 50.2, -Math.PI / 2), .9);
+      putPart(q.h, q.n, trussPart(35, 2.2, 9), mtx(0, 0, 13, 0, -Math.PI / 2, 0));
+      putPart(sh, sn, q, mtx(0, 0, 0, 0, a, 0));
+      const c = a + Math.PI / 6, t = { h: [], n: [] };                  // tourelles d'angle
+      t.h.push(paint(tubeY([[5.4, -5], [6, -3.6], [6, 3.6], [4.4, 5.4], [2, 6.4]], 0, 0, 58, 6), SK.G), paint(ball(2.6, 0, 6.6, 58, 14, 10), SK.D));
+      for (const s of [-1, 1]) t.h.push(paint(bar([s, 7.2, 59], [s, 8.4, 68], .4), SK.D));
+      t.n.push(paint(ball(.5, 0, 9.6, 58), C.RD));
+      putPart(sh, sn, t, mtx(0, 0, 0, 0, c, 0));
+    }
+    return { radius: 26, dock: v3(0, -10, 30), spinY: 12 };
   }, [.6, .03, .1])
 };
 
@@ -150,7 +216,7 @@ function freighterModel() {       // le « Bellérophon »
   }
   h.push(paint(box(.3, 2.4, 1.2, 0, 2, 6.5), C.H1));
   n.push(paint(ball(.25, 0, 3.3, 6.5), C.RD));
-  meshPair(group, h, n, [.1, .7, .45], .8, .06);
+  meshPair(group, h, n, [.02, .1, .08], 1.2, .05);
   return group;                  // nez vers -Z
 }
 function beaconModel(color) {
@@ -189,6 +255,6 @@ function derelictModel() {       // l'épave du « Nomade »
     n.push(paint(bar([s * 2.2, .1, -6], [s * 5.4, .1, -4.4], .08), C.CY), paint(ball(.35, s * 1.1, -1.8, 9.2), [.3, .05, .02]));
   }
   for (let i = 0; i < 9; i++) n.push(paint(box(.3, .18, .5, 2.3, .4, -7 + i * .7), i % 3 ? [.4, .02, .02] : C.RD));
-  meshPair(group, h, n, [.25, .06, .12]);
+  meshPair(group, h, n, [.05, .015, .03], .9, .02);
   return group;
 }

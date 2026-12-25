@@ -39,7 +39,7 @@ function makeStars() {
   });
   const pts = new THREE.Points(g, m);
   pts.frustumCulled = false;
-  pts.renderOrder = -2;
+  pts.renderOrder = -5;
   return pts;
 }
 const stars = makeStars();
@@ -133,3 +133,4 @@ const sunCorona = new THREE.Mesh(quadGeo, coronaMaterial('#ff8a3a', .42));
 sunCorona.scale.setScalar(SUN_R * 10.4);
 sunCorona.frustumCulled = false;
 scene.add(sunMesh, sunCorona);
+sunCorona.renderOrder = -4;

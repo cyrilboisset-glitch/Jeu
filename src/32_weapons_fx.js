@@ -79,6 +79,7 @@ function buildPlayerShip(id, up, paintId = 'origine') {
   });
   shipParts = [hull, extra, engines, ...moving];
   shipBody.add(...shipParts);
+  castAll(shipBody);
   shipBody.scale.setScalar(shipDef.scale);
   flameMat.uniforms.uTint.value.setRGB(...(paintDef.trail || [.1, .7, 1]));
 }

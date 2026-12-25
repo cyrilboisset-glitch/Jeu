@@ -22,58 +22,109 @@ const DECKS = {
   arche:       { a: C.GN, b: C.CY, who: 'yuna', name: 'Yuna', sky: '#2ad8b8', lines: [['Vous venez de l’autre côté ? Nous avions cessé d’y croire.', 'Nos perles se revendent une fortune à Port Ambre.'], ['L’Argo nous a amenés ici. Sa carcasse dérive encore.', 'N’y allez pas sans lampe. Ni sans arme.']] },
   observatoire: { a: [1.2, .5, 3.2], b: C.CY, who: 'seth', name: 'Seth', sky: '#7a4ad8', lines: [['Le Puits avale la lumière. Il rend parfois des choses.', 'Les épaves de Scorie sont plus vieilles que nos deux soleils.'], ['L’Aïeule chante depuis avant la colonie.', 'Ceux qui ont bâti la Porte ne sont pas morts. Ils se sont tus.']] }
 };
-function skyTexture(tint, seed) {                        // ce que l'on voit par la baie vitrée
-  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256;
-  const g = cv.getContext('2d'), r = seeded(seed);
-  g.fillStyle = '#02040a'; g.fillRect(0, 0, 1024, 256);
-  for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(${190 + r() * 65},${200 + r() * 55},255,${.2 + r() * .8})`; const s = r() < .03 ? 2.2 : 1; g.fillRect(r() * 1024, r() * 256, s, s); }
-  const x = 700, y = 300, rad = 230, grd = g.createRadialGradient(x - 80, y - 190, 20, x, y, rad);
-  grd.addColorStop(0, '#dff4ff'); grd.addColorStop(.25, tint); grd.addColorStop(1, '#04060e');
-  g.fillStyle = grd; g.beginPath(); g.arc(x, y, rad, 0, TAU); g.fill();
-  g.strokeStyle = tint; g.lineWidth = 3; g.globalAlpha = .7; g.beginPath(); g.arc(x, y, rad + 3, 0, TAU); g.stroke();
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+/* la baie vitrée : la planète voisine, éclairée, sous un vrai ciel d'étoiles */
+function skyView(tint, seed) {
+  return new THREE.ShaderMaterial({ fog: false,
+    uniforms: { uTint: { value: new THREE.Color(tint) }, uSeed: { value: seed % 97 }, uT: { value: 0 } },
+    vertexShader: 'varying vec2 vP; varying vec3 vW; void main(){ vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; vP = position.xy; gl_Position = projectionMatrix*viewMatrix*w; }',
+    fragmentShader: /* glsl */`
+      uniform vec3 uTint; uniform float uSeed, uT; varying vec2 vP; varying vec3 vW; ${NOISE}
+      void main(){
+        vec3 rd = normalize(vW - cameraPosition), sun = normalize(vec3(-.62,.38,.42)); vec3 col = vec3(0.);
+        vec3 g = rd*150., c = floor(g); float h = hash(c + uSeed); col += step(.985, h)*smoothstep(.17,0.,length(fract(g) - .5))*(.4 + 2.2*fract(h*917.))*mix(vec3(.7,.8,1.), vec3(1.,.8,.65), fract(h*331.));
+        float nb = fbmN(rd*2.3 + uSeed, 5); col += uTint*uTint*pow(nb, 3.)*.55;
+        vec3 C = normalize(vec3(.36, -.10, -1.)); float R = .50, b = dot(rd, C), d2 = 1. - b*b, rr = R*R;            // globe
+        if (d2 < rr && b > 0.) {
+          float t = b - sqrt(rr - d2); vec3 n = normalize(rd*t - C), q = n*2.2 + uSeed; q.x += uT*.003;
+          float a = fbmN(q*1.6, 6), k = ridge(q*2.4, 4), cl = smoothstep(.46,.72, fbmN(q*vec3(1.5,3.,1.5) + a*1.6 + 9., 5));
+          vec3 land = mix(uTint*.25, uTint*.75 + .12, smoothstep(.35,.62,a))*(.65 + .5*k); land = mix(land, vec3(.92,.94,.97), cl*.85);
+          float lit = max(dot(n, sun), 0.), f = pow(1. - max(dot(n, -rd), 0.), 3.);
+          col = land*lit*1.9 + mix(uTint, vec3(1.), .25)*f*smoothstep(-.25,.5,dot(n,sun))*1.3 + land*.012;
+        } else if (b > 0.) { float e = (sqrt(d2) - R)/R; col += mix(uTint, vec3(1.), .2)*exp(-e*26.)*.7*smoothstep(-.3,.5, dot(normalize(rd - C*b), sun)); }
+        gl_FragColor = vec4(col, 1.);
+      }` });
+}
+/* mur de pont : panneaux en retrait, nervures, conduites ; face tournée vers +Z local, base en y = 0 */
+function deckWall(len, H, seed, a, b, o = {}) {
+  const p = { h: [], n: [] }, r = seeded(seed), k = Math.max(1, Math.round(len / 4)), st = len / k, L = len / 2;
+  p.h.push(paint(box(len, H, .6, 0, H / 2, -.3), SK.D), paint(box(len, 1.0, .5, 0, .5, .0), SK.G), paint(box(len, .16, .62, 0, 1.06, .02), o.accent || SK.O));
+  for (let i = 0; i < k; i++) {
+    const x = -L + (i + .5) * st, w = st - .5;
+    p.h.push(paint(box(.42, H, .55, x - st / 2, H / 2, .08), SK.G), paint(box(.18, H - .5, .16, x - st / 2, H / 2, .40), SK.D));
+    p.h.push(paint(box(w, 2.5, .22, x, 2.55, .06), SK.W), paint(box(w, H - 6.4, .22, x, 4.1 + (H - 6.4) / 2, .06), r() < .3 ? SK.G : SK.W));
+    if (r() < .5) greebleFace(p.h, x - w / 2 + .3, x + w / 2 - .3, 1.6, 3.4, 5, seed * 7 + i, mtx(0, 0, .16), .22);
+    if (r() < .35) { p.h.push(paint(box(w * .6, 1.0, .08, x, 5.6, .18), SK.D)); for (let q = 0; q < 6; q++) p.h.push(paint(box(w * .54, .05, .06, x, 5.2 + q * .16, .24), SK.G)); }
+    if (r() < .4) p.n.push(paint(box(.42, .22, .03, x + w * .3, 2.9, .19), dim(r() < .5 ? a : b, .35)), paint(box(.28, .05, .03, x + w * .3, 2.66, .19), dim(a, .5)));
+    p.n.push(paint(box(st - .9, .05, .05, x, 3.95, .16), dim(a, .32)));
+  }
+  for (const [y, z, R, c] of [[H - 1.1, .42, .17, SK.W], [H - 1.55, .36, .10, SK.O], [H - 1.85, .36, .08, SK.D]]) p.h.push(paint(bar([-L, y, z], [L, y, z], R), c));
+  for (let i = 0; i <= k; i += 1) p.h.push(paint(box(.12, 1.25, .5, -L + i * st, H - 1.45, .3), SK.D));
+  p.n.push(paint(box(len - .4, .06, .05, 0, .97, .28), dim(b, .22)));
+  return p;
+}
+function cargoCrate(h, n, x, z, s, col, a, y = 0) {
+  h.push(paint(box(s, s, s, x, y + s / 2, z), col), paint(box(s * 1.04, s * .09, s * 1.04, x, y + s * .06, z), SK.D), paint(box(s * 1.04, s * .09, s * 1.04, x, y + s * .94, z), SK.D));
+  for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) h.push(paint(box(s * .1, s, s * .1, x + u * s * .48, y + s / 2, z + v * s * .48), SK.G));
+  for (const t of [-1, 1]) { h.push(paint(box(s * .5, s * .34, .05, x, y + s * .5, z + t * s * .5), SK.D)); n.push(paint(box(s * .16, s * .06, .03, x + s * .1, y + s * .55, z + t * (s * .5 + .035)), dim(a, .7))); }
 }
 function buildStationDeck(stationId) {
   const d = DECKS[stationId], def = stationById(stationId);
   const group = new THREE.Group(), h = [], n = [], walls = [], W = 34, D = 24, H = 12, r = seeded(hashStr(stationId));
-  const wall = (x, y, z, w, hh, dp, col = C.H1) => h.push(paint(box(w, hh, dp, x, y, z), col));
-  wall(0, -.2, 0, W * 2, .4, D * 2, C.H3);
-  for (let x = -W + 4; x < W; x += 6) n.push(paint(box(.05, .02, D * 2 - 1, x, .02, 0), dim(d.a, .09)));
-  for (let z = -D + 3; z < D; z += 6) n.push(paint(box(W * 2 - 1, .02, .05, 0, .02, z), dim(d.a, .09)));
-  wall(-W, H / 2, 0, 1, H, D * 2); wall(W, H / 2, 0, 1, H, D * 2); wall(0, H / 2, D, W * 2, H, 1);
-  wall(-27, H / 2, -D, 14, H, 1); wall(23, H / 2, -D, 22, H, 1); wall(-4, H - 1.6, -D, 32, 3.2, 1); wall(-4, .7, -D, 32, 1.4, 1, C.H2);
-  for (let x = -20; x <= 12; x += 8) { wall(x, H / 2, -D + .1, .5, H, .6, C.H2); n.push(paint(box(.06, H - 4, .06, x, H / 2 - .6, -D + .45), dim(d.a, .35))); }
-  n.push(paint(box(32, .1, .1, -4, 1.45, -D + .6), dim(d.a, .7)), paint(box(32, .1, .1, -4, H - 3.25, -D + .6), dim(d.a, .7)));
+  const wall = (x, y, z, w, hh, dp, col = SK.G) => h.push(paint(box(w, hh, dp, x, y, z), col));
+  const accent = { forge: SK.O, citadelle: SK.R, repaire: SK.R, relais: SK.T, arche: SK.T, observatoire: SK.T }[stationId] || SK.O;
+  /* sol : dalles métalliques, caniveaux grillagés, bandes de guidage */
+  const floorH = [];
+  floorH.push(paint(box(W * 2, .4, D * 2, 0, -.2, 0), [.10, .105, .115]));
+  for (let x = -W + 4; x < W; x += 6) floorH.push(paint(box(.10, .012, D * 2 - 1, x, .004, 0), SK.D));
+  for (let z = -D + 3; z < D; z += 6) floorH.push(paint(box(W * 2 - 1, .012, .10, 0, .004, z), SK.D));
+  for (const z of [-8.6, 12.4]) { floorH.push(paint(box(W * 2 - 2, .014, .22, 0, .008, z), accent)); for (let x = -W + 2; x < W; x += .5) floorH.push(paint(box(.12, .02, .9, x, .008, z - .75), SK.D)); }
+  /* murs */
+  const put = (len, x, z, ry, seed, hh = H) => putPart(h, n, deckWall(len, hh, seed + r() * 999 | 0, d.a, d.b, { accent }), mtx(x, 0, z, 0, ry, 0));
+  put(D * 2, -W + .6, 0, Math.PI / 2, 1); put(D * 2, W - .6, 0, -Math.PI / 2, 2); put(W * 2, 0, D - .6, Math.PI, 3); put(14, -27, -D + .6, 0, 4); put(22, 23, -D + .6, 0, 5);
   walls.push(boxWall(-W, 0, 2, D * 2), boxWall(W, 0, 2, D * 2), boxWall(0, D, W * 2, 2), boxWall(0, -D, W * 2, 2));
-  for (const s of [-1, 1]) {                             // panneaux et liserés des murs latéraux
-    for (let z = -D + 5; z < D; z += 8) { wall(s * (W - .7), H / 2, z, .6, H, 1.2, C.H2); n.push(paint(box(.08, 5, .08, s * (W - 1.05), 4, z), dim(d.b, .45))); }
-    n.push(paint(box(.08, .09, D * 2 - 2, s * (W - .56), .9, 0), dim(d.a, .55)), paint(box(.08, .09, D * 2 - 2, s * (W - .56), H - 2.4, 0), dim(d.b, .55)));
+  /* grande baie : appui, montants inclinés, linteau technique */
+  wall(-4, H - 1.4, -D + .1, 32, 2.8, 1.4, SK.G); wall(-4, .55, -D + .2, 32, 1.1, 1.6, SK.G); wall(-4, 1.16, -D + .45, 32.2, .14, 1.9, accent); wall(-4, H - 2.9, -D + .5, 32, .2, .9, SK.D);
+  for (let x = -20; x <= 12; x += 8) { h.push(paint(box(.55, H - 3.6, .8, 0, 0, 0), SK.G).rotateX(.0).translate(x, H / 2 - .6, -D + .3), paint(box(.2, H - 3.6, .3, x, H / 2 - .6, -D + .78), SK.D)); if (x < 12) h.push(paint(box(7.5, .13, .3, x + 4, 5.3, -D + .2), SK.D)); }
+  n.push(paint(box(31.6, .07, .06, -4, 1.28, -D + 1.36), dim(d.a, .8)), paint(box(31.6, .07, .06, -4, H - 2.86, -D + .98), dim(d.b, .5)));
+  /* charpente du plafond, luminaires, gaines */
+  const roofH = [paint(box(W * 2, .5, D * 2, 0, H + 1.9, 0), SK.D)];
+  for (let x = -24; x <= 24; x += 12) { const q = { h: [], n: [] }; putPart(q.h, q.n, trussPart(D * 2, 1.5, 12), mtx(x, H + .7, D, 0, Math.PI / 2, 0)); h.push(...q.h); }
+  for (const z of [-15, 0, 15]) { const q = { h: [], n: [] }; putPart(q.h, q.n, trussPart(W * 2, 1.2, 15), mtx(-W, H + .5, z)); h.push(...q.h); }
+  for (let x = -18; x <= 18; x += 12) for (const z of [-9, 8]) { wall(x, H - .55, z, 5.4, .22, .95, SK.G); wall(x - 2.2, H, z, .1, 1.1, .1, SK.D); wall(x + 2.2, H, z, .1, 1.1, .1, SK.D); n.push(paint(box(5.0, .04, .6, x, H - .68, z), [1.5, 1.45, 1.35])); }
+  for (const [z, R, c] of [[-4, .55, SK.W], [-2.6, .22, accent], [18, .4, SK.G]]) h.push(paint(bar([-W + 1, H - .2, z], [W - 1, H - .2, z], R), c));
+  /* piliers */
+  for (const x of [-21, 19]) for (const z of [-11, 14]) {
+    wall(x, H / 2, z, 1.1, H, 1.1, SK.W); wall(x, .45, z, 1.75, .9, 1.75, SK.G); wall(x, H - .5, z, 1.7, 1, 1.7, SK.G); wall(x, 4.2, z, 1.24, .5, 1.24, accent);
+    for (const s of [-1, 1]) for (const t of [-1, 1]) wall(x + s * .5, H / 2, z + t * .5, .22, H - 1, .22, SK.D);
+    n.push(paint(box(1.16, .07, 1.16, x, 1.0, z), dim(d.a, .6)), paint(box(.10, 2.6, 1.15, x, 6.5, z), dim(d.b, .25)));
+    walls.push(boxWall(x, z, 1.5, 1.5));
   }
-  n.push(paint(box(W * 2 - 2, .09, .08, 0, .9, D - .56), dim(d.a, .55)), paint(box(W * 2 - 2, .09, .08, 0, H - 2.4, D - .56), dim(d.b, .55)));
-  for (let x = -22; x <= 22; x += 11) { wall(x, H + .3, 0, .9, .6, D * 2, C.H2); for (let z = -16; z <= 16; z += 16) n.push(paint(box(.45, .08, 5.5, x, H - .05, z), [.55, .65, .8])); }
-  for (const x of [-21, 19]) for (const z of [-11, 14]) { wall(x, H / 2, z, 1.5, H, 1.5, C.HR); n.push(paint(box(1.56, .14, 1.56, x, 1.3, z), dim(d.a, .6)), paint(box(1.56, .14, 1.56, x, 8, z), dim(d.b, .6))); walls.push(boxWall(x, z, 1.5, 1.5)); }
-  for (let i = 0; i < 16; i++) {                         // caisses empilées dans les coins
+  for (let i = 0; i < 16; i++) {                         // fret empilé dans les coins
     const cx = (i % 2 ? -1 : 1) * (24 + r() * 7), cz = 14 + r() * 7 - (i % 4 > 1 ? 34 : 0), s = 1.2 + r() * 1.3;
     if (cx > 20 && cz < 8) continue;
-    wall(cx, s / 2, cz, s, s, s, r() < .5 ? C.HR : C.H2); n.push(paint(box(s * .7, .06, .04, cx, s * .72, cz + s / 2 + .02), r() < .5 ? d.a : d.b));
+    cargoCrate(h, n, cx, cz, s, [SK.O, SK.T, SK.W, SK.G, SK.R][Math.floor(r() * 5)], r() < .5 ? d.a : d.b); if (s > 1.7 && r() < .6) cargoCrate(h, n, cx + .1, cz, s * .7, SK.T, d.a, s);
     walls.push(boxWall(cx, cz, s, s, s));
   }
   /* aire du vaisseau */
   const sx = -15, sz = 4;
-  wall(sx, .06, sz, 13, .12, 13, C.H2);
-  n.push(paint(new THREE.TorusGeometry(7.4, .09, 5, 72).rotateX(Math.PI / 2).translate(sx, .14, sz), dim(d.a, .8)), paint(new THREE.TorusGeometry(5, .05, 4, 64).rotateX(Math.PI / 2).translate(sx, .14, sz), dim(d.b, .5)));
+  h.push(paint(tubeY([[8.4, 0], [8.2, .13], [7.5, .15], [.1, .15]], sx, 0, sz, 64), SK.D), paint(tubeY([[7.35, .15], [7.3, .17], [6.7, .17], [6.65, .15]], sx, 0, sz, 64), SK.O));
+  for (let i = 0; i < 4; i++) h.push(paint(box(.3, .05, 2.4, 0, .16, 4.2), SK.W).rotateY(i * Math.PI / 2).translate(sx, 0, sz));
+  for (const [ax, az, ry] of [[-9.6, -4, .5], [8.6, 6.8, -2.2]]) {                                  // servantes et ombilicaux
+    const q = { h: [], n: [] }; q.h.push(paint(box(1.6, 1.5, 1.0, 0, .95, 0), SK.O), paint(box(1.7, .12, 1.1, 0, 1.76, 0), SK.D), paint(bar([-.6, 1.8, 0], [-.6, 3.4, 0], .07), SK.G), paint(box(.7, .45, .08, -.6, 3.3, .1), SK.D)); for (const u of [-.6, .6]) q.h.push(paint(ball(.22, u, .2, .4, 10, 8), SK.D), paint(ball(.22, u, .2, -.4, 10, 8), SK.D));
+    q.n.push(paint(box(.6, .35, .02, -.6, 3.3, .15), dim(d.a, .4))); putPart(h, n, q, mtx(sx + ax, 0, sz + az, 0, ry, 0));
+  }
+  n.push(paint(new THREE.TorusGeometry(7.4, .09, 5, 72).rotateX(Math.PI / 2).translate(sx, .19, sz), dim(d.a, .5)), paint(new THREE.TorusGeometry(5, .05, 4, 64).rotateX(Math.PI / 2).translate(sx, .17, sz), dim(d.b, .3)));
   walls.push(boxWall(sx, sz, 9, 10, 4));
   /* comptoir */
-  wall(5, .6, -15, 14, 1.2, 1.5, C.H2); wall(5, 1.28, -15, 14.4, .16, 1.9, C.H1);
+  wall(5, .6, -15, 14, 1.2, 1.3, SK.D); wall(5, 1.28, -15, 14.4, .13, 1.9, SK.W); for (let x = -1.6; x <= 12; x += 1.7) wall(x, .62, -14.32, 1.5, 1.0, .1, accent);
   n.push(paint(box(13.6, .07, .05, 5, .95, -14.2), d.b), paint(box(13.6, .05, .05, 5, .3, -14.2), dim(d.a, .7)));
-  for (let x = 0; x <= 11; x += 2.2) { wall(x, .45, -13.2, .18, .9, .18, C.H3); wall(x, .93, -13.2, .75, .14, .75, C.HR); }
-  wall(5, 2.2, -19.5, 12, .12, .7, C.H3); wall(5, 3.4, -19.5, 12, .12, .7, C.H3);
-  for (let i = 0; i < 40; i++) n.push(paint(box(.14, .3 + r() * .28, .14, -.6 + r() * 11.2, (i % 2 ? 2.45 : 3.65), -19.5), [d.a, d.b, C.GN, C.OR][i % 4].map(v => v * .45)));
+  for (let x = 0; x <= 11; x += 2.2) { h.push(paint(tubeY([[.3, 0], [.28, .05], [.06, .09], [.06, .82], [.34, .86], [.37, .94], [.3, 1.0], [.02, 1.02]], x, 0, -13.2, 18), SK.G), paint(tubeY([[.38, .9], [.39, .93], [.36, .98], [.3, 1.01]], x, 0, -13.2, 18), SK.R)); }
+  wall(5, 2.2, -19.5, 12, .12, .7, SK.G); wall(5, 3.4, -19.5, 12, .12, .7, SK.G); wall(5, 2.7, -19.9, 12.4, 3.4, .16, SK.D); for (const x of [-1.1, 5, 11.1]) wall(x, 2.2, -19.6, .16, 4.4, .6, SK.G);
+  for (let i = 0; i < 40; i++) n.push(paint(box(.14, .3 + r() * .28, .14, -.6 + r() * 11.2, (i % 2 ? 2.45 : 3.65), -19.5), [d.a, d.b, C.GN, C.OR][i % 4].map(v => v * .28)));
   glowSign(n, 5, 5.3, -D + .7, 7, d.b);
   walls.push(boxWall(5, -15, 14.4, 1.9, 1.4));
   /* table holographique */
-  wall(5, .55, 2, 2.6, 1.1, 2.6, C.H2);
+  h.push(paint(tubeY([[1.5, 0], [1.4, .12], [.7, .3], [.62, .7], [1.5, .98], [1.62, 1.05], [1.62, 1.14], [.02, 1.15]], 5, 0, 2, 32), SK.G));
   n.push(paint(new THREE.TorusGeometry(1.6, .05, 4, 48).rotateX(Math.PI / 2).translate(5, 1.15, 2), d.a));
   walls.push(boxWall(5, 2, 2.8, 2.8, 1.2));
   const holo = new THREE.Group();
@@ -87,15 +138,18 @@ function buildStationDeck(stationId) {
   let openTab = null;
   tabs.forEach(([tab, label], i) => {
     const z = -13 + i * (tabs.length > 5 ? 6.2 : 7.2), x = W - 3.4, col = i % 2 ? d.b : d.a;
-    wall(x, .65, z, 1.5, 1.3, 2.6, C.H2); wall(x + .5, 2.6, z, .25, 2.4, 2.9, C.H3);
+    wall(x + .1, .5, z, 1.2, 1.0, 2.3, SK.D); wall(x - .1, 1.12, z, 1.7, .26, 2.7, SK.W); wall(x + .5, 2.65, z, .22, 2.5, 3.0, SK.D); wall(x + .62, 2.65, z, .1, 2.7, 3.2, accent); for (const t of [-1, 1]) wall(x + .75, 1.9, z + t * 1.2, .16, 3.8, .16, SK.G);
     n.push(paint(box(.04, 1.9, 2.5, x + .34, 2.65, z), dim(col, .12)), paint(box(.06, .08, 2.6, x + .33, 3.75, z), col), paint(box(.06, .08, 2.6, x + .33, 1.55, z), col), paint(box(.9, .05, 1.9, x - .2, 1.34, z), dim(col, .5)));
     for (let k = 0; k < 6; k++) n.push(paint(box(.03, .07, .5 + r() * 1.5, x + .31, 2.05 + k * .26, z - .4 + r() * .8), dim(col, .55)));
     walls.push(boxWall(x + .2, z, 2, 2.9, 3.6));
     spots.push({ p: new V3(x - 2, 0, z), r: 2.9, label: 'TERMINAL · ' + label, marker: { label, color: i % 2 ? '#ff5ad8' : '#27f3ff', lift: 4.6 }, fn: () => { openTab = tab; exitFoot(); } });
   });
-  meshPair(group, h, n, [.05, .1, .2], .42, .07);
-  const view = new THREE.Mesh(new THREE.PlaneGeometry(80, 20), new THREE.MeshBasicMaterial({ map: skyTexture(d.sky, hashStr(stationId) % 9973), color: 0xb0b8c8 }));
-  view.position.set(-4, 5.5, -D - 2.5);
+  meshPair(group, h, n, [.01, .015, .02], .62, 0);
+  const floor = new THREE.Mesh(mergeGeometries(floorH), hullShader(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .55, roughness: .38, envMapIntensity: 1.2 }), { dens: .34, wear: 1.3 }));
+  const roof = new THREE.Mesh(mergeGeometries(roofH), hullMaterial([0, 0, 0], .3, 0)); roof.userData.noCast = true;
+  group.add(floor, roof);
+  const view = new THREE.Mesh(new THREE.PlaneGeometry(160, 60), skyView(d.sky, hashStr(stationId) % 9973));
+  view.position.set(-4, 5.5, -D - 22);
   group.add(view);
   /* le vaisseau du joueur, garé sur son aire */
   const paintDef = paintFor(G.paint), model = SHIP_MODELS[G.ship];
@@ -108,7 +162,8 @@ function buildStationDeck(stationId) {
   const place = makePlace({
     scene: deck, group, walls, spots, ceil: H, title: def.name, goal: () => 'Les terminaux sont le long du mur de droite',
     spawn: new V3(-5, 0, 8), yaw: -1.25, camDist: 7, gravity: 16,
-    tick: () => { holo.rotation.y = worldTime * .5; },
+    accents: [{ p: [5, 5, -17], c: d.b.map(v => v * .3 + .4), k: 26 }, { p: [W - 7, 5, 2], c: d.a.map(v => v * .3 + .4), k: 34 }],
+    tick: () => { holo.rotation.y = worldTime * .5; view.material.uniforms.uT.value = worldTime; },
     exit: silent => {
       deck.remove(group); disposeGroup(group);
       if (silent) return;
@@ -195,7 +250,7 @@ function siteModel(kind, good, seed) {
     h.push(paint(box(3.6, .25, 3.6, 0, .05, 0), C.H3));
     n.push(paint(new THREE.TorusGeometry(2.6, .07, 4, 40).rotateX(Math.PI / 2).translate(0, .3, 0), C.GN));
   }
-  if (h.length) meshPair(g, h, n.length ? n : [paint(ball(.01, 0, -9, 0), C.CY)], [.4, .5, .9], .7, .4);
+  if (h.length) meshPair(g, h, n.length ? n : [paint(ball(.01, 0, -9, 0), C.CY)], [.04, .05, .08], .7, 0);
   return g;
 }
 const SITE_KINDS = ['gisement', 'sonde', 'ruine', 'gisement', 'caisse'];
@@ -234,7 +289,7 @@ function buildTown(planet) {
     n.push(paint(ball(.34, x, y + 4.85, z), i % 2 ? C.OR : C.CY));
     walls.push(boxWall(x, z, .5, .5));
   }
-  meshPair(group, h, n, [.3, .45, .7], .8, .6);
+  meshPair(group, h, n, [.03, .04, .06], .8, 0);
   const place = makePlace({
     scene: surf, group, walls, spots, title: planet.site, gravity: planet.type === 'moon' ? 6 : 16, camDist: 7.5,
     ground: townGround, passable: townPassable, spawn: new V3(7, 0, 9), yaw: .65, goal: () => quest.on ? (quest.done.every(Boolean) ? 'Retournez voir le colon' : `Relancez les balises (${quest.done.filter(Boolean).length}/3)`) : 'Explorez les environs'
@@ -330,6 +385,7 @@ function leaveShip() {
   if (town?.group.parent !== surfGroup) {
     if (rover.model) { rover.model.group.removeFromParent(); disposeGroup(rover.model.group); rover.model = null; }
     town = buildTown(planetHere);
+    castAll(town.group);
     surfGroup.add(town.group);
   } else if (rover.model) { rover.p.set(31, townGround(31, -10), -10); rover.heading = -1.2; rover.speed = 0; }
   town.exit = silent => { if (!silent) stationAngle = Math.atan2(camera.position.x, camera.position.z); };
@@ -377,8 +433,12 @@ function wreckExterior(w) {
 for (const w of WRECKS) if (!w.small) { w.mesh = wreckExterior(w); scene.add(w.mesh); w.mesh.updateMatrixWorld(true); }
 
 function sentry(place, x, z, level, cell) {
-  const g = new THREE.Group(), h = [paint(new THREE.IcosahedronGeometry(.55, 1), C.H2), paint(new THREE.TorusGeometry(.8, .1, 6, 24).rotateX(Math.PI / 2), C.H1), paint(box(.16, .16, .7, .66, 0, -.3), C.H3), paint(box(.16, .16, .7, -.66, 0, -.3), C.H3)];
-  meshPair(g, h, [paint(ball(.2, 0, 0, -.5), C.RD), paint(hoop(.34, .03, 0, 0, -.52, 20), C.RD), paint(ball(.07, 0, .6, 0), C.OR)], [1, .2, .1], 1.4, .6);
+  const g = new THREE.Group(), h = [], n = [];
+  h.push(paint(ball(.42, 0, 0, 0, 20, 14), SK.D), paint(tube([[.30, -.46], [.36, -.44], [.36, -.34], [.30, -.30]], 0, 0, 0, 24), SK.G), paint(tube([[.24, -.52], [.30, -.47], [.30, -.40]], 0, 0, 0, 24), SK.D));
+  for (let i = 0; i < 3; i++) { const a = i / 3 * TAU; h.push(paint(plate([[-.26, -.30], [.26, -.30], [.34, .16], [.12, .44], [-.12, .44], [-.34, .16]], .07, .50, .02).rotateZ(a), SK.R), paint(bar([0, .4, .1], [0, .62, .34], .05), SK.G).rotateZ(a + Math.PI / 3), paint(tube([[.09, .30], [.12, .34], [.12, .48], [.05, .56]], 0, .66, 0, 12), SK.G).rotateZ(a + Math.PI / 3)); n.push(paint(new THREE.CircleGeometry(.075, 10).translate(0, .66, .565), [1.6, .5, .1]).rotateZ(a + Math.PI / 3)); }
+  for (const s of [-1, 1]) h.push(paint(bar([s * .62, -.12, .2], [s * .62, -.12, -.62], .055), SK.D), paint(box(.14, .2, .42, s * .62, -.12, .05), SK.G));
+  meshPair(g, h, [...n, paint(ball(.15, 0, 0, -.40, 14, 10), C.RD), paint(hoop(.27, .012, 0, 0, -.51, 28), C.RD)], [.12, .02, .01], 1.6, 0);
+  castAll(g);
   place.group.add(g);
   const s = { g, p: g.position, alive: true, hp: 2 + level, max: 2 + level, fireT: rand(1, 2.2), phase: rand(0, 6), home: new V3(x, 2.3, z), cell, awake: false };
   s.p.copy(s.home);
@@ -435,29 +495,39 @@ function buildWreckDeck(w) {
   while (queue.length) { const [i, j] = queue.shift(); for (const [a, b] of nbrs(i, j)) if (links.has(key(i, j) + '|' + key(a, b)) && !depth.has(key(a, b))) { depth.set(key(a, b), depth.get(key(i, j)) + 1); queue.push([a, b]); } }
   const far = [...depth.entries()].sort((a, b) => b[1] - a[1])[0][0].split(',').map(Number);
   const cx = i => (i - mid) * S, cz = j => -j * S;
-  const slab = (x, z, wd, dp, broken) => {
-    h.push(paint(box(wd, H, dp, x, H / 2, z), broken ? C.HR : C.H1));
-    const along = wd > dp;
-    n.push(paint(box(along ? wd : dp + .04, .07, along ? dp + .04 : wd > 1 ? wd : .04, x, H - .7, z, 0), [.0, .0, .0]));
-    n.push(paint(box(along ? wd * .9 : wd + .06, .06, along ? dp + .06 : dp * .9, x, .35, z), dim(w.tint, .2)));
-    if (rnd() < .3) n.push(paint(box(along ? 1.6 : wd + .08, .9, along ? dp + .08 : 1.6, x, 3.1, z), dim(rnd() < .5 ? C.RD : w.tint, .22)));
+  const slab = (x, z, wd, dp, broken) => {                // cloison à deux faces : panneaux, nervures, conduites, parfois éventrée
+    const along = wd > dp, L = along ? wd : dp, p = { h: [], n: [] }, k = 4, st = L / k;
+    p.h.push(paint(box(L, H, .5, 0, H / 2, 0), SK.D));
+    for (const f of [-1, 1]) {
+      const q = { h: [], n: [] };
+      q.h.push(paint(box(L, .7, .3, 0, .35, .25), SK.G), paint(box(L, .8, .34, 0, H - .4, .25), SK.G), paint(bar([-L / 2, H - 1.1, .38], [L / 2, H - 1.1, .38], .11), broken ? SK.R : SK.G), paint(bar([-L / 2, H - 1.4, .34], [L / 2, H - 1.4, .34], .06), SK.D));
+      for (let i = 0; i < k; i++) {
+        const cxp = -L / 2 + (i + .5) * st, gone = broken && rnd() < .55;
+        q.h.push(paint(box(.3, H, .42, cxp - st / 2, H / 2, .22), SK.G));
+        if (gone) { greebleFace(q.h, cxp - st * .4, cxp + st * .4, 1, H - 1.8, 10, Math.floor(rnd() * 9999), mtx(0, 0, .25), .3); for (let c = 0; c < 3; c++) q.h.push(paint(bar([cxp + (rnd() - .5) * 2, H - 1.4, .4], [cxp + (rnd() - .5) * 2, H - 2.4 - rnd() * 1.6, .55 + rnd() * .3], .03), SK.D)); }
+        else { q.h.push(paint(box(st - .5, 2.0, .16, cxp, 1.9, .3), broken ? [.20, .15, .13] : [.20, .21, .23]), paint(box(st - .5, H - 4.6, .16, cxp, 3.2 + (H - 4.6) / 2, .3), [.16, .165, .18])); if (rnd() < .4) greebleFace(q.h, cxp - st * .35, cxp + st * .35, 1.1, 2.6, 4, Math.floor(rnd() * 9999), mtx(0, 0, .38), .2); }
+      }
+      if (rnd() < .4) q.n.push(paint(box(.7, .16, .04, (rnd() - .5) * L * .5, 2.6, .41), dim(rnd() < .5 ? C.RD : w.tint, .22)));
+      q.n.push(paint(box(L * .92, .035, .03, 0, .74, .42), dim(w.tint, .07)));
+      putPart(p.h, p.n, q, mtx(0, 0, 0, 0, f < 0 ? Math.PI : 0, 0));
+    }
+    putPart(h, n, p, mtx(x, 0, z, 0, along ? 0 : Math.PI / 2, 0));
     walls.push(boxWall(x, z, wd, dp));
   };
   for (let i = 0; i < COLS; i++) for (let j = 0; j < ROWS; j++) {
     const x = cx(i), z = cz(j);
-    h.push(paint(box(S, .4, S, x, -.2, z), (i + j) % 2 ? C.H3 : [.06, .06, .1]));
-    for (let k = -4; k <= 4; k += 4) n.push(paint(box(S - 1, .015, .05, x, .012, z + k), dim(w.tint, .05)));
+    h.push(paint(box(S, .4, S, x, -.2, z), (i + j) % 2 ? [.075, .078, .085] : [.10, .10, .105]), paint(box(S, .3, S, x, H + .75, z), SK.D)); for (let g = -5; g <= 5; g += .8) h.push(paint(box(1.3, .03, .1, x, .01, z + g), SK.D));
     if (i < COLS - 1 && !links.has(key(i, j) + '|' + key(i + 1, j))) slab(x + S / 2, z, .9, S + .9, rnd() < .3);
     if (j < ROWS - 1 && !links.has(key(i, j) + '|' + key(i, j + 1))) slab(x, z - S / 2, S + .9, .9, rnd() < .3);
     if (i === 0) slab(x - S / 2, z, .9, S + .9);
     if (i === COLS - 1) slab(x + S / 2, z, .9, S + .9);
     if (j === 0) slab(x, z + S / 2, S + .9, .9);
     if (j === ROWS - 1) slab(x, z - S / 2, S + .9, .9);
-    h.push(paint(box(.5, .5, S, x - 3, H + .1, z), C.H3), paint(box(S, .4, .5, x, H + .2, z + 3), C.H3));
+    h.push(paint(box(.5, .5, S, x - 3, H + .1, z), SK.G), paint(box(S, .4, .5, x, H + .2, z + 3), SK.G), paint(bar([x + 2.4, H + .1, z - S / 2], [x + 2.4, H + .1, z + S / 2], .3), SK.G), paint(bar([x + 3.3, H + .2, z - S / 2], [x + 3.3, H + .2, z + S / 2], .13), SK.O));
     if (rnd() < .55) n.push(paint(box(2.2, .06, .3, x + (rnd() - .5) * 4, H - .15, z + (rnd() - .5) * 4), dim(rnd() < .4 ? C.RD : [1.4, 1.8, 2.4], .45)));
-    for (let k = 0; k < 3; k++) { const s = .25 + rnd() * .7; h.push(paint(box(s * 2, s * .5, s, x + (rnd() < .5 ? -1 : 1) * (4 + rnd()), s * .2, z + (rnd() < .5 ? -1 : 1) * (4 + rnd()), rnd() * 6), C.HR)); }
+    for (let k = 0; k < 3; k++) { const s = .25 + rnd() * .7; h.push(paint(box(s * 2, s * .5, s, 0, 0, 0), [SK.G, SK.O, SK.D, SK.W][k]).rotateY(rnd() * 6).rotateZ((rnd() - .5) * .8).translate(x + (rnd() < .5 ? -1 : 1) * (4 + rnd()), s * .2, z + (rnd() < .5 ? -1 : 1) * (4 + rnd()))); }
   }
-  meshPair(group, h, n, [.05, .07, .16], .5, .03);
+  const wm = meshPair(group, h, n, [0, 0, 0], .8, 0); wm.roughness = .62; wm.metalness = .3;
   deck.add(group);
   const place = makePlace({
     scene: deck, group, walls, spots, ceil: H, armed: true, dark: true, gravity: 9, camDist: 5.6, title: w.name,

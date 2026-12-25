@@ -139,151 +139,59 @@ function shieldMaterial(color) {
       }`
   });
 }
-function energyMaterial(a, b) {
+const eyeVert = /* glsl */`
+  varying vec3 vP, vN, vV, vO;
+  void main(){ vP = position; vN = normalize(normalMatrix*normal); vec4 mv = modelViewMatrix*vec4(position,1.); vV = -mv.xyz; vO = (inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz - position; gl_Position = projectionMatrix*mv; }`;
+function energyMaterial(a, b) {                          // plasma sous pression : filaments, croûte sombre, couronne
   return new THREE.ShaderMaterial({
     uniforms: { uT: { value: 0 }, uHit: { value: 0 }, uA: { value: new THREE.Color(a) }, uB: { value: new THREE.Color(b) } },
-    vertexShader: fxVert,
+    vertexShader: eyeVert,
     fragmentShader: /* glsl */`
-      uniform float uT, uHit; uniform vec3 uA, uB; varying vec3 vP, vN, vV; ${NOISE}
+      uniform float uT, uHit; uniform vec3 uA, uB; varying vec3 vP, vN, vV, vO; ${NOISE}
       void main(){
-        float n = noise(vP*2.6 + vec3(0., uT*1.4, uT)), n2 = noise(vP*6.5 - uT*2.6);
-        float f = pow(max(1. - abs(dot(normalize(vN), normalize(vV))), 0.), 2.);
-        vec3 col = mix(uA, uB, smoothstep(.35,.72,n)) * (.3 + 2.1*pow(n2,3.)) + uB*f*.9 + vec3(uHit*1.1);
-        gl_FragColor = vec4(col, 1.);
+        vec3 rd = -normalize(vO), p = vP, col = vec3(0.); float tr = 1.;
+        for (int i=0;i<5;i++) {                                   // quelques couches en profondeur
+          vec3 q = p*2.1 + vec3(0.,uT*.35,0.); q += (noise(q*1.3 + uT*.5) - .5)*.9;
+          float r = ridge(q, 4), k = smoothstep(.52,.86,r);
+          col += tr*(uA*.30*r + uB*k*1.9 + vec3(1.,.85,.6)*k*k*k*1.6); tr *= .62 - k*.3; p += rd*.13;
+        }
+        float f = pow(1. - max(dot(normalize(vN), normalize(vV)), 0.), 2.5);
+        gl_FragColor = vec4(col*.8 + uB*f*1.1 + vec3(uHit*1.1), 1.);
       }`
   });
 }
-function irisMaterial() {
+function irisMaterial() {                                // un œil : cornée brillante, iris en creux, vaisseaux
   return new THREE.ShaderMaterial({
     uniforms: { uT: { value: 0 }, uHit: { value: 0 }, uCharge: { value: 0 } },
-    vertexShader: fxVert,
+    vertexShader: eyeVert,
     fragmentShader: /* glsl */`
-      uniform float uT, uHit, uCharge; varying vec3 vP, vN, vV; ${NOISE}
+      uniform float uT, uHit, uCharge; varying vec3 vP, vN, vV, vO; ${NOISE}
       void main(){
-        vec3 d = normalize(vP);
-        float a = acos(clamp(d.z,-1.,1.)), ang = atan(d.y, d.x + 1e-5);
-        float fib = noise(vec3(cos(ang)*7., sin(ang)*7., a*9. - uT*2.));
-        float iris = smoothstep(.95,.88,a), pupil = smoothstep(.2,.27,a - uCharge*.14);
-        vec3 col = vec3(.02,.01,.05) + vec3(.1,.02,.2)*noise(d*6.+uT);
-        vec3 ic = mix(vec3(1.,.12,.6), vec3(.05,.85,1.), smoothstep(.25,.85,a)) * (.35 + 2.6*pow(fib,2.));
-        col = mix(col, ic, iris*pupil);
-        float q1 = (a-.25)*16., q2 = (a-.95)*22.;
-        col += vec3(2.5,1.2,.4) * exp(-q1*q1);
-        col += vec3(.1,1.6,2.2) * exp(-q2*q2);
-        col += vec3(3.,.5,1.5) * uCharge * (1.-pupil);
+        float R = length(vP); vec3 d = vP/R, v = normalize(vO), rf = refract(-v, d, .72);
+        float a = acos(clamp(d.z,-1.,1.)), limb = smoothstep(.80,.92,a);
+        vec3 q = d + rf*max((d.z - .60)/max(-rf.z, .25), 0.);          // point vu au fond, derrière la cornée
+        float r = length(q.xy)/.72, ang = atan(q.y, q.x + 1e-5); vec2 u = vec2(cos(ang), sin(ang));
+        float open = .30 + .05*sin(uT*.9) - uCharge*.14, pup = smoothstep(open, open + .045, r);
+        float fib = noise(vec3(u*15., r*2.6 - uT*.12)), fib2 = noise(vec3(u*38., r*5.)), crypt = noise(vec3(u*6., r*7.));
+        float m = fib*.6 + fib2*.4;
+        vec3 ic = mix(vec3(1.5,.62,.12), vec3(.85,.05,.42), smoothstep(.34,.62,r)); ic = mix(ic, vec3(.05,.42,.62), smoothstep(.60,.96,r));
+        ic *= (.10 + 1.7*m*m)*(1. - .55*smoothstep(.55,.75,crypt)); ic += vec3(2.4,1.1,.25)*exp(-pow((r-open-.05)*22.,2.))*(.4 + m);
+        ic *= smoothstep(1.06,.88,r); ic = ic*pup + vec3(2.6,.35,.7)*uCharge*(1.-pup) + vec3(.10,.004,.03)*(1.-pup)*smoothstep(0.,open,r);
+        vec3 s = d*3.; float vn = smoothstep(.72,.94, 1. - abs(noise(s*2.6 + noise(s*5.)*.8)*2.-1.))*smoothstep(1.6,.95,a);
+        vec3 sc = mix(vec3(.040,.034,.042), vec3(.30,.02,.05), vn*.8) + vec3(.9,.06,.25)*vn*(.10 + .3*uCharge)*(.6 + .4*sin(uT*3. - a*9.));
+        vec3 col = mix(ic, sc, limb); col *= 1. - .75*exp(-pow((a-.86)*16.,2.));
+        vec3 n = normalize(vN), w = normalize(vV); float fr = .03 + .97*pow(1. - max(dot(n,w),0.), 5.);
+        vec3 rl = reflect(-w, n); float sky = smoothstep(-.2,.9,rl.y);
+        col += fr*mix(vec3(.05,.03,.08), vec3(.35,.42,.55), sky) + vec3(1.,.95,.9)*(pow(max(dot(rl, normalize(vec3(-.45,.62,.64))),0.), 420.)*7. + pow(max(dot(rl, normalize(vec3(.5,-.3,.8))),0.), 160.)*.35);
         gl_FragColor = vec4(col + vec3(uHit), 1.);
       }`
   });
 }
 
-/* ---------- Boss 1 : « LÉVIATHAN », cuirassé ---------- */
+/* ---------- Coque et néons, avec leur ombre propre ---------- */
 function meshPair(group, hull, neon, rim, dens, lights, glow) {
   const hm = hullMaterial(rim, dens, lights), hg = mergeGeometries(hull), mh = new THREE.Mesh(hg, hm), mn = new THREE.Mesh(mergeGeometries(neon), glow || neonMaterial());
   shadeWith(hg, mh);
   group.add(mh, mn);
   return hm;
-}
-function leviathanModel() {
-  const h = [], n = [];
-  h.push(paint(loft([{ z: -6.2, w: 1.3, h: .9, y: 0 }, { z: -3.5, w: 2.7, h: 1.85, y: .1 }, { z: 0, w: 2.4, h: 1.65, y: 0 }, { z: 2.3, w: 1.75, h: 1.2, y: 0 }, { z: 2.9, w: 1.3, h: .9, y: 0 }]), C.H1));
-  h.push(paint(loft([{ z: -4.6, w: .7, h: .5, y: 1.9 }, { z: -2.6, w: 1.05, h: .95, y: 2.15 }, { z: -.6, w: .35, h: .25, y: 1.75 }]), C.H2));
-  h.push(paint(loft([{ z: -4, w: .5, h: .4, y: -1.8 }, { z: -1.5, w: .9, h: .8, y: -1.9 }, { z: 1.4, w: .2, h: .15, y: -1.3 }]), C.HR));
-  h.push(paint(hoop(1.55, .28, 0, 0, 3.0, 28), C.H2));
-  for (const s of [-1, 1]) {
-    h.push(paint(plate([[s*1.7, 1.6], [s*2.9, 1.9], [s*2.3, 4.2], [s*1.45, 6.0], [s*1.7, 3.6], [s*1.55, 2.6]], .75, -.1, .08), C.H2));    // mâchoires
-    h.push(paint(plate([[s*2.0, -4.9], [s*7.7, -3.3], [s*8.4, -.7], [s*6.4, .1], [s*4.2, -.3], [s*2.1, 1.3]], .48, -.25, .08), C.H1));
-    h.push(paint(plate([[s*2.4, -3.7], [s*6.8, -2.6], [s*6.9, -1.2], [s*2.4, -.4]], .34, .2, .06), C.HR));
-    h.push(paint(box(.28, 2.9, 2.1, s*7.9, .9, -2.3, -s*.26), C.H2));
-    h.push(paint(tube([[.001, -2.2], [.55, -1.8], [.62, 1.2], [.35, 1.9], [.001, 1.9]], s*6.9, -.35, -1.6, 12), C.H3));
-    n.push(paint(bar([s*2.15, -.2, 1.36], [s*4.2, -.2, -.25], .07), C.MG), paint(bar([s*6.45, -.2, .16], [s*8.45, -.2, -.72], .07), C.MG));
-    n.push(paint(bar([s*8.4, -.2, -.75], [s*7.75, -.2, -3.3], .06), C.OR), paint(bar([s*7.7, -.2, -3.35], [s*2.1, -.2, -4.95], .06), C.OR));
-    n.push(paint(bar([s*2.9, .3, 1.95], [s*2.32, .3, 4.22], .065), C.RD), paint(bar([s*2.32, .3, 4.22], [s*1.47, .3, 6.02], .065), C.RD));
-    n.push(paint(bar([s*7.55, 2.35, -1.4], [s*8.22, -.3, -1.3], .06), C.MG));
-    n.push(paint(bar([s*1.1, 1.62, -.4], [s*2.0, 1.15, -3.4], .045), C.CY), paint(bar([s*2.4, .42, -.55], [s*6.6, .42, -1.3], .04), C.CY));
-    h.push(paint(hoop(.42, .09, s*6.9, -.35, .34, 20), C.H2));
-    n.push(paint(ball(.2, s*6.9, -.35, .34), C.OR), paint(hoop(.5, .045, s*6.9, -.35, .2, 20), C.MG), paint(hoop(.29, .025, s*6.9, -.35, .42, 18), C.OR));
-    n.push(paint(ball(.3, s*1.45, -.12, 6.05), C.RD));
-    for (let i = 0; i < 6; i++) n.push(paint(box(.16, .09, .1, s*(.95 - i*.06), 2.2 - i*.05, -2.4 + i*.36), C.CY));
-    for (let i = 0; i < 4; i++) n.push(paint(ball(.3, s*(.55 + i*.55), .05 - (i % 2)*.5, -6.15 + i*.45), C.OR));
-  }
-  for (let i = 0; i < 70; i++) {                 // détails de coque (placement pseudo-aléatoire stable)
-    const k = v => (Math.sin(i * v) * 43758.5453) % 1;
-    const x = k(12.9) * 6, z = k(78.2) * 4 - 1.6;
-    h.push(paint(box(.18 + Math.abs(k(3.7)) * .5, .1 + Math.abs(k(5.1)) * .25, .2 + Math.abs(k(9.3)) * .7, x, Math.abs(x) < 2 ? 1.55 : .12, z), i % 3 ? C.H3 : C.H2));
-  }
-  const group = new THREE.Group();
-  meshPair(group, h, n, [.13, .01, .07], 1.1, .1, bossNeon);
-  const turrets = [-1, 1].map(() => {
-    const g = new THREE.Group(), th = [], tn = [];
-    th.push(paint(new THREE.CylinderGeometry(1.15, 1.35, .7, 12).translate(0, -.5, 0), C.H2));
-    th.push(paint(new THREE.SphereGeometry(.95, 14, 8, 0, TAU, 0, Math.PI / 2).translate(0, -.15, 0), C.HR));
-    for (const x of [-.45, 0, .45]) {
-      th.push(paint(tube([[.001, 0], [.14, 0], [.13, 1.5], [.19, 1.6], [.19, 1.9], [.001, 1.9]], x, .12, .3, 8), C.H3));
-      tn.push(paint(ball(.11, x, .12, 2.22), C.RD));
-    }
-    tn.push(paint(hoop(1.2, .07, 0, 0, 0, 36).rotateX(Math.PI / 2).translate(0, -.14, 0), C.OR), paint(ball(.2, 0, .7, .45), C.MG));
-    const mat = meshPair(g, th, tn, [.22, .065, .004], 1, 0, bossNeon);
-    group.add(g);
-    return { group: g, mat };
-  });
-  const coreMat = energyMaterial('#c0105a', '#ff8a20');
-  const core = new THREE.Mesh(new THREE.IcosahedronGeometry(1.15, 3), coreMat);
-  core.position.z = 3.2;
-  const rings = [0, 1].map(i => {
-    const m = new THREE.Mesh(paint(new THREE.TorusGeometry(1.42 + i * .22, .05, 6, 48), i ? C.CY : C.MG), neonMaterial());
-    core.add(m);
-    return m;
-  });
-  const shield = new THREE.Mesh(new THREE.SphereGeometry(2.15, 40, 26), shieldMaterial('#2fc8ff'));
-  shield.position.z = 3.2;
-  group.add(core, shield);
-  return { group, turrets, core, coreMat, rings, shield };
-}
-
-/* ---------- Boss 2 : « ORACLE », anneau et œil ---------- */
-function oracleModel() {
-  const h = [], n = [];
-  h.push(paint(hoop(2.35, .5, 0, 0, 0, 40), C.H1), paint(hoop(2.35, .2, 0, 0, -1.1, 40), C.H2));
-  n.push(paint(hoop(2.88, .05, 0, 0, .05, 48), C.MG), paint(hoop(1.95, .06, 0, 0, .42, 48), C.CY));
-  const up = new V3(0, 1, 0);
-  for (let i = 0; i < 8; i++) {
-    const a = i / 8 * TAU + Math.PI / 8, dir = new V3(Math.cos(a), Math.sin(a), -.55).normalize();
-    const q = new THREE.Quaternion().setFromUnitVectors(up, dir);
-    h.push(paint(new THREE.ConeGeometry(.45, 4.4, 5).translate(0, 4.4, 0).applyQuaternion(q), i % 2 ? C.H2 : C.HR));
-    n.push(paint(new THREE.CylinderGeometry(.035, .035, 3.2, 5).translate(0, 4.2, .4).applyQuaternion(q), i % 2 ? C.CY : C.OR));
-    n.push(paint(ball(.16, dir.x * 6.7, dir.y * 6.7, dir.z * 6.7), C.MG));
-    h.push(paint(box(.5, .9, .9, Math.cos(a) * 2.7, Math.sin(a) * 2.7, -.3, a - Math.PI / 2), C.H3));
-  }
-  const group = new THREE.Group();
-  meshPair(group, h, n, [.016, .16, .3], 1, .08, bossNeon);
-
-  const rh = [paint(new THREE.TorusGeometry(5, .34, 8, 72), C.H2)], rn = [];
-  for (const r of [4.55, 5.45]) rn.push(paint(new THREE.TorusGeometry(r, .04, 6, 96), r < 5 ? C.CY : C.MG));
-  for (let i = 0; i < 32; i++) {
-    const a = i / 32 * TAU;
-    rh.push(paint(box(.42, .7, .55, Math.cos(a) * 5, Math.sin(a) * 5, 0, a - Math.PI / 2), i % 4 ? C.H1 : C.HR));
-    if (i % 2) rn.push(paint(ball(.09, Math.cos(a) * 5, Math.sin(a) * 5, .34, 6, 5), C.OR));
-  }
-  const ring = new THREE.Group(), spin = new THREE.Group();   // « ring » forme l'ellipse, « spin » tourne dedans
-  ring.add(spin);
-  meshPair(spin, rh, rn, [.016, .16, .3], 1, 0, bossNeon);
-  const outer = new THREE.Mesh(paint(new THREE.TorusGeometry(7.6, .09, 6, 120), C.CY), bossNeon);
-  group.add(ring, outer);
-
-  const turrets = [0, 1, 2, 3].map(() => {
-    const g = new THREE.Group(), th = [], tn = [];
-    th.push(paint(new THREE.OctahedronGeometry(1.05, 0), C.H1), paint(hoop(.95, .17, 0, 0, .1, 8), C.H2));
-    th.push(paint(tube([[.001, 0], [.3, 0], [.22, 1.25], [.32, 1.35], [.001, 1.35]], 0, 0, .3, 8), C.H3));
-    tn.push(paint(hoop(.95, .04, 0, 0, .3, 8), C.OR), paint(ball(.22, 0, 0, 1.7), C.RD), paint(hoop(.4, .04, 0, 0, 1.0, 16), C.MG));
-    const mat = meshPair(g, th, tn, [.4, .02, .17], 1, 0, bossNeon);
-    group.add(g);
-    return { group: g, mat };
-  });
-  const coreMat = irisMaterial();
-  const core = new THREE.Mesh(new THREE.SphereGeometry(1.75, 40, 28), coreMat);
-  core.position.z = .5;
-  const shield = new THREE.Mesh(new THREE.SphereGeometry(2.3, 40, 26), shieldMaterial('#ff3dc0'));
-  shield.position.z = .5;
-  group.add(core, shield);
-  return { group, turrets, core, coreMat, ring, spin, outer, shield };
 }

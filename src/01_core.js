@@ -47,9 +47,9 @@ const vibrate = pattern => { try { navigator.vibrate?.(pattern); } catch { /* no
 
 /* ============================================================ Qualité et réglages */
 const QUALITY = {
-  low:    { dpr: 1.0, msaa: 0, bloom: 0.5, shade: 0, rays: 0, stars: 3000, dust: 220, nebula: 512,  planet: 512,  hero: 1024, rocks: 150, debris: 90,  fire: 2, fireSteps: 6, sparks: 900,  exhaust: 240, terrain: 110, props: .45 },
-  medium: { dpr: 1.5, msaa: 0, bloom: 0.6, shade: 7, rays: 8, stars: 6000, dust: 420, nebula: 1024, planet: 1024, hero: 2048, rocks: 260, debris: 180, fire: 3, fireSteps: 9, sparks: 1800, exhaust: 420, terrain: 170, props: .75 },
-  ultra:  { dpr: 2.0, msaa: 4, bloom: 0.8, shade: 12, rays: 16, stars: 11000, dust: 700, nebula: 1536, planet: 1024, hero: 4096, rocks: 420, debris: 300, fire: 4, fireSteps: 14, sparks: 3200, exhaust: 700, terrain: 240, props: 1 }
+  low:    { dpr: 1.0, msaa: 0, bloom: 0.5, shade: 0, rays: 0, stars: 3000, dust: 220, nebula: 512,  planet: 512,  hero: 1024, rocks: 150, debris: 90,  fire: 2, fireSteps: 6, sparks: 900,  exhaust: 240, terrain: 120, props: .4, shadow: 0 },
+  medium: { dpr: 1.5, msaa: 0, bloom: 0.6, shade: 7, rays: 8, stars: 6000, dust: 420, nebula: 1024, planet: 1024, hero: 2048, rocks: 260, debris: 180, fire: 3, fireSteps: 9, sparks: 1800, exhaust: 420, terrain: 190, props: .75, shadow: 1024 },
+  ultra:  { dpr: 2.0, msaa: 4, bloom: 0.8, shade: 12, rays: 16, stars: 11000, dust: 700, nebula: 1536, planet: 1024, hero: 4096, rocks: 420, debris: 300, fire: 4, fireSteps: 14, sparks: 3200, exhaust: 700, terrain: 260, props: 1, shadow: 2048 }
 };
 const MAX = QUALITY.ultra;
 const settings = {

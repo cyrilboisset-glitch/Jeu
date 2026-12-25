@@ -340,6 +340,7 @@ function makePlanet(def) {
     mat.uniforms.uRingN.value.set(0, 0, 1).transformDirection(ring.matrixWorld);
     planetRingMat.uniforms.uSun.value = sunDir; planetRingMat.uniforms.uCenter.value = def.pos; planetRingMat.uniforms.uR.value = def.R;
   }
+  group.traverse(o => { if (o.material?.transparent) o.renderOrder = -4; });
   scene.add(group);
   return { group, mesh, mat, def, sunDir, base: null };
 }

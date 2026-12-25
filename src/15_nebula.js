@@ -72,6 +72,15 @@ const nebulaMat = new THREE.ShaderMaterial({
 const bakeScene = new THREE.Scene();
 bakeScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), nebulaMat));
 const pmrem = new THREE.PMREMGenerator(renderer);
+/* le fond est un simple triangle plein écran : direction calculée par pixel, niveau de texture imposé */
+const skyQuad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)), new THREE.ShaderMaterial({
+  depthWrite: false, uniforms: { uSky: { value: null }, uProjInv: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Matrix4() } },
+  vertexShader: 'uniform mat4 uProjInv, uCam; varying vec3 vDir; void main(){ vec4 q = uProjInv*vec4(position.xy, 1., 1.); vDir = mat3(uCam)*(q.xyz/q.w); gl_Position = vec4(position.xy, 1., 1.); }',
+  fragmentShader: 'uniform highp samplerCube uSky; varying vec3 vDir; void main(){ gl_FragColor = vec4(textureLod(uSky, normalize(vDir), 0.).rgb, 1.); }'
+}));
+skyQuad.frustumCulled = false; skyQuad.renderOrder = 900;
+skyQuad.onBeforeRender = (r, s, cam) => { skyQuad.material.uniforms.uProjInv.value.copy(cam.projectionMatrixInverse); skyQuad.material.uniforms.uCam.value.copy(cam.matrixWorld); skyQuad.material.uniformsNeedUpdate = true; };
+scene.add(skyQuad);
 let cubeRT = null, cubeCam = null, envRT = null, sector = 0;
 
 function setSector(i) {
@@ -91,7 +100,7 @@ function bakeNebula() {
   cubeCam = new THREE.CubeCamera(0.1, 100, cubeRT);
   nebulaMat.uniforms.uEnv.value = 0;
   cubeCam.update(renderer, bakeScene);
-  scene.background = cubeRT.texture;
+  skyQuad.material.uniforms.uSky.value = cubeRT.texture;
   nebulaMat.uniforms.uEnv.value = 1;                      // reflets : même palette, sources élargies
   const small = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType, generateMipmaps: false, depthBuffer: false });
   new THREE.CubeCamera(0.1, 100, small).update(renderer, bakeScene);
