@@ -157,12 +157,12 @@ const cloudBakeMat = new THREE.ShaderMaterial({
         vec3 c = vec3(cos(la)*cos(lo), sin(la), cos(la)*sin(lo)); float R = .16 + .22*hash(vec3(f,2.,9.)), d = length(p - c)/R;
         if (d < 1.) { float a = (1.-d)*(1.-d)*4.6*sign(la), ca = cos(a), sa = sin(a); p = p*ca + cross(c, p)*sa + c*dot(c,p)*(1.-ca); }
       }
-      vec3 q = p*vec3(1.,1.9,1.); vec3 w = vec3(fbmN(q*2.1 + 4., 5), fbmN(q*2.1 + 9., 5), fbmN(q*2.1 + 14., 5)) - .5;
-      float big = fbmN(q*1.7 + w*1.8 + 31., 6), mid = fbm(q*5. + w*3.4 + 7.), fine = fbm(q*17. + w*6.);
-      float itcz = exp(-p.y*p.y*60.)*.10, belt = .06*sin(abs(p.y)*9. - .6);
-      float c = smoothstep(.47,.70, big*.62 + mid*.34 + itcz + belt + (fine-.5)*.20);
-      float wisp = smoothstep(.50,.80, mid*.55 + fine*.45)*.42;
-      gl_FragColor = vec4(clamp(c*(.72 + .5*fine) + wisp*(1.-c), 0., 1.), 0., 0., 1.);
+      vec3 q = p*vec3(1.,1.55,1.);                                             // l'air est brassé d'échelle en échelle : les bancs s'étirent en filaments
+      for (int k=0;k<5;k++) { float f = 1.5*pow(2.05, float(k)); vec3 n = vec3(noise(q*f + 4.), noise(q*f + 19.), noise(q*f + 34.)) - .5; q += cross(n, normalize(p))*(.46/f) + n*(.16/f); }
+      float big = fbmN(q*1.55 + 31., 4), streak = fbmN(q*vec3(4.2,8.5,4.2) + 7., 6), puff = fbmN(q*26., 5), itcz = exp(-p.y*p.y*70.)*.09, belt = .055*sin(abs(p.y)*9. - .6);
+      float d = big*.66 + streak*.34 + itcz + belt - .487, c = clamp(d*2.9, 0., 1.); c = c*c*(3. - 2.*c)*(.55 + .72*puff);
+      float veil = smoothstep(.50,.86, streak*.8 + big*.3)*.34*(.5 + puff), cum = smoothstep(.55,.72, puff)*smoothstep(-.10,.03, d)*(1. - c)*.55;         // voile d'altitude, champs de cumulus
+      gl_FragColor = vec4(clamp(c + veil*(1. - c) + cum, 0., 1.), 0., 0., 1.);
     }`
 });
 function bakeTarget(w, h, opts = {}) {
@@ -239,7 +239,7 @@ function planetMaterial(def, sunDir) {
           float cl = max(length(vObj.xz), .15); sd.x /= cl*6.2831853; sd.y /= 3.14159265;
           cov = texture2D(uCloud, cu).r; shade = 1. - .72*uCloudAmt*smoothstep(.12,.8, texture2D(uCloud, cu + sd*.012).r)*smoothstep(0.,.2,nl0);
           float ahead = texture2D(uCloud, cu + sd*.0045).r; cTop = clamp(1. + (cov - ahead)*2.2, .35, 1.5);
-          if (px < .012) { float dn = noise(q*150.)*.5 + noise(q*420.)*.5; cov = clamp(cov + (dn-.5)*.5*(1.-smoothstep(.002,.012,px))*smoothstep(.05,.5,cov), 0., 1.); }
+          if (px < .012) { float dn = noise(q*70.)*.50 + noise(q*165. + 5.)*.30 + noise(q*380.)*.20; cov = clamp(cov + (dn - .5)*.85*sqrt(max(cov, 0.))*(1. - smoothstep(.003,.012,px)), 0., 1.); }
           cov *= uCloudAmt;
         }
         if (dot(uRingN,uRingN) > .5) { vec3 P = vW - uCenter; float dn = dot(uSun, uRingN), k = -dot(P, uRingN)/(abs(dn) < 1e-3 ? 1e-3 : dn); if (k > 0.) shade *= 1. - .82*ringDensity(length(P + uSun*k)/uR); }
@@ -252,13 +252,13 @@ function planetMaterial(def, sunDir) {
         }
         float night = 1. - smoothstep(-.16,.10,nl0);
         if (uType == 0) { float pulse = .8 + .35*noise(q*14. + uTime*.35); col += mix(vec3(1.4,.13,.012), vec3(2.9,.80,.10), t.a*t.a)*t.a*t.a*pulse*1.25; }
-        else if (uType == 1) col += vec3(1.,.62,.27)*t.a*t.a*night*2.6;
+        else if (uType == 1) { float on = 1. - smoothstep(.0015,.006,px), dt = smoothstep(.60,.80, noise(q*520.))*2.6 + smoothstep(.62,.85, noise(q*1300.))*2. + .10; col += mix(vec3(1.,.62,.27), vec3(1.,.78,.52), noise(q*60.))*t.a*t.a*night*2.4*mix(1., dt, on); }        // de près, les villes se résolvent en points
         else if (uType == 6) col += vec3(.35,1.,.95)*t.a*t.a*night*2.4;
         else if (uType == 3) col += vec3(.02,.20,.34)*t.a*.22*night;
         else if (uType == 7) col += mix(vec3(.10,1.,.78), vec3(1.,.18,1.3), smoothstep(.3,.7,noise(q*5.)))*t.a*t.a*(.25 + 1.5*night)*(.85 + .25*sin(uTime*.8 + q.x*30.));
         if (uCloudAmt > 0.) {
           vec3 cc = vec3(.86,.88,.92)*(sunT*max(nl0,0.)*smoothstep(-.1,.15,nl0)*cTop*1.7 + amb*3.);
-          col = mix(col, cc, smoothstep(.02,.95,cov)*.96);
+          col = mix(col, cc, 1. - exp(-cov*cov*3.4 - cov*.55));
         }
         if (uAir > 0.) {                                                    // voile d'air : d'autant plus épais que l'on regarde de biais
           float mu = max(dot(N,v), 0.), path = 1./(mu + .13*exp(-mu*4.) + .04), tau = .045*path;

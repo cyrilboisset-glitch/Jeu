@@ -596,6 +596,7 @@ function applyQuality() {
   dust.geometry.instanceCount = Q.dust;
   buildComposer();
   resize();
+  bakeFire();
   bakeNebula();
   bakePlanets([...planetObjs, ...moonObjs]);
   lastRockBuild.set(1e9, 0, 0);
