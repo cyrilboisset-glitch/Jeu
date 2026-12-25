@@ -202,6 +202,7 @@ function explode(pos, scale = 1, main = true) {
     fx.flash = Math.min(.45, fx.flash + .09 * scale * near);
     fx.flashColor.set(1, .55, .3);
     fx.aberr = Math.min(1, fx.aberr + .3 * scale);
+    if (fx.boom > 120) lightFlash(1, boomLight.position, 1, .5, .2, fx.boom, 6);
     boomLight.position.copy(pos); fx.boom = 340 * scale;
   } else if (fx.boom < 170 * scale) { boomLight.position.copy(pos); fx.boom = 170 * scale; }
 }
@@ -225,6 +226,6 @@ function updateExplosions(dt) {
   });
   updateDebris(dt);
   streakClock.value += dt; streakMesh.visible = streakClock.value < streakEnd; streakMesh.material.uniforms.uG.value = env === 'surface' ? 22 : 0;
-  boomLight.intensity = fx.boom;
+  boomLight.intensity = fx.boom; updateFlashLights(dt);
   fx.boom *= Math.exp(-6 * dt);
 }

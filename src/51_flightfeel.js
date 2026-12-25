@@ -100,3 +100,19 @@ function watchFluidity(fps) {                                        // appelé 
 }
 const minScale = () => lite.level >= 3 ? .45 : .6;
 function tickLite() { if (lite.level >= 2) renderer.shadowMap.needsUpdate = ++lite.frame % 3 === 0; }
+
+/* ---------- Coque touchée : fumée, flammèches et arcs électriques suivent l'état réel du vaisseau ---------- */
+const woundSpots = [new V3(-1.5, .35, .4), new V3(1.2, .3, 1.6), new V3(.3, .6, -.6)], woundP = new V3();
+function updateWounds(dt) {
+  const h = player.alive ? player.hull / ST.hull : 0, want = clamp((.8 - h) / .62, 0, 1);
+  playerHurt.value = damp(playerHurt.value, want, want > playerHurt.value ? 5 : 1.4, dt);
+  if (!player.alive || h > .6 || mode !== 'flight' || settings.view === 'cockpit') return;
+  const n = h < .25 ? 3 : h < .42 ? 2 : 1, back = tmp.set(0, 0, 1).applyQuaternion(player.q);
+  for (let i = 0; i < n; i++) {
+    woundP.copy(woundSpots[i]).applyQuaternion(shipBody.quaternion).applyQuaternion(player.q).add(player.pos);
+    const vx = player.vel.x * .72 + back.x * 5, vy = player.vel.y * .72 + back.y * 5, vz = player.vel.z * .72 + back.z * 5, w = 1 - h;
+    if (Math.random() < dt * 34) { const g = rand(.05, .11); exhaust.spawn(woundP.x, woundP.y, woundP.z, vx + rand(-2, 2), vy + rand(-1, 3), vz + rand(-2, 2), rand(.6, 1.3), rand(.7, 1.6), g, g, g * 1.1, .6); }
+    if (h < .42 && Math.random() < dt * 26) exhaust.spawn(woundP.x, woundP.y, woundP.z, vx + rand(-1, 1), vy + rand(-1, 1), vz + rand(-1, 1), rand(.14, .35), rand(.3, .6), 1.1, .42, .08, 1);
+    if (Math.random() < dt * w * 2.2) { for (let k = 0; k < 7; k++) sparks.spawn(woundP.x, woundP.y, woundP.z, player.vel.x + rand(-9, 9), player.vel.y + rand(-4, 11), player.vel.z + rand(-9, 9), rand(.2, .55), rand(.03, .07), .7, 1.3, 2.4, 1); lightFlash(0, woundP, .5, .8, 1, 26, 14); }
+  }
+}

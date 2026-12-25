@@ -63,7 +63,7 @@ function buildRocks(center) {
       const mx = (cx + .5) * CELL, mz = (cz + .5) * CELL;
       if (Math.abs(Math.hypot(mx, mz) - BELT.r) > BELT.width / 2) continue;
       if (tmp.set(mx, (cy + .5) * CELL, mz).distanceToSquared(center) > ROCK_VIEW * ROCK_VIEW) continue;
-      const r = seeded(cellHash(cx, cy, cz)), count = Math.floor(r() * 2.7);
+      const r = seeded(cellHash(cx, cy, cz)), count = Math.floor(r() * 4.6);
       for (let i = 0; i < count; i++) {
         const p = new V3((cx + r()) * CELL, (cy + r()) * CELL, (cz + r()) * CELL);
         const radius = 3 + Math.pow(r(), 3) * 26, roll = r();
@@ -78,12 +78,15 @@ function buildRocks(center) {
     list.sort((a, b) => a.p.distanceToSquared(center) - b.p.distanceToSquared(center));
     list.length = Math.min(list.length, Q.rocks);
   }
+  for (const g of belt.giants) if (g.p.distanceTo(center) < ROCK_VIEW + g.r) list.push(g);
+  for (const g of belt.giants) for (let i = list.length - 1; i >= 0; i--) if (list[i] !== g && list[i].p.distanceTo(g.p) < g.r + list[i].r * .6) list.splice(i, 1);
   rocks = list;
 }
 function updateRocks(dt, center) {
   if (center.distanceToSquared(lastRockBuild) > 90 * 90) buildRocks(center);
   for (const k in rockMeshes) for (const m of rockMeshes[k]) m.count = 0;
   for (const r of rocks) {
+    if (r.giant) continue;
     r.rot.x += r.w.x * dt; r.rot.y += r.w.y * dt; r.rot.z += r.w.z * dt;
     const dist = r.p.distanceTo(center), pair = rockMeshes[r.ore];
     const mesh = dist < r.r * 26 && pair[0].count < pair[0].instanceMatrix.count ? pair[0] : pair[1], i = mesh.count;
@@ -201,7 +204,7 @@ function updateWorld(dt, time, center) {
   updateHero(planetObjs, camera.position);
   for (const p of planetObjs) { p.mat.uniforms.uTime.value = time; p.mat.uniforms.uRot.value = (time * (p.def.type === 'gas' ? .0016 : .0007)) % 1; }
   for (const s of stationObjs) { if (s.model.spinAxis === 'x') s.model.spin.rotation.x = time * .25; else s.model.spin.rotation.y = time * .07; }
-  updateRocks(dt, center);
+  updateBelt(dt, center); updateRocks(dt, center);
   updateTraffic(dt);
   updateMines(dt);
   let n = 0;

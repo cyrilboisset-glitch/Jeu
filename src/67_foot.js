@@ -205,6 +205,7 @@ function footShoot() {
   if (foot.cool > 0) return;
   foot.cool = .17; foot.aimT = 1.6;
   const from = footMuzzle.copy(foot.p).add(tmp.set(.45, 1.35, 0).applyAxisAngle(UP, foot.face)), dir = footAim(from, tmp3);
+  lightFlash(0, tmp4.copy(from).addScaledVector(dir, .9), .35, .85, 1, 30, 15);
   foot.face = Math.atan2(-dir.x, -dir.z);
   hero.aim = .6;
   spawnFootShot(from, dir, false);

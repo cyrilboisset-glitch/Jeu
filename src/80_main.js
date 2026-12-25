@@ -591,6 +591,7 @@ function resize() {
   if (mode === 'map') drawMap();
 }
 function applyQuality() {
+  flashLights[0].visible = settings.quality !== 'low'; flashLights[1].visible = settings.quality === 'ultra';
   shadeSteps.value = Q.shade; plumeSteps.value = Q.shadow ? Q.shadow > 1024 ? 18 : 12 : 8;
   exhaust.limit = Q.exhaust; sparks.limit = Q.sparks; debrisLimit = Q.debris;
   debrisMesh.count = Q.debris; fireSteps.value = Q.fireSteps;
@@ -799,7 +800,7 @@ function boot() {
   requestAnimationFrame(frame);
   setTimeout(warmPrograms, 900);
 }
-if (location.hash.includes('debug')) window.__game = { clearLine, blocked, footShoot, footNade, footDash, crawler, guardian, keyHold: (c, on) => on ? input.keys.add(c) : input.keys.delete(c), raidList, makeContract, withBonus, acceptContract, squad, style, overdrive, drift, camFeel, pace, lite, torpedoes, launchTorpedo, falls, chunkPool, shatter, spawnGroup, settings, watchFluidity, net, coop, netCfg, hurtEnemy, openMulti, closeMulti, get tuto() { return tuto; }, get photo() { return photo; }, tilt, startTuto, openPhoto, closePhoto, dodge, steering, dailyMods, exportData, hurtBoss, killEnemy, SITES, GATES, film, FILMS, playFilm, STORY, startAct2, startNewGamePlus, showEnding, foot, hero, rover, WRECKS, DECKS, ZONES, GATES, WHALES, jellies, patrol, spawnPatrol, repAdd, useAbility, breakSystem, wings,
+if (location.hash.includes('debug')) window.__game = { get ST0() { return ST; }, belt, BELT, clearLine, blocked, footShoot, footNade, footDash, crawler, guardian, keyHold: (c, on) => on ? input.keys.add(c) : input.keys.delete(c), raidList, makeContract, withBonus, acceptContract, squad, style, overdrive, drift, camFeel, pace, lite, torpedoes, launchTorpedo, falls, chunkPool, shatter, spawnGroup, settings, watchFluidity, net, coop, netCfg, hurtEnemy, openMulti, closeMulti, get tuto() { return tuto; }, get photo() { return photo; }, tilt, startTuto, openPhoto, closePhoto, dodge, steering, dailyMods, exportData, hurtBoss, killEnemy, SITES, GATES, film, FILMS, playFilm, STORY, startAct2, startNewGamePlus, showEnding, foot, hero, rover, WRECKS, DECKS, ZONES, GATES, WHALES, jellies, patrol, spawnPatrol, repAdd, useAbility, breakSystem, wings,
   get G() { return G; }, get mode() { return mode; }, get env() { return env; }, get planet() { return planetHere; },
   player, input, RT, enemies, boss, comms, items, chunks, fx, settings, stations: stationObjs, planets: PLANETS,
   spawnEnemy, spawnBoss, renderer, Sound, get rocks() { return rocks; }, get mines() { return mines; }, get lock() { return lockTarget; }, get ally() { return ally; }, get st() { return ST; },

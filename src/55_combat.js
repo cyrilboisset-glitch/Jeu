@@ -272,8 +272,7 @@ function laserHits(L) {
     const reach = r.r + 14;
     if (Math.abs(r.p.x - L.p.x) > reach || Math.abs(r.p.y - L.p.y) > reach || Math.abs(r.p.z - L.p.z) > reach) continue;
     if (!segHit(L.prev, L.p, r.p, r.r * .95)) continue;
-    r.hp -= L.dmg;
-    rockDamage.set(r.id, r.hp);
+    if (!r.giant) { r.hp -= L.dmg; rockDamage.set(r.id, r.hp); }
     if (r.ore === 'cristal') sparkAt(L.p, .2, .8, 1); else sparkAt(L.p, 1, .55, .15, 3);
     Sound.fx.clink();
     if (r.hp <= 0) destroyRock(r);

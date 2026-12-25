@@ -1,8 +1,10 @@
 /* ============================================================ Coques : tôles irrégulières, joints, usure des arêtes, salissures, hublots — calculés dans le shader */
 /* options : dens (échelle des tôles, 0 = aucune), lights (part de hublots éclairés), rim (liseré d'ambiance), flash (couleur d'instance > 1 = impact) */
-function hullShader(mat, { dens = 0, lights = 0, rim = null, flash = false, wear = 1 } = {}) {
+const HURT_NONE = { value: 0 }, playerHurt = { value: 0 };
+function hullShader(mat, { dens = 0, lights = 0, rim = null, flash = false, wear = 1, hurt = null } = {}) {
+  if (hurt) mat.defines = { ...mat.defines, ND_HURT: '' };
   const vol = { uVol: { value: VOL_NONE }, uVolMin: { value: new V3() }, uVolInv: { value: new V3(1, 1, 1) }, uVox: { value: 0 } };
-  const own = { uDens: { value: dens || 1 }, uLights: { value: lights }, uWear: { value: wear }, uRim: { value: rim ? new THREE.Color(...rim) : new THREE.Color(0, 0, 0) } };
+  const own = { uHurt: hurt || HURT_NONE, uDens: { value: dens || 1 }, uLights: { value: lights }, uWear: { value: wear }, uRim: { value: rim ? new THREE.Color(...rim) : new THREE.Color(0, 0, 0) } };
   mat.userData.vol = vol;
   mat.defines = { ...mat.defines, ND_HULL: '' };
   if (dens) mat.defines.ND_PLATES = '';
@@ -20,7 +22,7 @@ function hullShader(mat, { dens = 0, lights = 0, rim = null, flash = false, wear
         vSunO = normalize(uSunW * ndM);`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float uDens, uLights, uWear; uniform vec3 uRim; uniform highp sampler3D tNoise; varying vec3 vObj, vObjN; varying vec2 vPan;
+        uniform float uDens, uLights, uWear, uHurt; uniform vec3 uRim; uniform highp sampler3D tNoise; varying vec3 vObj, vObjN; varying vec2 vPan;
         ${VOL_FRAG}
         float ndH(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y)*q.z); }
         float ndN(vec3 p){ return textureLod(tNoise, p/64., 0.).r; }
@@ -83,7 +85,15 @@ function hullShader(mat, { dens = 0, lights = 0, rim = null, flash = false, wear
         diffuseColor.rgb = mix(diffuseColor.rgb, max(diffuseColor.rgb*1.7, vec3(.34,.35,.38)), ndEdge*.75);
         float ndDirt = smoothstep(.5, .74, ndGrime)*.3 + smoothstep(.55, .8, ndStreak)*.22;
         diffuseColor.rgb *= 1. - ndDirt*uWear;
-        ndRough += ndDirt*.35*uWear - ndEdge*.14 + (ndStreak - .5)*.12; ndMetal += ndEdge*.55;`)
+        ndRough += ndDirt*.35*uWear - ndEdge*.14 + (ndStreak - .5)*.12; ndMetal += ndEdge*.55;
+        #ifdef ND_HURT
+        if (uHurt > .01) {                                                                       // brûlures, tôle arrachée, déchirures encore rouges
+          float hn = ndF(vObj*1.15 + 40.), hf = ndN(vObj*9. + 3.), lim = mix(.86, .40, uHurt), burn = smoothstep(lim, lim + .14, hn + hf*.06);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012,.011,.012)*(.6 + hf), burn*.92); ndRough += burn*.35; ndMetal -= burn*.3;
+          float torn = smoothstep(lim + .12, lim + .16, hn + hf*.10); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.09,.085,.08)*(.3 + 1.2*hf), torn*.8);
+          float vein = 1. - abs(ndN(vObj*3.6 + 11.)*2. - 1.); ndGlow += vec3(2.6,.62,.09)*pow(vein, 14.)*burn*(.35 + .65*hf)*uHurt*2.2;
+        }
+        #endif`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + ndRough, .06, 1.);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = clamp(metalnessFactor + ndMetal, 0., 1.);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -110,7 +120,7 @@ function hullShader(mat, { dens = 0, lights = 0, rim = null, flash = false, wear
           clearcoatSpecularIndirect *= ndAo;
         #endif`);
   };
-  mat.customProgramCacheKey = () => 'nd-hull-5';
+  mat.customProgramCacheKey = () => 'nd-hull-6';
   return mat;
 }
 const addPanelLines = (mat, dens = 1, lights = 0) => hullShader(mat, { dens, lights });

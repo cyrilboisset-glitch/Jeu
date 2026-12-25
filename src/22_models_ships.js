@@ -3,15 +3,15 @@ const v3 = (x, y, z) => new V3(x, y, z);
 const PART_KEYS = ['hull', 'armor', 'accent', 'dark', 'glass', 'cyan', 'magenta', 'orange', 'screen', 'glow', 'white'];
 const emptyParts = () => Object.fromEntries(PART_KEYS.map(k => [k, []]));
 
-function assembleShip(parts, paint) {
+function assembleShip(parts, paint, hurt = null) {
   const ship = new THREE.Group(), mats = {}, solids = [];
   const std = o => new THREE.MeshStandardMaterial(o);
   const neon = c => new THREE.MeshBasicMaterial({ color: new THREE.Color(...c) });
   const make = {
-    hull:    () => hullShader(new THREE.MeshPhysicalMaterial({ color: paint.hull, metalness: .3, roughness: .5, clearcoat: .35, clearcoatRoughness: .28, envMapIntensity: 1.25 }), { dens: 1.05, lights: .02 }),
-    armor:   () => hullShader(new THREE.MeshPhysicalMaterial({ color: paint.armor, metalness: .18, roughness: .42, clearcoat: .45, clearcoatRoughness: .22, envMapIntensity: 1.2 }), { dens: 1.35 }),
-    accent:  () => hullShader(new THREE.MeshPhysicalMaterial({ color: paint.accent, metalness: .22, roughness: .38, clearcoat: .6, clearcoatRoughness: .18, envMapIntensity: 1.2 }), { dens: 1.5 }),
-    dark:    () => hullShader(std({ color: 0x14161b, metalness: .82, roughness: .42, envMapIntensity: 1.3 }), { wear: .7 }),
+    hull:    () => hullShader(new THREE.MeshPhysicalMaterial({ color: paint.hull, metalness: .3, roughness: .5, clearcoat: .35, clearcoatRoughness: .28, envMapIntensity: 1.25 }), { dens: 1.05, lights: .02, hurt }),
+    armor:   () => hullShader(new THREE.MeshPhysicalMaterial({ color: paint.armor, metalness: .18, roughness: .42, clearcoat: .45, clearcoatRoughness: .22, envMapIntensity: 1.2 }), { dens: 1.35, hurt }),
+    accent:  () => hullShader(new THREE.MeshPhysicalMaterial({ color: paint.accent, metalness: .22, roughness: .38, clearcoat: .6, clearcoatRoughness: .18, envMapIntensity: 1.2 }), { dens: 1.5, hurt }),
+    dark:    () => hullShader(std({ color: 0x14161b, metalness: .82, roughness: .42, envMapIntensity: 1.3 }), { wear: .7, hurt }),
     glass:   () => std({ color: 0x05080c, metalness: .95, roughness: .04, envMapIntensity: 3, transparent: true, opacity: .82, depthWrite: false }),
     cyan:    () => neon(paint.neon.map(v => v * .5)),
     magenta: () => neon(paint.neon2.map(v => v * .5)),

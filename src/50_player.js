@@ -255,7 +255,7 @@ function drawShip(dt, time) {
   const thrust = mode === 'flight' ? (player.boosting ? 1 : player.cruise === 'on' ? 1 : player.throttle) : mode === 'landed' ? .03 : .45;
   const boost = player.cruise === 'on' || player.boosting || drift.kick > 0 ? 1 : 0;
   updateFlames(time, thrust, damp(flameMat.uniforms.uBoost.value, boost, 5, dt));
-  updateRig(dt, time);
+  updateRig(dt, time); updateWounds(dt);
   if (mode !== 'landed' && shipBody.visible) emitExhaust(dt, boost, player.cruise === 'on' ? tmp4.set(0, 0, 0).copy(player.vel) : player.vel);
 }
 const camQ = new Quat();

@@ -154,7 +154,7 @@ function buildStationDeck(stationId) {
   /* le vaisseau du joueur, garé sur son aire */
   const paintDef = paintFor(G.paint), model = SHIP_MODELS[G.ship];
   const ship = new THREE.Group();
-  ship.add(assembleShip(model.build(), paintDef), assembleShip(shipAttachments(model, G.up), paintDef));
+  ship.add(assembleShip(model.build(), paintDef, playerHurt), assembleShip(shipAttachments(model, G.up), paintDef, playerHurt));
   ship.scale.setScalar(model.scale * 1.15);
   ship.position.set(sx, 2.3, sz); ship.rotation.y = -.75;
   group.add(ship);

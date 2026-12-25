@@ -67,8 +67,10 @@ function muzzleFlash(index, color) {
   const f = rig.flashes[index];
   if (!f) return;
   f.t = .07;
-  f.m.material.uniforms.uColor.value.set(color);
+  const c = f.m.material.uniforms.uColor.value.set(color);
+  lightFlash(0, muzzlePos.set(0, 1.1, -4.6).applyQuaternion(shipBody.quaternion).applyQuaternion(player.q).add(player.pos), c.r, c.g, c.b, 60, 20);
 }
+const muzzlePos = new V3();
 function resetTrails() { rig.last.set(1e9, 0, 0); }
 
 function updateRig(dt, time) {

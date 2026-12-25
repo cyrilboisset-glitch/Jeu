@@ -54,7 +54,7 @@ function buildPlayerShip(id, up, paintId = 'origine') {
   shipParts = []; flames = [];
   shipDef = SHIP_MODELS[id];
   const paintDef = PAINTS.find(x => x.id === paintId) || PAINTS[0];
-  const hull = assembleShip(shipDef.build(), paintDef), extra = assembleShip(shipAttachments(shipDef, up), paintDef);
+  const hull = assembleShip(shipDef.build(), paintDef, playerHurt), extra = assembleShip(shipAttachments(shipDef, up), paintDef, playerHurt);
   const moving = buildRig(shipDef, paintDef, hull.userData.mats);
   const engines = new THREE.Group();
   shipDef.engines.forEach((e, i) => {

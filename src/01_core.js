@@ -48,9 +48,9 @@ const vibrate = pattern => { try { navigator.vibrate?.(pattern); } catch { /* no
 
 /* ============================================================ Qualité et réglages */
 const QUALITY = {
-  low:    { dpr: 1.0, msaa: 0, bloom: 0.5, shade: 0, rays: 0, stars: 3000, dust: 220, nebula: 512,  planet: 512,  hero: 1024, rocks: 150, debris: 90,  fire: 2, fireSteps: 6, sparks: 900,  exhaust: 240, terrain: 120, props: .4, shadow: 0 },
-  medium: { dpr: 1.5, msaa: 0, bloom: 0.6, shade: 7, rays: 8, stars: 6000, dust: 420, nebula: 1024, planet: 1024, hero: 2048, rocks: 260, debris: 180, fire: 3, fireSteps: 9, sparks: 1800, exhaust: 420, terrain: 190, props: .75, shadow: 1024 },
-  ultra:  { dpr: 2.0, msaa: 4, bloom: 0.8, shade: 12, rays: 16, stars: 11000, dust: 700, nebula: 1536, planet: 1024, hero: 4096, rocks: 420, debris: 300, fire: 4, fireSteps: 14, sparks: 3200, exhaust: 700, terrain: 260, props: 1, shadow: 2048 }
+  low:    { dpr: 1.0, msaa: 0, bloom: 0.5, shade: 0, rays: 0, stars: 3000, dust: 220, nebula: 512,  planet: 512,  hero: 1024, rocks: 190, debris: 90,  fire: 2, fireSteps: 6, sparks: 900,  exhaust: 240, terrain: 120, props: .4, shadow: 0 },
+  medium: { dpr: 1.5, msaa: 0, bloom: 0.6, shade: 7, rays: 8, stars: 6000, dust: 420, nebula: 1024, planet: 1024, hero: 2048, rocks: 360, debris: 180, fire: 3, fireSteps: 9, sparks: 1800, exhaust: 420, terrain: 190, props: .75, shadow: 1024 },
+  ultra:  { dpr: 2.0, msaa: 4, bloom: 0.8, shade: 12, rays: 16, stars: 11000, dust: 700, nebula: 1536, planet: 1024, hero: 4096, rocks: 620, debris: 300, fire: 4, fireSteps: 14, sparks: 3200, exhaust: 700, terrain: 260, props: 1, shadow: 2048 }
 };
 const MAX = QUALITY.ultra;
 const settings = {
@@ -79,6 +79,7 @@ const camera = new THREE.PerspectiveCamera(62, 1, 1, 200000);
 /* Une seule source franche : le soleil. Le reste est de la lumière renvoyée par la planète voisine et par la nébuleuse. */
 const sunDirW = { value: new V3(0, 0, 1) };                                         // direction du soleil, partagée avec les ombres douces
 const shadeSteps = { value: 0 };
+const beltHaze = { value: new THREE.Vector4(.34, .215, .135, 0) };                 // poussière de la Ceinture : couleur, présence autour de la caméra
 const sunLight = new THREE.DirectionalLight(0xffe0bd, 3.6);
 const rimLight = new THREE.DirectionalLight(0xff2fbf, .2);
 rimLight.position.set(-1, -0.2, -0.4);
@@ -88,6 +89,13 @@ const spaceAmbient = new THREE.AmbientLight(0x22304c, .55);
 scene.add(sunLight, rimLight, fillLight, spaceAmbient);
 const boomLight = new THREE.PointLight(0xff8a30, 0, 140, 1.4);     // toujours présente : évite les recompilations
 actors.add(boomLight);
+/* éclairs de tir et d'impact : une réserve fixe de lampes, dont le nombre ne dépend que de la qualité */
+const flashLights = [[90, 1.5], [120, 1.5]].map(([reach, decay]) => { const l = new THREE.PointLight(0xffffff, 0, reach, decay); l.userData.fade = 18; actors.add(l); return l; });
+function lightFlash(i, pos, r, g, b, power, fade = 18) {
+  const l = flashLights[i]; if (!l.visible || l.intensity > power) return;
+  l.position.copy(pos); l.color.setRGB(r, g, b); l.intensity = power; l.userData.fade = fade;
+}
+function updateFlashLights(dt) { for (const l of flashLights) l.intensity = l.intensity < .5 ? 0 : l.intensity * Math.exp(-l.userData.fade * dt); }
 
 const tmp = new V3(), tmp2 = new V3(), tmp3 = new V3(), tmp4 = new V3();
 const tmpQ = new Quat(), tmpQ2 = new Quat(), tmpM = new THREE.Matrix4();

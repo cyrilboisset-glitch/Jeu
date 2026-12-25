@@ -179,12 +179,13 @@ function rockGeometry(detail, seed, { craters = 9, shape = .5, flat = 1 } = {}) 
   return g;
 }
 /* minéral : grain fin calculé dans le shader ; « vein » = filons lumineux, aCry = cristaux */
-function rockMaterial({ color = 0x6a625c, dust = 0x9a8d80, vein = null, freq = 1, crystal = false } = {}) {
+function rockMaterial({ color = 0x6a625c, dust = 0x9a8d80, vein = null, freq = 1, crystal = false, big = false } = {}) {
   const m = new THREE.MeshStandardMaterial({ color, roughness: .95, metalness: .04, envMapIntensity: .35 });
   if (vein) m.defines = { ...m.defines, ND_VEIN: '' };
+  if (big) m.defines = { ...m.defines, ND_BIG: '' };
   if (crystal) m.defines = { ...m.defines, ND_CRY: '' };
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { uVein: { value: new THREE.Color(...(vein || [0, 0, 0])) }, uDust: { value: new THREE.Color(dust) }, uFreq: { value: freq }, tNoise: noiseTex });
+    Object.assign(sh.uniforms, { uVein: { value: new THREE.Color(...(vein || [0, 0, 0])) }, uDust: { value: new THREE.Color(dust) }, uFreq: { value: freq }, tNoise: noiseTex, uHaze: beltHaze, uSunW: sunDirW });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
       varying vec3 vObj; varying float vCry; varying vec3 vSeed;
       #ifdef ND_CRY
@@ -198,7 +199,7 @@ function rockMaterial({ color = 0x6a625c, dust = 0x9a8d80, vein = null, freq = 1
           vObj *= pow(length(instanceMatrix[0].xyz), .75)*.35 + .3; vSeed = fract(instanceMatrix[3].xyz*.0137)*17.;
         #endif`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        uniform vec3 uVein, uDust; uniform float uFreq; uniform highp sampler3D tNoise; varying vec3 vObj, vSeed; varying float vCry;
+        uniform vec3 uVein, uDust; uniform float uFreq; uniform vec4 uHaze; uniform vec3 uSunW; uniform highp sampler3D tNoise; varying vec3 vObj, vSeed; varying float vCry;
         float rkN(vec3 p){ return texture(tNoise, p/64.).r; }
         float rkH(vec3 p){ return rkN(p*2.1)*.5 + (1.-abs(rkN(p*4.7)*2.-1.))*.26 + rkN(p*11.)*.15 + rkN(p*27.)*.07; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -206,6 +207,10 @@ function rockMaterial({ color = 0x6a625c, dust = 0x9a8d80, vein = null, freq = 1
         vec3 rkG = vec3(rkH(rkP + vec3(rkE,0.,0.)), rkH(rkP + vec3(0.,rkE,0.)), rkH(rkP + vec3(0.,0.,rkE))) - rk0; rkG /= rkE;
         float rkCav = smoothstep(.36, .62, rk0), rkT = rkN(rkP*1.1 + 7.);
         diffuseColor.rgb = mix(diffuseColor.rgb*.42, mix(diffuseColor.rgb, uDust, smoothstep(.45,.75,rkT)*.8), rkCav);
+        #ifdef ND_BIG                                                                          // strates, coulées de poussière, éboulis fins
+          float rkS = rkN(vec3(rkP.x*.16, rkP.y*1.5 + rkN(rkP*.22)*5., rkP.z*.16)), rkM = rkN(rkP*.19 + 3.);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uDust*.42, .55)*(.50 + .85*rkS)*mix(vec3(.72,.70,.74), vec3(1.16,1.0,.86), smoothstep(.35,.65,rkM)); diffuseColor.rgb *= .62 + .75*rkN(rkP*31.);
+        #endif
         diffuseColor.rgb *= .8 + .4*rkN(rkP*19.);
         diffuseColor.rgb = mix(diffuseColor.rgb, uVein*.12, vCry);`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .12, vCry);')
@@ -220,8 +225,11 @@ function rockMaterial({ color = 0x6a625c, dust = 0x9a8d80, vein = null, freq = 1
           float rkF = 1. - abs(dot(normal, normalize(vViewPosition)));
           totalEmissiveRadiance += uVein*vCry*(.10 + .75*rkF*rkF + .25*rkN(rkP*5.));
         #endif`)
-      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .35 + .65*rkCav; reflectedLight.indirectSpecular *= rkCav;');
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .35 + .65*rkCav; reflectedLight.indirectSpecular *= rkCav;')
+      .replace('#include <opaque_fragment>', `{ float hd = length(vViewPosition), hp = max(dot(-normalize(vViewPosition), normalize((viewMatrix*vec4(uSunW,0.)).xyz)), 0.);
+        outgoingLight = mix(outgoingLight, uHaze.rgb*(.26 + 1.0*pow(hp, 9.)), (1. - exp(-hd*.00024))*uHaze.a); }
+      #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'nd-rock-2';
+  m.customProgramCacheKey = () => 'nd-rock-4';
   return m;
 }
