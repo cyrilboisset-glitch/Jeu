@@ -36,8 +36,7 @@ function grazeBolt(b) {                    // tir évité de justesse pendant un
   Sound.fx.perfect();
   note('perfect');
 }
-function tapDodge(code, dir) {             // double pression sur une direction
-  const now = performance.now();
+function tapDodge(code, dir, now) {        // double pression sur une direction, à l'heure de la touche : une image lente ne la fait pas rater
   if (now - (dodge.tap[code] || 0) < 260) { tryDodge(dir); dodge.tap[code] = 0; }
   else dodge.tap[code] = now;
 }

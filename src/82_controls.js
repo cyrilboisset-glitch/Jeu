@@ -44,8 +44,8 @@ addEventListener('keydown', e => {
   else if (key === 'v' && mode === 'flight') cycleView();
   else if (key === 'i') { if (mode === 'pilot') closePilot(); else openPilot(); }
   else if (key === 'escape') { if (mode === 'pilot') closePilot(); else if (admire) setAdmire(false); }
-  if (e.code === 'KeyA' || e.code === 'ArrowLeft') tapDodge(e.code, -1);
-  if (e.code === 'KeyD' || e.code === 'ArrowRight') tapDodge(e.code, 1);
+  if (e.code === 'KeyA' || e.code === 'ArrowLeft') tapDodge(e.code, -1, e.timeStamp);
+  if (e.code === 'KeyD' || e.code === 'ArrowRight') tapDodge(e.code, 1, e.timeStamp);
 });
 $('btndodge').addEventListener('pointerdown', e => { e.preventDefault(); Sound.init(); tryDodge(0); });
 $('btnweapon').addEventListener('pointerdown', e => { e.preventDefault(); Sound.init(); cycleWeapon(); });

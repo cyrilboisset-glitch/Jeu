@@ -774,6 +774,11 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /* ============================================================ Démarrage */
+/* prépare en arrière-plan les programmes de tout ce qui n'est pas encore à l'image (second système, boss, épaves…) : pas de gel à leur première apparition */
+function warmPrograms() {
+  const rt = renderer.getRenderTarget(); renderer.setRenderTarget(composer.renderTarget1);
+  renderer.compileAsync(scene, camera).catch(() => {}); renderer.setRenderTarget(rt);
+}
 function boot() {
   G = newGame();                          // tous les modules sont chargés : la partie vierge est complète
   setSector(0);
@@ -787,6 +792,7 @@ function boot() {
   setTimeout(() => $('loading').remove(), 700);
   last = performance.now();
   requestAnimationFrame(frame);
+  setTimeout(warmPrograms, 900);
 }
 if (location.hash.includes('debug')) window.__game = { net, coop, netCfg, hurtEnemy, openMulti, closeMulti, get tuto() { return tuto; }, get photo() { return photo; }, tilt, startTuto, openPhoto, closePhoto, dodge, steering, dailyMods, exportData, hurtBoss, killEnemy, SITES, GATES, film, FILMS, playFilm, STORY, startAct2, startNewGamePlus, showEnding, foot, hero, rover, WRECKS, DECKS, ZONES, GATES, WHALES, jellies, patrol, spawnPatrol, repAdd, useAbility, breakSystem, wings,
   get G() { return G; }, get mode() { return mode; }, get env() { return env; }, get planet() { return planetHere; },

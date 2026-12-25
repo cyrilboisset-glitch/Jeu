@@ -15,15 +15,20 @@ const surfaceBakeMat = new THREE.ShaderMaterial({
     varying vec2 vUv; uniform int uType; uniform float uSeed; ${NOISE}
     float fbH(vec3 p, int n){ float a = .5, s = 0.; for(int i=0;i<n;i++){ s += a*(i < 4 ? noiseHQ(p) : noise(p)); p = p*2.03 + vec3(1.7,9.2,3.1); a *= .5; } return s; }
     float rdH(vec3 p, int n){ float a = .5, s = 0., w = 1.; for(int i=0;i<n;i++){ float r = 1. - abs((i < 3 ? noiseHQ(p) : noise(p))*2.-1.); r *= r*w; s += a*r; w = clamp(r*2.2, 0., 1.); p = p*2.07 + vec3(3.7,1.2,7.1); a *= .5; } return s; }
-    // cratères : cuvette, rempart et éjectas clairs
+    // cratères : petits en cuvette ; grands à fond plat, piton central et parois en gradins ; rempart irrégulier, éjectas clairs
     vec2 craters(vec3 p, float f, float keep){
       vec3 q = p*f, id = floor(q); float h = 0., ray = 0.;
       for (int x=-1;x<=1;x++) for (int y=-1;y<=1;y++) for (int z=-1;z<=1;z++) {
         vec3 c = id + vec3(x,y,z); float k = hash(c + 3.3);
         if (k > keep) continue;
         vec3 o = c + .5 + (vec3(hash(c+1.), hash(c+2.), hash(c+5.)) - .5)*.8; float r = .16 + .34*pow(hash(c+9.), 2.5);
-        float d = length(q - o)/r;
-        h += (d < 1. ? (d*d - 1.)*.85 + .22 : .22*exp(-(d-1.)*5.)) * r * step(d, 2.4);
+        vec3 e = (q - o)/r; float d = length(e); if (d > 4.) continue;
+        if (d < 2.6) {
+          float big = smoothstep(.20, .34, r), n = noise(e*1.6 + c)*.65 + noise(e*4.3 + c*1.7)*.35; d *= 1. + (n - .5)*mix(.16, .42, big);
+          float wall = smoothstep(.56, 1.02, d + sin(d*38. + n*7.)*.022*big), bowl = min(d*d - 1., 0.)*.85, flat_ = -.50*(1. - wall) + (n - .5)*.05*(1. - wall) + .30*exp(-d*d*42.)*(.6 + n*.8);
+          float rim = d < 1. ? exp(-(1.-d)*(1.-d)*70.) : exp(-(d-1.)*4.2)*(.75 + .5*n);
+          h += (mix(bowl, flat_, big) + mix(.22, .17, big)*rim)*r*mix(1., .72, big)*smoothstep(2.6, 2.1, d);
+        }
         if (k < keep*.16) ray += exp(-max(d-1.,0.)*1.1)*(.4 + .6*noise(normalize(q-o)*9. + c))*step(d, 4.)*.5;
       }
       return vec2(h, ray);

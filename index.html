@@ -484,7 +484,7 @@
   #pause, #dead, #choice, #ending, #help, #perks, #arenaover, #keys, #saves, #multi { background:radial-gradient(circle at 50% 40%, rgba(10,15,24,.72), rgba(2,4,8,.94)); }
   #multi, #keys, #saves { background:radial-gradient(circle at 50% 40%, rgba(10,15,24,.95), rgba(2,4,8,.985)); }
   #title { background:linear-gradient(rgba(0,0,4,.42), transparent 34%, transparent 46%, rgba(0,0,4,.82) 86%); }
-  #title .tag { font-size:16px; color:#d6e6ee; font-weight:500; }
+  #title .tag { font-size:16px; color:#f1f8fc; font-weight:600; padding:9px 40px; background:radial-gradient(closest-side, rgba(3,7,13,.82), rgba(3,7,13,.6) 55%, transparent); text-shadow:0 0 6px #03070d, 0 1px 3px #03070d; }
   .opts button { font-size:13px; padding:8px 13px; min-height:36px; } .story { font-size:16px; line-height:1.65; color:#dbe7ed; } .choices button { font-size:15px; font-weight:500; border-radius:14px; } .choices button b { font-size:16px; }
   .card { border:1px solid var(--line); border-radius:12px; background:rgba(18,26,36,.62); padding:13px 15px; }
   .card h3 { font-size:15px; } .card h3 em { font-size:14px; font-weight:600; } .card p { font-size:13.5px; color:#b7c9d3; } .card .foot { font-size:12.5px; color:var(--mut); } .card button { font-size:13px; min-height:36px; padding:8px 14px; }
@@ -2815,15 +2815,20 @@ const surfaceBakeMat = new THREE.ShaderMaterial({
     varying vec2 vUv; uniform int uType; uniform float uSeed; ${NOISE}
     float fbH(vec3 p, int n){ float a = .5, s = 0.; for(int i=0;i<n;i++){ s += a*(i < 4 ? noiseHQ(p) : noise(p)); p = p*2.03 + vec3(1.7,9.2,3.1); a *= .5; } return s; }
     float rdH(vec3 p, int n){ float a = .5, s = 0., w = 1.; for(int i=0;i<n;i++){ float r = 1. - abs((i < 3 ? noiseHQ(p) : noise(p))*2.-1.); r *= r*w; s += a*r; w = clamp(r*2.2, 0., 1.); p = p*2.07 + vec3(3.7,1.2,7.1); a *= .5; } return s; }
-    // cratères : cuvette, rempart et éjectas clairs
+    // cratères : petits en cuvette ; grands à fond plat, piton central et parois en gradins ; rempart irrégulier, éjectas clairs
     vec2 craters(vec3 p, float f, float keep){
       vec3 q = p*f, id = floor(q); float h = 0., ray = 0.;
       for (int x=-1;x<=1;x++) for (int y=-1;y<=1;y++) for (int z=-1;z<=1;z++) {
         vec3 c = id + vec3(x,y,z); float k = hash(c + 3.3);
         if (k > keep) continue;
         vec3 o = c + .5 + (vec3(hash(c+1.), hash(c+2.), hash(c+5.)) - .5)*.8; float r = .16 + .34*pow(hash(c+9.), 2.5);
-        float d = length(q - o)/r;
-        h += (d < 1. ? (d*d - 1.)*.85 + .22 : .22*exp(-(d-1.)*5.)) * r * step(d, 2.4);
+        vec3 e = (q - o)/r; float d = length(e); if (d > 4.) continue;
+        if (d < 2.6) {
+          float big = smoothstep(.20, .34, r), n = noise(e*1.6 + c)*.65 + noise(e*4.3 + c*1.7)*.35; d *= 1. + (n - .5)*mix(.16, .42, big);
+          float wall = smoothstep(.56, 1.02, d + sin(d*38. + n*7.)*.022*big), bowl = min(d*d - 1., 0.)*.85, flat_ = -.50*(1. - wall) + (n - .5)*.05*(1. - wall) + .30*exp(-d*d*42.)*(.6 + n*.8);
+          float rim = d < 1. ? exp(-(1.-d)*(1.-d)*70.) : exp(-(d-1.)*4.2)*(.75 + .5*n);
+          h += (mix(bowl, flat_, big) + mix(.22, .17, big)*rim)*r*mix(1., .72, big)*smoothstep(2.6, 2.1, d);
+        }
         if (k < keep*.16) ray += exp(-max(d-1.,0.)*1.1)*(.4 + .6*noise(normalize(q-o)*9. + c))*step(d, 4.)*.5;
       }
       return vec2(h, ray);
@@ -8947,8 +8952,7 @@ function grazeBolt(b) {                    // tir évité de justesse pendant un
   Sound.fx.perfect();
   note('perfect');
 }
-function tapDodge(code, dir) {             // double pression sur une direction
-  const now = performance.now();
+function tapDodge(code, dir, now) {        // double pression sur une direction, à l'heure de la touche : une image lente ne la fait pas rater
   if (now - (dodge.tap[code] || 0) < 260) { tryDodge(dir); dodge.tap[code] = 0; }
   else dodge.tap[code] = now;
 }
@@ -15810,6 +15814,11 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /* ============================================================ Démarrage */
+/* prépare en arrière-plan les programmes de tout ce qui n'est pas encore à l'image (second système, boss, épaves…) : pas de gel à leur première apparition */
+function warmPrograms() {
+  const rt = renderer.getRenderTarget(); renderer.setRenderTarget(composer.renderTarget1);
+  renderer.compileAsync(scene, camera).catch(() => {}); renderer.setRenderTarget(rt);
+}
 function boot() {
   G = newGame();                          // tous les modules sont chargés : la partie vierge est complète
   setSector(0);
@@ -15823,6 +15832,7 @@ function boot() {
   setTimeout(() => $('loading').remove(), 700);
   last = performance.now();
   requestAnimationFrame(frame);
+  setTimeout(warmPrograms, 900);
 }
 if (location.hash.includes('debug')) window.__game = { net, coop, netCfg, hurtEnemy, openMulti, closeMulti, get tuto() { return tuto; }, get photo() { return photo; }, tilt, startTuto, openPhoto, closePhoto, dodge, steering, dailyMods, exportData, hurtBoss, killEnemy, SITES, GATES, film, FILMS, playFilm, STORY, startAct2, startNewGamePlus, showEnding, foot, hero, rover, WRECKS, DECKS, ZONES, GATES, WHALES, jellies, patrol, spawnPatrol, repAdd, useAbility, breakSystem, wings,
   get G() { return G; }, get mode() { return mode; }, get env() { return env; }, get planet() { return planetHere; },
@@ -15881,8 +15891,8 @@ addEventListener('keydown', e => {
   else if (key === 'v' && mode === 'flight') cycleView();
   else if (key === 'i') { if (mode === 'pilot') closePilot(); else openPilot(); }
   else if (key === 'escape') { if (mode === 'pilot') closePilot(); else if (admire) setAdmire(false); }
-  if (e.code === 'KeyA' || e.code === 'ArrowLeft') tapDodge(e.code, -1);
-  if (e.code === 'KeyD' || e.code === 'ArrowRight') tapDodge(e.code, 1);
+  if (e.code === 'KeyA' || e.code === 'ArrowLeft') tapDodge(e.code, -1, e.timeStamp);
+  if (e.code === 'KeyD' || e.code === 'ArrowRight') tapDodge(e.code, 1, e.timeStamp);
 });
 $('btndodge').addEventListener('pointerdown', e => { e.preventDefault(); Sound.init(); tryDodge(0); });
 $('btnweapon').addEventListener('pointerdown', e => { e.preventDefault(); Sound.init(); cycleWeapon(); });
