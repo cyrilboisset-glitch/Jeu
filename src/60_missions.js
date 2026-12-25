@@ -47,10 +47,11 @@ function emit(event, arg) {
   }
   return used;
 }
+const padAt = new V3(), padSeen = () => padAt.copy(padPoint).sub(air.off);              // la plateforme, dans le repère du vaisseau, même en pleine descente
 function taskMarks(rt) {
   if (!rt) return [];
-  if (env === 'surface' && TASKS[rt.task.type].surfMarks && planetHere.id === rt.task.planet) return rt.at ? TASKS[rt.task.type].surfMarks(rt) : [];
-  if (env === 'surface') return rt.task.type === 'land' && planetHere.id === rt.task.planet ? [{ p: padPoint, label: 'Plateforme' }] : [];
+  if (env === 'surface' && TASKS[rt.task.type].surfMarks && planetHere.id === rt.task.planet) return rt.at && !air.on ? TASKS[rt.task.type].surfMarks(rt) : [];
+  if (env === 'surface') return rt.task.type === 'land' && planetHere.id === rt.task.planet ? [{ p: padSeen(), label: 'Plateforme' }] : [];
   return TASKS[rt.task.type].marks?.(rt) || [];
 }
 function taskText(src) {

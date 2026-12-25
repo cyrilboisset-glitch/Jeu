@@ -487,6 +487,7 @@ function updateBuddy(dt) {
 }
 
 function clearProjectiles() {
+  wake.clear();
   for (const L of lasers) L.alive = false;
   for (const b of bolts) b.alive = false;
   for (const m of missiles) m.alive = false;

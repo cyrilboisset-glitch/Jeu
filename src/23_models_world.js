@@ -277,7 +277,7 @@ function podModel(color = C.CY) { // capsule de survie : bouclier thermique, hub
   castAll(group);
   return group;
 }
-function derelictModel() {       // l'épave du « Nomade » : coque rompue, membrures à nu, tôles arrachées
+function derelictModel(grounded = false) {       // l'épave du « Nomade » : coque rompue, membrures à nu, tôles arrachées
   const group = new THREE.Group(), h = [], n = [], r = seeded(77);
   const ribs = (z0, z1, k, y, w, hh, col) => { for (let i = 0; i < k; i++) h.push(paint(new THREE.TorusGeometry(1, .06, 6, 22, TAU * (.62 + r() * .3)).rotateZ(r() * 6).scale(w, hh, 1).translate(0, y + i * .02, lerp(z0, z1, i / (k - 1))), col)); };
   h.push(paint(loft([{ z: -11.4, w: .35, h: .28, y: 0 }, { z: -9.6, w: 1.4, h: .95, y: 0 }, { z: -7, w: 2.4, h: 1.65, y: 0 }, { z: -3.4, w: 2.35, h: 1.65, y: .1 }, { z: -2.2, w: 2.0, h: 1.4, y: .15 }], 3), SK.G), paint(loft([{ z: -9.2, w: .62, h: .4, y: .95 }, { z: -8, w: .95, h: .55, y: 1.25 }, { z: -6.2, w: .7, h: .4, y: 1.45 }], 3), [.012, .014, .018]));
@@ -289,7 +289,7 @@ function derelictModel() {       // l'épave du « Nomade » : coque rompue, mem
     h.push(paint(tube([[.5, 8.4], [.72, 9.0], [.95, 10.1], [.88, 10.1], [.6, 9.0], [.02, 8.8]], s * .95, -1.8, 0, 22), SK.D));
     greebleFace(h, -2.4, 2.2, -.8, .8, 22, 30 + s, mtx(s * 2.35, 0, -5.2, 0, s * Math.PI / 2, 0), .8); greebleFace(h, -2, 2, -.8, .8, 20, 40 + s, mtx(s * 2.2, -1.3, 5.6, 0, s * Math.PI / 2, 0), .8);
   }
-  for (let i = 0; i < 54; i++) { const k = .25 + r() * .9; h.push(paint(plate([[-k, -k * .5], [k * .7, -k * .7], [k, k * .3], [-k * .3, k * .8]], .05, 0, .01), r() < .55 ? SK.G : r() < .5 ? SK.D : SK.W).rotateX(r() * 6).rotateY(r() * 6).translate((r() - .5) * 16, (r() - .5) * 8, (r() - .4) * 9)); }
+  for (let i = 0; i < 54; i++) { const k = .25 + r() * .9; h.push(paint(plate([[-k, -k * .5], [k * .7, -k * .7], [k, k * .3], [-k * .3, k * .8]], .05, 0, .01), r() < .55 ? SK.G : r() < .5 ? SK.D : SK.W).rotateX(grounded ? Math.PI / 2 + (r() - .5) * .7 : r() * 6).rotateY(r() * 6).translate((r() - .5) * (grounded ? 24 : 16), grounded ? -1.0 + r() * .25 : (r() - .5) * 8, (r() - .4) * (grounded ? 20 : 9))); }          // au sol, les tôles sont retombées
   for (let i = 0; i < 9; i++) n.push(paint(box(.04, .13, .26, 2.42, .42, -7 + i * .42), i % 4 ? [.05, .012, .01] : [1.6, .25, .06]));
   for (let i = 0; i < 4; i++) n.push(paint(ball(.05, (r() - .5) * 2.4, (r() - .5) * 2, -2 + r() * 1.2, 6, 4), [2.4, 1.0, .25]));
   meshPair(group, h, n, [.05, .015, .03], .8, 0);

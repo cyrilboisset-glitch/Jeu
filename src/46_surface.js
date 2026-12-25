@@ -661,7 +661,7 @@ function* surfaceSteps(planet) {
   }
   const base = new THREE.Group();
   yield; yield* buildBase(base); castAll(base); yield;
-  surfGroup.add(base);
+  surfGroup.add(base); placeFarSites(planet);
   woodMask.value = noWood; yield* bakeSite(surfBuildings, colonyPaths); yield;
   yield* addProps(surfGroup); yield;
   surfGrass = surfType === 'gas' ? null : buildGrass(surfGroup);
@@ -669,6 +669,7 @@ function* surfaceSteps(planet) {
   surfMotes = buildMotes();
   surfGroup.add(surfMotes); surfMotes.visible = !(b.rain || b.snow || b.sand);
   yield; buildWeather();
+  yield; yield* buildFarSites(surfGroup);
   surf.add(surfGroup);
 }
 function updateSurface(dt, time) {

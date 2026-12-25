@@ -284,6 +284,7 @@ function chaseCamera(dt, snap) {
 }
 function orbitCamera(center, radius, height, angle, lookUp = 0) {
   camera.position.set(Math.sin(angle) * radius, height, Math.cos(angle) * radius).add(center);
+  if (mode === 'landed') camera.position.y = Math.max(camera.position.y, heightAt(camera.position.x, camera.position.z) + 2.5);
   camera.lookAt(tmp.copy(center).setY(center.y + lookUp));
   const fov = innerHeight > innerWidth ? 70 : 55;
   if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }

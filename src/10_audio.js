@@ -69,7 +69,7 @@ const Sound = (() => {
     if (send) g.connect(gainNode(send, sendTo || reverb));
     o.start(t); o.stop(t + dur + .05);
   }
-  let wind = null;
+  let wind = null, gust = null;
   function burst({ dur = .3, vol = .2, type = 'lowpass', f = 1000, f1, q = 1, when = 0, attack = .003, bus = sfxBus, send }) {
     const t = ctx.currentTime + when;
     const src = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain();
@@ -234,6 +234,11 @@ const Sound = (() => {
       if (!wind) { const src = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = gainNode(0, sfxBus); src.buffer = noiseBuf; src.loop = true; fl.type = 'bandpass'; src.connect(fl); fl.connect(g); src.start(); wind = { fl, g }; }
       const t = ctx.currentTime, [f, q, v] = { rain: [2600, .35, .085], snow: [520, .9, .13], sand: [900, .7, .12], ash: [260, .8, .06], spores: [420, 1.2, .025] }[kind] || [600, 1, 0];
       wind.g.gain.setTargetAtTime(v * k * (kind === 'rain' ? 1 : .75 + .35 * Math.sin(t * .7) + .2 * Math.sin(t * 1.9)), t, .4); wind.fl.frequency.setTargetAtTime(f * (kind === 'rain' ? 1 : 1 + .35 * Math.sin(t * .53)), t, .3); wind.fl.Q.value = q;
+    },
+    airflow(v, turn) {                                        // le vent sur la coque : monte avec la vitesse, siffle dans les virages
+      if (!ctx || ctx.state !== 'running' || (v < .01 && !gust)) return;
+      if (!gust) { const src = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = gainNode(0, sfxBus); src.buffer = noiseBuf; src.loop = true; src.playbackRate.value = .8; fl.type = 'bandpass'; fl.Q.value = .55; src.connect(fl); fl.connect(g); src.start(); gust = { fl, g }; }
+      const t = ctx.currentTime; gust.g.gain.setTargetAtTime(v * (.075 + .035 * turn), t, .12); gust.fl.frequency.setTargetAtTime(240 + 1150 * v + 420 * turn, t, .12);
     },
     engine(intensity, on) {
       if (!engine || ctx.state !== 'running') return;

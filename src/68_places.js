@@ -215,12 +215,13 @@ function townGround(x, z) {
   const r = Math.hypot(x, z);
   if (r < 27) return PAD_Y - 1.1;
   if (r < 31) return PAD_Y - 2;
-  return surfType === 'terra' || surfType === 'ocean' ? Math.max(heightAt(x, z), .4) : heightAt(x, z);
+  const y = r > 300 ? lerp(heightAt(x, z), meshAt(x, z), smooth(r, 300, 460)) : heightAt(x, z);              // au loin, le relief affiché est plus simple
+  return surfType === 'terra' || surfType === 'ocean' ? Math.max(y, .4) : y;
 }
 function townPassable(x, z) {
   const r = Math.hypot(x, z);
   if (surfType === 'gas') return r < 31.5;
-  if (r > 1400) return false;
+  if (r > 2060) return false;
   return !(surfType === 'terra' || surfType === 'ocean') || r < 40 || heightAt(x, z) > .9;
 }
 function lightPillar(color, height = 90) {
@@ -324,8 +325,8 @@ function buildTown(planet) {
     scene: surf, group, walls, spots, title: planet.site, gravity: planet.type === 'moon' ? 6 : 16, camDist: 7.5,
     ground: townGround, passable: townPassable, spawn: new V3(7, 0, 9), yaw: .65, goal: () => quest.on ? (quest.done.every(Boolean) ? 'Retournez voir le colon' : `Relancez les balises (${quest.done.filter(Boolean).length}/3)`) : 'Explorez les environs'
   });
-  walls.push(boxWall(0, 0, 8.4, 9.6, PAD_Y + 2.2));
-  spots.push({ p: new V3(0, 0, 0), r: 9, label: 'Remonter à bord', marker: { label: 'Votre vaisseau', color: '#4dffa6', lift: 20 }, fn: () => exitFoot() });
+  place.ship = new V3(); walls.push(place.shipWall = boxWall(0, 0, 8.4, 9.6, PAD_Y + 2.2)); farSpots(place);
+  spots.push({ p: place.ship, r: 9, label: 'Remonter à bord', marker: { label: 'Votre vaisseau', color: '#4dffa6', lift: 20 }, fn: () => exitFoot() });
   /* le marchand */
   const good = PLANET_GOOD[planet.id], price = Math.round(GOODS[good].base * .55);
   let stock = 10;
@@ -420,8 +421,11 @@ function leaveShip() {
     town = buildTown(planetHere);
     castAll(town.group);
     surfGroup.add(town.group);
-  } else if (rover.model) { rover.p.set(31, townGround(31, -10), -10); rover.heading = -1.2; rover.speed = 0; }
-  town.exit = silent => { if (!silent) stationAngle = Math.atan2(camera.position.x, camera.position.z); };
+  }
+  { const x = wildLand ? player.pos.x : 0, z = wildLand ? player.pos.z : 0, y = townGround(x, z), rx = wildLand ? x + 13 : 31, rz = wildLand ? z - 4 : -10;      // le vaisseau, la sortie et le rover sont là où l'on s'est posé
+    town.ship.set(x, wildLand ? y : 0, z); Object.assign(town.shipWall, boxWall(x, z, 8.4, 9.6, y + 3.3)); town.spawn.set(x + 7, 0, z + 9);
+    if (rover.model) { rover.p.set(rx, townGround(rx, rz), rz); rover.heading = -1.2; rover.speed = 0; } }
+  town.exit = silent => { if (!silent) stationAngle = Math.atan2(camera.position.x - town.ship.x, camera.position.z - town.ship.z); };
   clearComms();
   if (rover.model) { const place = foot.place; foot.place = town; placeRover(); foot.place = place; }
   enterFoot(town);

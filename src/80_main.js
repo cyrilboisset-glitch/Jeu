@@ -121,7 +121,7 @@ function startLanding() {
   }, landed);
 }
 function landed() {
-  mode = 'landed';
+  mode = 'landed'; wildLand = false;
   visitedPad = true;
   player.throttle = 0; player.boosting = false; player.speed = 0; player.vel.set(0, 0, 0);
   Sound.fx.dock();
@@ -157,7 +157,7 @@ function takeOff() {
     player.vel.set(0, smooth(k, 0, 1) * 8, 0);
     blendCamera(spot, smooth(k, .3, 1));
   }, () => {
-    mode = 'flight';
+    mode = 'flight'; wildLand = false;
     player.throttle = .5; player.invuln = 1.5;
     for (const c of surfCrates) { c.position.copy(c.userData.home); c.visible = true; }
     syncTasks();
@@ -322,7 +322,7 @@ function contextAction() {
   if (env === 'surface') {
     const dist = Math.hypot(player.pos.x, player.pos.z);
     if (!air.on && dist < 140 && player.pos.y < 240) return enemies.some(e => e.guard) ? null : ['Se poser', startLanding];
-    if (air.auto) return ['Reprendre les commandes', () => endAuto('Pilotage manuel')];
+    if (!air.on && !raidList.length && !enemies.some(e => e.p.distanceToSquared(player.pos) < 490000) && landSpot() !== null) return ['Se poser ici', landHere];
     if (air.on) return player.vel.y > 4 || fwdUp() > .2 ? ['Regagner l’espace', leaveAtmosphere] : ['Descente automatique', () => enterAtmosphere(planetHere)];
     return (player.pos.y > 420 || dist > 650 || visitedPad) && !raidList.length ? ['Regagner l’espace', leaveAtmosphere] : null;
   }
@@ -715,7 +715,7 @@ function boot() {
   requestAnimationFrame(frame);
   setTimeout(warmPrograms, 900);
 }
-if (location.hash.includes('debug')) window.__game = { surfaceSteps, leaveAtmosphere, air, AIR, prep, airH, airRTs: () => airRT, get ST0() { return ST; }, belt, BELT, clearLine, blocked, footShoot, footNade, footDash, crawler, guardian, keyHold: (c, on) => on ? input.keys.add(c) : input.keys.delete(c), raidList, makeContract, withBonus, acceptContract, squad, style, overdrive, drift, camFeel, pace, lite, torpedoes, launchTorpedo, falls, chunkPool, shatter, spawnGroup, settings, watchFluidity, net, coop, netCfg, hurtEnemy, openMulti, closeMulti, get tuto() { return tuto; }, get photo() { return photo; }, tilt, startTuto, openPhoto, closePhoto, dodge, steering, dailyMods, exportData, hurtBoss, killEnemy, SITES, GATES, film, FILMS, playFilm, STORY, startAct2, startNewGamePlus, showEnding, foot, hero, rover, WRECKS, DECKS, ZONES, GATES, WHALES, jellies, patrol, spawnPatrol, repAdd, useAbility, breakSystem, wings,
+if (location.hash.includes('debug')) window.__game = { surfaceSteps, coneMesh, get surfSites() { return surfSites; }, landSpot, landHere, meshAt, wake, airflow, treesAt, leaveAtmosphere, air, AIR, prep, airH, airRTs: () => airRT, get ST0() { return ST; }, belt, BELT, clearLine, blocked, footShoot, footNade, footDash, crawler, guardian, keyHold: (c, on) => on ? input.keys.add(c) : input.keys.delete(c), raidList, makeContract, withBonus, acceptContract, squad, style, overdrive, drift, camFeel, pace, lite, torpedoes, launchTorpedo, falls, chunkPool, shatter, spawnGroup, settings, watchFluidity, net, coop, netCfg, hurtEnemy, openMulti, closeMulti, get tuto() { return tuto; }, get photo() { return photo; }, tilt, startTuto, openPhoto, closePhoto, dodge, steering, dailyMods, exportData, hurtBoss, killEnemy, SITES, GATES, film, FILMS, playFilm, STORY, startAct2, startNewGamePlus, showEnding, foot, hero, rover, WRECKS, DECKS, ZONES, GATES, WHALES, jellies, patrol, spawnPatrol, repAdd, useAbility, breakSystem, wings,
   get G() { return G; }, get mode() { return mode; }, get env() { return env; }, get planet() { return planetHere; },
   player, input, RT, enemies, boss, comms, items, chunks, fx, settings, stations: stationObjs, planets: PLANETS,
   spawnEnemy, spawnBoss, renderer, Sound, get rocks() { return rocks; }, get mines() { return mines; }, get lock() { return lockTarget; }, get ally() { return ally; }, get st() { return ST; },

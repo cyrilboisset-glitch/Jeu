@@ -196,8 +196,8 @@ function drawMarkers() {
         for (const s of activeStations()) if (!impair.radar && systemAt(s.pos) === here() && free(s.pos) && s.pos.distanceTo(player.pos) > 250) mark(s.pos, 'place', s.def.name, '#27f3ff', false);
         for (const pl of PLANETS) if (!impair.radar && systemAt(pl.pos) === here() && free(pl.pos) && pl.pos.distanceTo(player.pos) > pl.R * 2.2) mark(pl.pos, 'place', pl.name, '#cfe2ec', false);
       }
-      if (env === 'surface' && player.pos.distanceTo(padPoint) > 120 && !taskMarks(RT.story).length && !taskMarks(RT.contract).length)
-        mark(padPoint, 'obj', planetHere.site, '#27f3ff', true);
+      if (env === 'surface' && player.pos.distanceTo(padSeen()) > 120 && !taskMarks(RT.story).length && !taskMarks(RT.contract).length)
+        mark(padSeen(), 'obj', planetHere.site, '#27f3ff', true);
       if (player.alive && player.cruise !== 'on') {
         forwardOf(player.q, fwdV);
         const s = project(tmp.copy(player.pos).addScaledVector(fwdV, 300));
@@ -261,7 +261,7 @@ function drawRadar() {
     for (const r of rocks) if (r.ore !== 'plain') dot(r.p, r.ore === 'cristal' ? '#40d8ff' : '#a8641c', 5);
     for (const s of activeStations()) dot(s.pos, '#7ff3ff', 12);
     for (const m of mines) dot(m.p, '#ffc040', 6);
-  } else dot(padPoint, '#27f3ff', 12, true);
+  } else dot(padSeen(), '#27f3ff', 12, true);
   for (const it of items) dot(it.p, '#4dffa6', 10, true);
   for (const src of ['story', 'contract']) for (const m of localMarks(taskMarks(RT[src]))) dot(m.p, src === 'story' ? '#ffb23e' : '#4dffa6', 11, true);
   if (ally) dot(ally.p, '#4dffa6', 13, true);
@@ -285,6 +285,7 @@ function setAction(label, fn) {
 }
 function doAction() { if (actionFn) { Sound.fx.ui(); actionFn(); } }
 function placeName() {
+  if (air.on) { const k = 1.4 * Math.exp(Math.log(85) * (airH() - AIR.floor) / (AIR.top - AIR.floor)); return `${planetHere.name} · altitude ${k < 10 ? k.toFixed(1).replace('.', ',') : Math.round(k)} km`; }
   if (env === 'surface') return `${planetHere.site} · ${planetHere.name}`;
   for (const z of ZONES) if (z.pos.distanceTo(player.pos) < z.r) return z.name;
   for (const s of activeStations()) if (s.pos.distanceTo(player.pos) < 900) return s.def.name;

@@ -97,6 +97,7 @@ function updateRig(dt, time) {
   }
   updateTrails(dt);
 }
+let vapour = 0;                                               // dans l'air, le bout des ailes condense l'humidité
 function updateTrails(dt) {
   const flying = shipRoot.visible && player.alive && (mode === 'flight' || mode === 'cine' || mode === 'title') && settings.view !== 'cockpit';
   if (player.pos.distanceTo(rig.last) > 250) {                 // saut de position : traînées remises à zéro
@@ -111,11 +112,11 @@ function updateTrails(dt) {
   trailShift.multiplyScalar(dt);
   if (player.dodgeT > 0) trailShift.addScaledVector(tmp.set(1, 0, 0).applyQuaternion(player.q), dodge.dir * 66 * Math.sin(Math.PI * clamp(1 - player.dodgeT / DODGE_T, 0, 1)) * dt);
   const hard = Math.abs(player.yr) + Math.abs(player.pr) + Math.abs(player.rr) * .5;
-  const boost = player.boosting || player.cruise === 'on' || player.dodgeT > 0;
+  const boost = player.boosting || player.cruise === 'on' || player.dodgeT > 0; vapour = airDensity();
   camera.getWorldPosition(trailEye);
   rig.trails.forEach((t, i) => {
     const engine = i >= 2;
-    const want = !flying ? 0 : engine ? (boost && player.dodgeT <= 0 ? .38 : player.throttle * .2) : boost ? .7 : hard > .75 ? Math.min(.7, (hard - .75) * .8) : 0;
+    const vap = vapour, want = !flying ? 0 : engine ? (boost && player.dodgeT <= 0 ? .38 : player.throttle * .2) : Math.max(boost ? .7 : hard > .75 ? Math.min(.7, (hard - .75) * .8) : 0, vap * clamp((hard - .28) * 2.2, 0, 1) * smooth(sp, 60, 120));
     t.power = damp(t.power, want, 5, dt);
     for (let k = TRAIL_N - 1; k > 0; k--) t.pts[k].copy(t.pts[k - 1]).add(trailShift);
     trailPoint(i, t.pts[0]);
@@ -125,7 +126,7 @@ function updateTrails(dt) {
 }
 function faceTrails() { camera.getWorldPosition(trailEye); rig.trails.forEach((t, i) => { if (t.mesh.visible) shapeTrail(t, i >= 2); }); }      // photo : la caméra tourne, le temps non
 function shapeTrail(t, engine) {
-    const pos = t.geo.attributes.position.array, col = t.geo.attributes.color.array, w0 = engine ? .17 : .06;
+    const pos = t.geo.attributes.position.array, col = t.geo.attributes.color.array, mist = engine ? 0 : vapour * .8, w0 = engine ? .17 : .06 + .15 * vapour;
     for (let k = 0; k < TRAIL_N; k++) {
       const p = t.pts[k], q = t.pts[Math.min(TRAIL_N - 1, k + 1)], r = t.pts[Math.max(0, k - 1)];
       trailDir.subVectors(r, q);
@@ -134,7 +135,7 @@ function shapeTrail(t, engine) {
       const u = k / (TRAIL_N - 1), w = w0 * (1 - u * .7);
       const a = t.power * (1 - u) * (1 - u) * (k < 2 ? k * .5 : 1) * smooth(p.distanceTo(trailEye), 3, 9);   // rien devant l'objectif
       pos.set([p.x + trailSide.x * w, p.y + trailSide.y * w, p.z + trailSide.z * w, p.x - trailSide.x * w, p.y - trailSide.y * w, p.z - trailSide.z * w], k * 6);
-      for (let v = 0; v < 2; v++) col.set([t.color.r * a, t.color.g * a, t.color.b * a], k * 6 + v * 3);
+      for (let v = 0; v < 2; v++) col.set([lerp(t.color.r, .62, mist) * a, lerp(t.color.g, .68, mist) * a, lerp(t.color.b, .74, mist) * a], k * 6 + v * 3);
     }
     t.geo.attributes.position.needsUpdate = t.geo.attributes.color.needsUpdate = true;
 }

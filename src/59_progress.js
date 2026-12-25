@@ -219,6 +219,8 @@ function onBossKilled(pos) {
 
 /* ---------- Conseils au fil du jeu (chacun une seule fois) ---------- */
 const HINTS = {
+  low: ['Rase-mottes : le souffle du vaisseau soulève le sol. Ralentissez au-dessus d’un terrain plat pour vous poser où vous voulez', 'Rase-mottes : le souffle du vaisseau soulève le sol. Ralentissez au-dessus d’un terrain plat pour vous poser où vous voulez'],
+  land: ['Pour l’explorer : ralentissez près du sol, puis « Se poser ici »', 'Pour l’explorer : ralentissez près du sol, puis « Se poser ici »'],
   surcharge: ['Jauge d’élan pleine : touche B pour la surcharge', 'Jauge d’élan pleine : touchez Surcharge'],
   dodge: ['Gardez R enfoncé : le vaisseau dérive et pivote librement. Relâchez pour repartir dans l’axe', 'Gardez Esquive enfoncé : le vaisseau dérive et pivote librement. Relâchez pour repartir dans l’axe'],
   fight: ['Esquive : touchez deux fois Q ou D, ou la touche R', 'Esquive : bouton Esquive, juste avant que les tirs arrivent'],

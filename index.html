@@ -2429,7 +2429,7 @@ const Sound = (() => {
     if (send) g.connect(gainNode(send, sendTo || reverb));
     o.start(t); o.stop(t + dur + .05);
   }
-  let wind = null;
+  let wind = null, gust = null;
   function burst({ dur = .3, vol = .2, type = 'lowpass', f = 1000, f1, q = 1, when = 0, attack = .003, bus = sfxBus, send }) {
     const t = ctx.currentTime + when;
     const src = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain();
@@ -2594,6 +2594,11 @@ const Sound = (() => {
       if (!wind) { const src = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = gainNode(0, sfxBus); src.buffer = noiseBuf; src.loop = true; fl.type = 'bandpass'; src.connect(fl); fl.connect(g); src.start(); wind = { fl, g }; }
       const t = ctx.currentTime, [f, q, v] = { rain: [2600, .35, .085], snow: [520, .9, .13], sand: [900, .7, .12], ash: [260, .8, .06], spores: [420, 1.2, .025] }[kind] || [600, 1, 0];
       wind.g.gain.setTargetAtTime(v * k * (kind === 'rain' ? 1 : .75 + .35 * Math.sin(t * .7) + .2 * Math.sin(t * 1.9)), t, .4); wind.fl.frequency.setTargetAtTime(f * (kind === 'rain' ? 1 : 1 + .35 * Math.sin(t * .53)), t, .3); wind.fl.Q.value = q;
+    },
+    airflow(v, turn) {                                        // le vent sur la coque : monte avec la vitesse, siffle dans les virages
+      if (!ctx || ctx.state !== 'running' || (v < .01 && !gust)) return;
+      if (!gust) { const src = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = gainNode(0, sfxBus); src.buffer = noiseBuf; src.loop = true; src.playbackRate.value = .8; fl.type = 'bandpass'; fl.Q.value = .55; src.connect(fl); fl.connect(g); src.start(); gust = { fl, g }; }
+      const t = ctx.currentTime; gust.g.gain.setTargetAtTime(v * (.075 + .035 * turn), t, .12); gust.fl.frequency.setTargetAtTime(240 + 1150 * v + 420 * turn, t, .12);
     },
     engine(intensity, on) {
       if (!engine || ctx.state !== 'running') return;
@@ -5070,7 +5075,7 @@ function podModel(color = C.CY) { // capsule de survie : bouclier thermique, hub
   castAll(group);
   return group;
 }
-function derelictModel() {       // l'épave du « Nomade » : coque rompue, membrures à nu, tôles arrachées
+function derelictModel(grounded = false) {       // l'épave du « Nomade » : coque rompue, membrures à nu, tôles arrachées
   const group = new THREE.Group(), h = [], n = [], r = seeded(77);
   const ribs = (z0, z1, k, y, w, hh, col) => { for (let i = 0; i < k; i++) h.push(paint(new THREE.TorusGeometry(1, .06, 6, 22, TAU * (.62 + r() * .3)).rotateZ(r() * 6).scale(w, hh, 1).translate(0, y + i * .02, lerp(z0, z1, i / (k - 1))), col)); };
   h.push(paint(loft([{ z: -11.4, w: .35, h: .28, y: 0 }, { z: -9.6, w: 1.4, h: .95, y: 0 }, { z: -7, w: 2.4, h: 1.65, y: 0 }, { z: -3.4, w: 2.35, h: 1.65, y: .1 }, { z: -2.2, w: 2.0, h: 1.4, y: .15 }], 3), SK.G), paint(loft([{ z: -9.2, w: .62, h: .4, y: .95 }, { z: -8, w: .95, h: .55, y: 1.25 }, { z: -6.2, w: .7, h: .4, y: 1.45 }], 3), [.012, .014, .018]));
@@ -5082,7 +5087,7 @@ function derelictModel() {       // l'épave du « Nomade » : coque rompue, mem
     h.push(paint(tube([[.5, 8.4], [.72, 9.0], [.95, 10.1], [.88, 10.1], [.6, 9.0], [.02, 8.8]], s * .95, -1.8, 0, 22), SK.D));
     greebleFace(h, -2.4, 2.2, -.8, .8, 22, 30 + s, mtx(s * 2.35, 0, -5.2, 0, s * Math.PI / 2, 0), .8); greebleFace(h, -2, 2, -.8, .8, 20, 40 + s, mtx(s * 2.2, -1.3, 5.6, 0, s * Math.PI / 2, 0), .8);
   }
-  for (let i = 0; i < 54; i++) { const k = .25 + r() * .9; h.push(paint(plate([[-k, -k * .5], [k * .7, -k * .7], [k, k * .3], [-k * .3, k * .8]], .05, 0, .01), r() < .55 ? SK.G : r() < .5 ? SK.D : SK.W).rotateX(r() * 6).rotateY(r() * 6).translate((r() - .5) * 16, (r() - .5) * 8, (r() - .4) * 9)); }
+  for (let i = 0; i < 54; i++) { const k = .25 + r() * .9; h.push(paint(plate([[-k, -k * .5], [k * .7, -k * .7], [k, k * .3], [-k * .3, k * .8]], .05, 0, .01), r() < .55 ? SK.G : r() < .5 ? SK.D : SK.W).rotateX(grounded ? Math.PI / 2 + (r() - .5) * .7 : r() * 6).rotateY(r() * 6).translate((r() - .5) * (grounded ? 24 : 16), grounded ? -1.0 + r() * .25 : (r() - .5) * 8, (r() - .4) * (grounded ? 20 : 9))); }          // au sol, les tôles sont retombées
   for (let i = 0; i < 9; i++) n.push(paint(box(.04, .13, .26, 2.42, .42, -7 + i * .42), i % 4 ? [.05, .012, .01] : [1.6, .25, .06]));
   for (let i = 0; i < 4; i++) n.push(paint(ball(.05, (r() - .5) * 2.4, (r() - .5) * 2, -2 + r() * 1.2, 6, 4), [2.4, 1.0, .25]));
   meshPair(group, h, n, [.05, .015, .03], .8, 0);
@@ -5780,6 +5785,7 @@ function updateRig(dt, time) {
   }
   updateTrails(dt);
 }
+let vapour = 0;                                               // dans l'air, le bout des ailes condense l'humidité
 function updateTrails(dt) {
   const flying = shipRoot.visible && player.alive && (mode === 'flight' || mode === 'cine' || mode === 'title') && settings.view !== 'cockpit';
   if (player.pos.distanceTo(rig.last) > 250) {                 // saut de position : traînées remises à zéro
@@ -5794,11 +5800,11 @@ function updateTrails(dt) {
   trailShift.multiplyScalar(dt);
   if (player.dodgeT > 0) trailShift.addScaledVector(tmp.set(1, 0, 0).applyQuaternion(player.q), dodge.dir * 66 * Math.sin(Math.PI * clamp(1 - player.dodgeT / DODGE_T, 0, 1)) * dt);
   const hard = Math.abs(player.yr) + Math.abs(player.pr) + Math.abs(player.rr) * .5;
-  const boost = player.boosting || player.cruise === 'on' || player.dodgeT > 0;
+  const boost = player.boosting || player.cruise === 'on' || player.dodgeT > 0; vapour = airDensity();
   camera.getWorldPosition(trailEye);
   rig.trails.forEach((t, i) => {
     const engine = i >= 2;
-    const want = !flying ? 0 : engine ? (boost && player.dodgeT <= 0 ? .38 : player.throttle * .2) : boost ? .7 : hard > .75 ? Math.min(.7, (hard - .75) * .8) : 0;
+    const vap = vapour, want = !flying ? 0 : engine ? (boost && player.dodgeT <= 0 ? .38 : player.throttle * .2) : Math.max(boost ? .7 : hard > .75 ? Math.min(.7, (hard - .75) * .8) : 0, vap * clamp((hard - .28) * 2.2, 0, 1) * smooth(sp, 60, 120));
     t.power = damp(t.power, want, 5, dt);
     for (let k = TRAIL_N - 1; k > 0; k--) t.pts[k].copy(t.pts[k - 1]).add(trailShift);
     trailPoint(i, t.pts[0]);
@@ -5808,7 +5814,7 @@ function updateTrails(dt) {
 }
 function faceTrails() { camera.getWorldPosition(trailEye); rig.trails.forEach((t, i) => { if (t.mesh.visible) shapeTrail(t, i >= 2); }); }      // photo : la caméra tourne, le temps non
 function shapeTrail(t, engine) {
-    const pos = t.geo.attributes.position.array, col = t.geo.attributes.color.array, w0 = engine ? .17 : .06;
+    const pos = t.geo.attributes.position.array, col = t.geo.attributes.color.array, mist = engine ? 0 : vapour * .8, w0 = engine ? .17 : .06 + .15 * vapour;
     for (let k = 0; k < TRAIL_N; k++) {
       const p = t.pts[k], q = t.pts[Math.min(TRAIL_N - 1, k + 1)], r = t.pts[Math.max(0, k - 1)];
       trailDir.subVectors(r, q);
@@ -5817,7 +5823,7 @@ function shapeTrail(t, engine) {
       const u = k / (TRAIL_N - 1), w = w0 * (1 - u * .7);
       const a = t.power * (1 - u) * (1 - u) * (k < 2 ? k * .5 : 1) * smooth(p.distanceTo(trailEye), 3, 9);   // rien devant l'objectif
       pos.set([p.x + trailSide.x * w, p.y + trailSide.y * w, p.z + trailSide.z * w, p.x - trailSide.x * w, p.y - trailSide.y * w, p.z - trailSide.z * w], k * 6);
-      for (let v = 0; v < 2; v++) col.set([t.color.r * a, t.color.g * a, t.color.b * a], k * 6 + v * 3);
+      for (let v = 0; v < 2; v++) col.set([lerp(t.color.r, .62, mist) * a, lerp(t.color.g, .68, mist) * a, lerp(t.color.b, .74, mist) * a], k * 6 + v * 3);
     }
     t.geo.attributes.position.needsUpdate = t.geo.attributes.color.needsUpdate = true;
 }
@@ -7939,7 +7945,7 @@ function* surfaceSteps(planet) {
   }
   const base = new THREE.Group();
   yield; yield* buildBase(base); castAll(base); yield;
-  surfGroup.add(base);
+  surfGroup.add(base); placeFarSites(planet);
   woodMask.value = noWood; yield* bakeSite(surfBuildings, colonyPaths); yield;
   yield* addProps(surfGroup); yield;
   surfGrass = surfType === 'gas' ? null : buildGrass(surfGroup);
@@ -7947,6 +7953,7 @@ function* surfaceSteps(planet) {
   surfMotes = buildMotes();
   surfGroup.add(surfMotes); surfMotes.visible = !(b.rain || b.snow || b.sand);
   yield; buildWeather();
+  yield; yield* buildFarSites(surfGroup);
   surf.add(surfGroup);
 }
 function updateSurface(dt, time) {
@@ -8426,13 +8433,14 @@ function dropSurface() {                                       // retour complet
   if (env !== 'space') setEnv('space');
   disposeSurface();
 }
+const parallelCompile = renderer.extensions.has('KHR_parallel_shader_compile');
 function* prepSteps(p) {
   yield* surfaceSteps(p); surfGroup.visible = true;
   /* matériaux compilés et données envoyées à l'avance : rien ne se fige au moment d'apparaître */
   const before = renderer.getRenderTarget(), small = air.small ||= new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType });
   groundCam.fov = 110; groundCam.aspect = 1; groundCam.position.set(0, 2600, 0); groundCam.quaternion.setFromAxisAngle(AXX, -Math.PI / 2); groundCam.updateProjectionMatrix(); groundCam.updateMatrixWorld();
   let done = 0;
-  for (const root of [surfGroup, actors]) { renderer.setRenderTarget(small); stubLamps(0, root === surfGroup); renderer.compileAsync(root, groundCam, surf).then(() => done++, () => done++); stubLamps(0, false); renderer.setRenderTarget(before); yield 1; }
+  for (const root of [surfGroup, actors]) { renderer.setRenderTarget(small); stubLamps(0, root === surfGroup); if (parallelCompile) renderer.compileAsync(root, groundCam, surf).then(() => done++, () => done++); else { renderer.compile(root, groundCam, surf); done++; } stubLamps(0, false); renderer.setRenderTarget(before); yield 1; }
   for (let i = 0; i < 200 && done < 2; i++) yield 1;
   const kids = [...surfGroup.children], auto = renderer.shadowMap.autoUpdate, needs = renderer.shadowMap.needsUpdate;
   for (const k of kids) {
@@ -8993,6 +9001,7 @@ function chaseCamera(dt, snap) {
 }
 function orbitCamera(center, radius, height, angle, lookUp = 0) {
   camera.position.set(Math.sin(angle) * radius, height, Math.cos(angle) * radius).add(center);
+  if (mode === 'landed') camera.position.y = Math.max(camera.position.y, heightAt(camera.position.x, camera.position.z) + 2.5);
   camera.lookAt(tmp.copy(center).setY(center.y + lookUp));
   const fov = innerHeight > innerWidth ? 70 : 55;
   if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
@@ -9149,6 +9158,89 @@ function updateWounds(dt) {
     if (Math.random() < dt * w * 2.2) { for (let k = 0; k < 7; k++) sparks.spawn(woundP.x, woundP.y, woundP.z, player.vel.x + rand(-9, 9), player.vel.y + rand(-4, 11), player.vel.z + rand(-9, 9), rand(.2, .55), rand(.03, .07), .7, 1.3, 2.4, 1); lightFlash(0, woundP, .5, .8, 1, 26, 14); }
   }
 }
+
+/* ============================================================ Vol dans l'air : vent, vapeur, mur du son, effet de sol, turbulences, écume et poussière */
+const airflow = { boomed: false, cone: 0, bump: 0, bumpX: 0, bumpZ: 0, low: 0, near: 1e3, wet: false };
+
+/* volutes : écume, poussière, neige soulevée. Des bouffées éclairées par le lieu, opaques (le reste du jeu n'a que des étincelles additives) */
+const WAKE_N = 260;
+const wake = (() => {
+  const g = new THREE.InstancedBufferGeometry(), P = new Float32Array(WAKE_N * 4), C = new Float32Array(WAKE_N * 4), st = [];
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  const aP = new THREE.InstancedBufferAttribute(P, 4).setUsage(THREE.DynamicDrawUsage), aC = new THREE.InstancedBufferAttribute(C, 4).setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute('aP', aP); g.setAttribute('aC', aC);
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uLight: { value: new THREE.Color() }, uAmbC: { value: new THREE.Color() } },
+    vertexShader: 'attribute vec4 aP, aC; varying vec2 vQ; varying vec4 vC; varying float vS; void main(){ vQ = position.xy; vC = aC; vS = fract(aP.x*.37 + aP.z*.71); vec4 mv = modelViewMatrix*vec4(aP.xyz, 1.); mv.xy += position.xy*aP.w; vC.a *= smoothstep(2., 9., -mv.z); gl_Position = projectionMatrix*mv; }',
+    fragmentShader: `uniform vec3 uLight, uAmbC; varying vec2 vQ; varying vec4 vC; varying float vS; ${NOISE}
+      void main(){ float r = length(vQ); if (r > 1.) discard; float n = noise(vec3(vQ*1.7 + vS*40., vS*9.))*.6 + noise(vec3(vQ*4.3 + vS*70., vS*5.))*.4, a = smoothstep(1., .15, r + (n - .5)*.9)*vC.a; vec3 N = vec3(vQ, sqrt(max(1. - r*r, 0.)));
+        gl_FragColor = vec4(vC.rgb*(uAmbC + uLight*(.35 + .65*clamp(N.y*.8 + .3, 0., 1.))*(.6 + .6*n)), a); }` });
+  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 4; mesh.visible = false; actors.add(mesh);
+  for (let i = 0; i < WAKE_N; i++) st.push({ p: new V3(), v: new V3(), t: 0, T: 1, s: 1, grow: 1, c: [1, 1, 1], a: 0, fall: 0 });
+  let head = 0, live = 0;
+  return {
+    mesh,
+    puff(x, y, z, vx, vy, vz, T, s, grow, c, a, fall = 0) { const o = st[head = (head + 1) % (settings.quality === 'low' ? 110 : WAKE_N)]; o.p.set(x, y, z); o.v.set(vx, vy, vz); o.t = o.T = T; o.s = s; o.grow = grow; o.c = c; o.a = a; o.fall = fall; },
+    clear() { for (const o of st) o.t = 0; },
+    update(dt) {
+      live = 0;
+      for (const o of st) {
+        if (o.t <= 0) continue; o.t -= dt; const k = 1 - o.t / o.T, f = Math.exp(-(o.fall ? .7 : .9) * dt); o.v.x *= f; o.v.z *= f; o.v.y = o.v.y * f - o.fall * dt; o.p.addScaledVector(o.v, dt);
+        const i = live++ * 4; P[i] = o.p.x; P[i + 1] = o.p.y; P[i + 2] = o.p.z; P[i + 3] = o.s + o.grow * Math.sqrt(k); C[i] = o.c[0]; C[i + 1] = o.c[1]; C[i + 2] = o.c[2]; C[i + 3] = o.a * Math.min(1, k * 9) * (1 - k) * (1 - k * .4);
+      }
+      mesh.visible = live > 0; g.instanceCount = live; if (!live) return;
+      aP.needsUpdate = aC.needsUpdate = true; m.uniforms.uLight.value.copy(groundUniforms.uSunCol.value); m.uniforms.uAmbC.value.copy(groundUniforms.uSky.value).multiplyScalar(1.1);
+    }
+  };
+})();
+const WAKE_TINT = { terra: [.50, .48, .38], desert: [.86, .56, .34], lava: [.26, .21, .20], ice: [.96, .98, 1.0], ocean: [.82, .74, .58], bio: [.36, .46, .50], moon: [.36, .35, .34], gas: [.78, .62, .52] }, FOAM = [.92, .97, 1.0];
+
+/* cône de vapeur au passage du son */
+const coneMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uK: { value: 0 }, uC: { value: new THREE.Color() } },
+  vertexShader: 'varying float vU; varying vec3 vP, vN, vV; void main(){ vU = uv.y; vP = position; vN = normalize(normalMatrix*normal); vec4 mv = modelViewMatrix*vec4(position,1.); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }',
+  fragmentShader: `uniform float uK; uniform vec3 uC; varying float vU; varying vec3 vP, vN, vV; ${NOISE} void main(){ float n = noise(vP*.9)*.6 + noise(vP*2.4)*.4, e = smoothstep(0., .25, vU)*smoothstep(1., .55, vU); gl_FragColor = vec4(uC, e*smoothstep(.20, .62, n + uK*.30)*uK*.95*(1. - .35*abs(dot(normalize(vN), vV)))); }` });
+const coneMesh = new THREE.Mesh(new THREE.LatheGeometry([[.9, -1.6], [1.9, -.9], [3.3, -.1], [4.7, .6], [5.5, .9]].map(([r, y]) => new THREE.Vector2(r, y)), 48).rotateX(Math.PI / 2), coneMat);
+coneMesh.visible = false; coneMesh.frustumCulled = false; coneMesh.renderOrder = 6; shipRoot.add(coneMesh);
+
+const flowD = new V3(), flowR = new V3();
+const inAir = () => env === 'surface' && surfType !== 'moon';
+const airDensity = () => !inAir() ? 0 : air.on ? 1 - smooth(airH(), 1400, 4300) : 1;
+hook('flight', dt => {
+  const rho = airDensity(), sp = player.speed, F = airflow;
+  Sound.airflow?.(rho * smooth(sp, 40, 320), clamp(Math.abs(player.yr) + Math.abs(player.pr), 0, 2));
+  if (env !== 'surface') { F.boomed = false; return; }
+  /* mur du son */
+  const mach = sp / (ST.speed * 1.55);
+  if (rho > .25 && mach > 1 && !F.boomed) { F.boomed = true; F.cone = 1; Sound.fx.boom(1.5); vibrate(40); fx.trauma = Math.min(1, fx.trauma + .42); fx.aberr = Math.max(fx.aberr, .7); popup('MUR DU SON', player.pos, '#cfefff'); }
+  if (mach < .8) F.boomed = false;
+  /* effet de sol : souffle sur l'eau, le sable, la neige */
+  if (air.on) { F.near = 1e3; } else {
+    const gx = player.pos.x, gz = player.pos.z, sea = surfType === 'terra' || surfType === 'ocean', h = heightAt(gx, gz), y = sea ? Math.max(h, 1.2) : surfType === 'gas' ? -58 : h;
+    F.wet = sea && h < 1; F.near = player.pos.y - y;
+    const k = (1 - smooth(F.near, 9, 34)) * smooth(sp, 55, 170);
+    F.low = damp(F.low, k, 5, dt);
+    if (F.low > .03 && Math.hypot(gx, gz) > 60) {
+      forwardOf(player.q, flowD).setY(0).normalize(); flowR.set(-flowD.z, 0, flowD.x);
+      const n = dt * (F.wet ? 150 : 105) * F.low * (settings.quality === 'low' ? .55 : 1); let m = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
+      while (m-- > 0) {
+        const s = Math.random() < .5 ? -1 : 1, back = rand(-30, 1), side = rand(1, 3) + (back + 30) * .13, x = gx - flowD.x * back + flowR.x * s * side, z = gz - flowD.z * back + flowR.z * s * side, out = rand(8, 20), pull = rand(.80, .95);        // l'air entraîné suit un instant le vaisseau
+        wake.puff(x, y + rand(.2, 1), z, player.vel.x * pull + flowR.x * s * out, F.wet ? rand(11, 21) : rand(5, 12), player.vel.z * pull + flowR.z * s * out, F.wet ? rand(.5, 1.0) : rand(.7, 1.5), rand(.4, 1.0), F.wet ? rand(1.8, 3.8) : rand(3, 6.5), F.wet ? FOAM : WAKE_TINT[surfType], (F.wet ? .62 : .5) * F.low, F.wet ? 16 : 0);
+      }
+      note('low');
+    }
+  }
+  /* turbulences : dans l'orage, et en traversant les nuages */
+  const b = weather.b, rough = (b.rain || b.sand || b.snow ? .55 : b.ash ? .3 : 0) * (air.on ? 1 - smooth(airH(), 1900, 2700) : 1) + (air.on && b.cloud < 1 ? (.75 - b.cloud) * smooth(airH(), 1100, 1300) * (1 - smooth(airH(), 2100, 2400)) : 0);
+  if (rough > .02 && !player.auto) {
+    if ((F.bump -= dt) <= 0) { F.bump = rand(.25, 1.1); F.bumpX = rand(-1, 1); F.bumpZ = rand(-1, 1); if (Math.random() < rough) { fx.trauma = Math.max(fx.trauma, rand(.10, .26) * rough * 1.8); player.vel.y += rand(-9, 9) * rough; } }
+    player.q.multiply(tmpQ.setFromEuler(tmpE.set(F.bumpX * .10 * rough * dt * 4, 0, F.bumpZ * .16 * rough * dt * 4)));
+  }
+});
+const tmpE = new THREE.Euler();
+hook('always', (g, dt) => {
+  if (wake.mesh.visible || airflow.low > .02 || env === 'surface') wake.update(mode === 'pause' ? 0 : g ?? dt);
+  airflow.cone = Math.max(0, airflow.cone - dt * 1.5); coneMesh.visible = airflow.cone > .01 && shipBody.visible;
+  if (coneMesh.visible) { const k = airflow.cone; coneMat.uniforms.uK.value = Math.sin(Math.PI * Math.min(1, (1 - k) * 1.6 + .12)) * smooth(k, 0, .3); coneMat.uniforms.uC.value.copy(groundUniforms.uSunCol.value).multiplyScalar(.55).add(tmpColor.copy(groundUniforms.uSky.value).multiplyScalar(1.2)); coneMesh.scale.setScalar(.75 + (1 - k) * .45); coneMesh.position.z = (1 - k) * 2.2; }
+});
 
 /* ============================================================ Ennemis */
 const ENEMY = {
@@ -9639,6 +9731,7 @@ function updateBuddy(dt) {
 }
 
 function clearProjectiles() {
+  wake.clear();
   for (const L of lasers) L.alive = false;
   for (const b of bolts) b.alive = false;
   for (const m of missiles) m.alive = false;
@@ -10717,6 +10810,8 @@ function onBossKilled(pos) {
 
 /* ---------- Conseils au fil du jeu (chacun une seule fois) ---------- */
 const HINTS = {
+  low: ['Rase-mottes : le souffle du vaisseau soulève le sol. Ralentissez au-dessus d’un terrain plat pour vous poser où vous voulez', 'Rase-mottes : le souffle du vaisseau soulève le sol. Ralentissez au-dessus d’un terrain plat pour vous poser où vous voulez'],
+  land: ['Pour l’explorer : ralentissez près du sol, puis « Se poser ici »', 'Pour l’explorer : ralentissez près du sol, puis « Se poser ici »'],
   surcharge: ['Jauge d’élan pleine : touche B pour la surcharge', 'Jauge d’élan pleine : touchez Surcharge'],
   dodge: ['Gardez R enfoncé : le vaisseau dérive et pivote librement. Relâchez pour repartir dans l’axe', 'Gardez Esquive enfoncé : le vaisseau dérive et pivote librement. Relâchez pour repartir dans l’axe'],
   fight: ['Esquive : touchez deux fois Q ou D, ou la touche R', 'Esquive : bouton Esquive, juste avant que les tirs arrivent'],
@@ -10789,10 +10884,11 @@ function emit(event, arg) {
   }
   return used;
 }
+const padAt = new V3(), padSeen = () => padAt.copy(padPoint).sub(air.off);              // la plateforme, dans le repère du vaisseau, même en pleine descente
 function taskMarks(rt) {
   if (!rt) return [];
-  if (env === 'surface' && TASKS[rt.task.type].surfMarks && planetHere.id === rt.task.planet) return rt.at ? TASKS[rt.task.type].surfMarks(rt) : [];
-  if (env === 'surface') return rt.task.type === 'land' && planetHere.id === rt.task.planet ? [{ p: padPoint, label: 'Plateforme' }] : [];
+  if (env === 'surface' && TASKS[rt.task.type].surfMarks && planetHere.id === rt.task.planet) return rt.at && !air.on ? TASKS[rt.task.type].surfMarks(rt) : [];
+  if (env === 'surface') return rt.task.type === 'land' && planetHere.id === rt.task.planet ? [{ p: padSeen(), label: 'Plateforme' }] : [];
   return TASKS[rt.task.type].marks?.(rt) || [];
 }
 function taskText(src) {
@@ -13418,7 +13514,7 @@ function footMarkers() {
     if (!s.marker || (s.visible && !s.visible())) continue;
     tmp3.copy(s.p); tmp3.y += s.marker.lift ?? 2.9;
     const d = Math.hypot(s.p.x - foot.p.x, s.p.z - foot.p.z);
-    if (d < (s.r || 3)) continue;
+    if (d < (s.r || 3) || d > (s.marker.far || 950)) continue;                    // les plus lointains n'encombrent pas la vue
     mark(tmp3, 'place', s.marker.label + (d > 25 ? ` · ${Math.round(d)} m` : ''), s.marker.color, !!s.marker.edge, false);
   }
   for (const t of foot.place.sentries) if (t.alive && t.p.distanceTo(foot.p) < 30) mark(t.p, 'enemy', '', '#ff3a5e', false, false, t.hp / t.max);
@@ -13694,12 +13790,13 @@ function townGround(x, z) {
   const r = Math.hypot(x, z);
   if (r < 27) return PAD_Y - 1.1;
   if (r < 31) return PAD_Y - 2;
-  return surfType === 'terra' || surfType === 'ocean' ? Math.max(heightAt(x, z), .4) : heightAt(x, z);
+  const y = r > 300 ? lerp(heightAt(x, z), meshAt(x, z), smooth(r, 300, 460)) : heightAt(x, z);              // au loin, le relief affiché est plus simple
+  return surfType === 'terra' || surfType === 'ocean' ? Math.max(y, .4) : y;
 }
 function townPassable(x, z) {
   const r = Math.hypot(x, z);
   if (surfType === 'gas') return r < 31.5;
-  if (r > 1400) return false;
+  if (r > 2060) return false;
   return !(surfType === 'terra' || surfType === 'ocean') || r < 40 || heightAt(x, z) > .9;
 }
 function lightPillar(color, height = 90) {
@@ -13803,8 +13900,8 @@ function buildTown(planet) {
     scene: surf, group, walls, spots, title: planet.site, gravity: planet.type === 'moon' ? 6 : 16, camDist: 7.5,
     ground: townGround, passable: townPassable, spawn: new V3(7, 0, 9), yaw: .65, goal: () => quest.on ? (quest.done.every(Boolean) ? 'Retournez voir le colon' : `Relancez les balises (${quest.done.filter(Boolean).length}/3)`) : 'Explorez les environs'
   });
-  walls.push(boxWall(0, 0, 8.4, 9.6, PAD_Y + 2.2));
-  spots.push({ p: new V3(0, 0, 0), r: 9, label: 'Remonter à bord', marker: { label: 'Votre vaisseau', color: '#4dffa6', lift: 20 }, fn: () => exitFoot() });
+  place.ship = new V3(); walls.push(place.shipWall = boxWall(0, 0, 8.4, 9.6, PAD_Y + 2.2)); farSpots(place);
+  spots.push({ p: place.ship, r: 9, label: 'Remonter à bord', marker: { label: 'Votre vaisseau', color: '#4dffa6', lift: 20 }, fn: () => exitFoot() });
   /* le marchand */
   const good = PLANET_GOOD[planet.id], price = Math.round(GOODS[good].base * .55);
   let stock = 10;
@@ -13899,8 +13996,11 @@ function leaveShip() {
     town = buildTown(planetHere);
     castAll(town.group);
     surfGroup.add(town.group);
-  } else if (rover.model) { rover.p.set(31, townGround(31, -10), -10); rover.heading = -1.2; rover.speed = 0; }
-  town.exit = silent => { if (!silent) stationAngle = Math.atan2(camera.position.x, camera.position.z); };
+  }
+  { const x = wildLand ? player.pos.x : 0, z = wildLand ? player.pos.z : 0, y = townGround(x, z), rx = wildLand ? x + 13 : 31, rz = wildLand ? z - 4 : -10;      // le vaisseau, la sortie et le rover sont là où l'on s'est posé
+    town.ship.set(x, wildLand ? y : 0, z); Object.assign(town.shipWall, boxWall(x, z, 8.4, 9.6, y + 3.3)); town.spawn.set(x + 7, 0, z + 9);
+    if (rover.model) { rover.p.set(rx, townGround(rx, rz), rz); rover.heading = -1.2; rover.speed = 0; } }
+  town.exit = silent => { if (!silent) stationAngle = Math.atan2(camera.position.x - town.ship.x, camera.position.z - town.ship.z); };
   clearComms();
   if (rover.model) { const place = foot.place; foot.place = town; placeRover(); foot.place = place; }
   enterFoot(town);
@@ -14675,6 +14775,121 @@ DECKS.base = {
 };
 CONTRACT_KINDS.base = [];
 
+/* ============================================================ Se poser où l'on veut, et trouver ce que les cartes ignorent */
+const FAR_KINDS = ['epave', 'ruine', 'caisse', 'gisement', 'sonde'];
+const FAR_NAMES = { epave: 'Épave de cargo', ruine: 'Cercle de stèles', caisse: 'Camp de contrebandiers', gisement: 'Grand filon', sonde: 'Sonde perdue' };
+const FAR_DO = { epave: 'Fouiller l’épave', ruine: 'Déchiffrer les stèles', caisse: 'Ouvrir la réserve', gisement: 'Extraire le filon', sonde: 'Lire la sonde' };
+const FAR_TINT = { epave: [3, 1.2, .25], ruine: [1.6, .5, 3], caisse: [.2, 2.4, 1], gisement: [2.6, 1.2, .2], sonde: [.2, 1.8, 2.8] };
+const FAR_MARK = { epave: '#ff9a3e', ruine: '#b88cff', caisse: '#4dffa6', gisement: '#ffb23e', sonde: '#27f3ff' };
+const WRECK_NOTES = {
+  cendre: 'Le cargo Mésange. Son équipage a tenu quarante jours dans la soute froide, puis une navette est venue.',
+  verdance: 'Le cargo Bruyère. Il transportait des semences : une clairière entière a poussé autour de lui.',
+  ossane: 'Le cargo Sirocco. Le sable a poli son nom, mais les réservoirs sont encore pleins.',
+  boree: 'Le cargo Aurore. Quelqu’un a gravé une marelle dans la glace, juste devant le sas.',
+  ysol: 'Le cargo Marée Haute. Les coraux ont adopté ses ailerons.',
+  mycene: 'Le cargo Spore. Ses capteurs ont enregistré une chanson que personne n’a chantée.',
+  scorie: 'Le cargo Poussière. Il n’a jamais eu d’équipage : seulement une très longue lettre.'
+};
+let surfSites = [], wildLand = false;
+const siteKey = (planet, i) => `loin-${planet.id}-${i}`;
+const sitesSeen = g => Object.keys(g.zones || {}).filter(k => k.startsWith('vu-')).length;
+ACHIEVEMENTS.push({ id: 'survey', name: 'Hors des cartes', desc: 'Découvrir 15 sites isolés sur les planètes', reward: 3500, test: g => sitesSeen(g) >= 15 });
+
+/* leur place est choisie avant la forêt, pour que rien n'y pousse */
+function placeFarSites(planet) {
+  surfSites = []; if (planet.type === 'gas') return;
+  const rnd = seeded(Math.round(planet.seed * 131) + 7), sea = surfType === 'terra' || surfType === 'ocean';
+  FAR_KINDS.forEach((kind, i) => {
+    const a0 = i / FAR_KINDS.length * TAU + .5; let best = null, bs = 1e9;
+    for (let k = 0; k < 90; k++) {
+      const a = a0 + (rnd() - .5) * 1.1, d = 820 + rnd() * 900, x = Math.cos(a) * d, z = Math.sin(a) * d, y = meshAt(x, z);
+      if (sea && y < 4 || surfType === 'lava' && y < 7) continue;
+      let lo = 1e9, hi = -1e9; for (let q = 0; q < 8; q++) { const h = meshAt(x + Math.cos(q * .785) * 15, z + Math.sin(q * .785) * 15); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+      const s = hi - lo + Math.max(0, y - 90) * .05; if (s < bs) { bs = s; best = new V3(x, y, z); }
+    }
+    if (!best || bs > 14) return;
+    surfSites.push({ kind, i, p: best, key: siteKey(planet, i), planet });
+    surfBuildings.push({ x0: best.x - 17, x1: best.x + 17, z0: best.z - 17, z1: best.z + 17, h: -999 });         // clairière, sans mur
+  });
+}
+function* buildFarSites(group) {
+  for (const s of surfSites) {
+    let m;
+    if (s.kind === 'epave') { m = new THREE.Group(); const w = derelictModel(true); w.scale.setScalar(1.9); w.rotation.set(.10, 0, -.16); w.position.y = 1.7; m.add(w); m.rotation.y = s.i * 2.1 + .6; }
+    else { m = siteModel(s.kind, ['ice', 'ocean', 'bio'].includes(surfType) ? 'cristal' : 'ferrite', Math.round(s.planet.seed * 10) + 40 + s.i); m.scale.setScalar({ ruine: 1.7, gisement: 1.9, caisse: 1.2, sonde: 1.5 }[s.kind]); }
+    m.position.copy(s.p); group.add(m); castAll(m);
+    s.beam = lightPillar(FAR_TINT[s.kind], 170); s.beam.position.copy(s.p); s.beam.visible = !G?.zones?.[s.key]; group.add(s.beam);
+    yield;
+  }
+}
+/* depuis le ciel : un signal, puis un nom */
+let siteT = 0;
+hook('flight', dt => {
+  if (env !== 'surface' || air.on || !surfSites.length || (siteT -= dt) > 0) return; siteT = .25;
+  for (const s of surfSites) {
+    const seen = 'vu-' + s.key; if (G.zones[seen] || s.p.distanceTo(player.pos) > 190) continue;
+    G.zones[seen] = true; gainXP(70); Sound.fx.scan(); popup('SITE DÉCOUVERT', player.pos, FAR_MARK[s.kind]); toast(`Site découvert : ${FAR_NAMES[s.kind]}`); hint('land');
+    if (surfSites.every(o => G.zones['vu-' + o.key]) && !G.zones['carte-' + s.planet.id]) {
+      G.zones['carte-' + s.planet.id] = true; const cr = Math.round(2400 * rewardK()); earn(cr); Sound.fx.level(); banner(s.planet.name.toUpperCase() + ' CARTOGRAPHIÉE', `+ ${fmt(cr)} CR`, '#27f3ff', 3400);
+    }
+    saveGame();
+  }
+});
+hook('markers', () => {
+  if (mode !== 'flight' || env !== 'surface' || air.on || enemies.length || raidList.length || impair.radar) return;
+  for (const s of surfSites) {
+    if (G.zones[s.key]) continue; const d = s.p.distanceTo(player.pos), seen = G.zones['vu-' + s.key];
+    if (d < 1500 && d > 60) mark(tmp3.copy(s.p).setY(s.p.y + 14), 'place', seen ? FAR_NAMES[s.kind] : 'Signal inconnu', seen ? FAR_MARK[s.kind] : '#cfe2ec', false);
+  }
+});
+/* à pied : mêmes gestes que près de la base, en mieux payé */
+function farSpots(place) {
+  for (const s of surfSites) {
+    const p = s.p, w = { epave: 7, ruine: 5, gisement: 4.6, caisse: 3.2, sonde: 3.4 }[s.kind]; place.walls.push(boxWall(p.x, p.z, w, s.kind === 'epave' ? 9 : w, p.y + 3));
+    const level = s.planet.R > 700 ? 3 : 2, guarded = s.kind === 'caisse' && !G.zones[s.key] ? guardSite(place, p, level) : () => false;
+    place.spots.push({ p, r: s.kind === 'epave' ? 11 : 9.5, label: FAR_DO[s.kind], visible: () => !G.zones[s.key], marker: { label: FAR_NAMES[s.kind], color: FAR_MARK[s.kind], lift: 9, far: 650 }, fn: () => {
+      if (guarded()) { Sound.fx.deny(); return toast('Gardes encore actifs : éliminez-les d’abord'); }
+      const kinds = Object.keys(MODULES), item = r => ({ t: kinds[Math.floor(Math.random() * kinds.length)], r });
+      if (s.kind === 'gisement') { const ore = ['ice', 'ocean', 'bio'].includes(surfType) ? 'cristal' : 'ferrite'; let got = 0; for (let k = 0; k < (ore === 'cristal' ? 5 : 9); k++) if (addCargo(ore, 1)) got++; if (!got) { Sound.fx.deny(); return toast('Soute pleine : impossible d’extraire'); } toast(`+${got} ${GOODS[ore].name}`); Sound.fx.pickup(); }
+      else if (s.kind === 'ruine') { gainXP(360); Sound.fx.scan(); say([['echo', RUINS[s.planet.id]]]); takeModule(item(2)); note('ruin'); emit('ruin', s.planet.id); }
+      else if (s.kind === 'caisse') { takeModule(item(Math.random() < .35 ? 3 : 2)); const cr = Math.round((1200 + Math.random() * 900) * rewardK()); earn(cr); Sound.fx.loot(2); toast(`Réserve vidée : +${fmt(cr)} CR`); }
+      else { const cr = Math.round((s.kind === 'epave' ? 2300 + Math.random() * 1500 : 1300 + Math.random() * 900) * rewardK()); earn(cr); Sound.fx.cash(); toast(`${s.kind === 'epave' ? 'Cargaison récupérée' : 'Mémoire de la sonde revendue'} : +${fmt(cr)} CR`); if (s.kind === 'epave') { say([['echo', WRECK_NOTES[s.planet.id] || 'Les données de bord sont illisibles.']]); takeModule(item(1)); } }
+      G.zones[s.key] = G.zones['vu-' + s.key] = true; if (s.beam) s.beam.visible = false; const c = FAR_TINT[s.kind];
+      sparkAt(tmp.copy(p).add(tmp2.set(0, 3, 0)), c[0] / 3, c[1] / 3, c[2] / 3, 26, 14); note('site'); saveGame();
+    } });
+    if (s.kind === 'caisse') place.armed = true;
+  }
+}
+
+/* ---------- Atterrissage libre ---------- */
+const treesAt = (x, z) => { const W = woodMask.value?.image; if (!W || W.width < 8) return 0; const u = Math.floor((x / HT_SIZE + .5) * W.width), v = Math.floor((z / HT_SIZE + .5) * W.width); return u < 0 || v < 0 || u >= W.width || v >= W.width ? 0 : W.data[u + v * W.width] / 255; };
+const landN = new V3();
+function landSpot() {                                          // terrain dégagé, assez plat, au sec : rend la hauteur du sol, ou null
+  const x = player.pos.x, z = player.pos.z; if (surfType === 'gas' || air.on || Math.hypot(x, z) < 150 || Math.hypot(x, z) > 2040) return null;
+  const y = meshAt(x, z), sea = surfType === 'terra' || surfType === 'ocean'; if (player.pos.y - y > 48 || player.speed > ST.speed * .95 || player.boosting) return null;
+  if (sea && y < 2.4 || surfType === 'lava' && y < 6 || treesAt(x, z) > .10) return null;
+  const a = meshAt(x + 5, z), b = meshAt(x - 5, z), c = meshAt(x, z + 5), d = meshAt(x, z - 5); landN.set((b - a) / 10, 1, (d - c) / 10);
+  if (Math.hypot(landN.x, landN.z) > .34 || Math.max(a, b, c, d) - Math.min(a, b, c, d) > 4.2) return null; landN.normalize(); return y;
+}
+function landHere() {
+  const y0 = landSpot(); if (y0 === null) return;
+  const from = player.pos.clone(), fromQ = player.q.clone(), n = landN.clone(), vel = player.vel.clone().setY(0).multiplyScalar(.5), to = new V3(from.x + vel.x, 0, from.z + vel.z);
+  player.pos.x = to.x; player.pos.z = to.z; if (landSpot() === null) { to.set(from.x, 0, from.z); } player.pos.copy(from); to.y = meshAt(to.x, to.z) + 2.15;       // on glisse sur sa lancée si le terrain le permet
+  forwardOf(player.q, fwdV); const yaw = Math.atan2(-fwdV.x, -fwdV.z), flat = new Quat().setFromAxisAngle(UP, yaw), toQ = new Quat().setFromUnitVectors(UP, n).multiply(flat);
+  const spot = new V3(16, 8, 21).applyQuaternion(flat).add(to); spot.y = Math.max(spot.y, meshAt(spot.x, spot.z) + 3); clearProjectiles(); Sound.fx.thrusters();
+  const tint = WAKE_TINT[surfType];
+  startCine(3.4, k => {
+    const a = smooth(k, 0, .75), b = smooth(k, .35, 1); player.pos.set(lerp(from.x, to.x, a), lerp(lerp(from.y, to.y + 9, a), to.y, b), lerp(from.z, to.z, a));
+    player.q.slerpQuaternions(fromQ, k < .7 ? flat : toQ, k < .7 ? smooth(k, 0, .5) : 1); if (k >= .7) player.q.slerpQuaternions(flat, toQ, smooth(k, .7, 1));
+    player.vel.set(0, 0, 0); blendCamera(spot, 1 - smooth(k, 0, .4));
+    if (k > .3 && k < .98) for (let i = 0; i < 2; i++) { const an = rand(0, TAU), r = rand(2, 5); wake.puff(to.x + Math.cos(an) * r, to.y - 1.8, to.z + Math.sin(an) * r, Math.cos(an) * rand(12, 24), rand(1, 4), Math.sin(an) * rand(12, 24), rand(.7, 1.5), rand(.5, 1.1), rand(2.5, 4.5), tint, .20); }
+  }, () => {
+    mode = 'landed'; wildLand = true; player.throttle = 0; player.boosting = false; player.speed = 0; player.vel.set(0, 0, 0); Sound.fx.dock(); vibrate(30);
+    stationAngle = Math.atan2(camera.position.x - player.pos.x, camera.position.z - player.pos.z); syncTasks();
+    const near = surfSites.find(s => s.p.distanceTo(player.pos) < 260); toast(near && !G.zones[near.key] ? `Posé près de : ${FAR_NAMES[near.kind]}` : 'Posé. Vous pouvez sortir à pied');
+  });
+}
+
 /* ============================================================ Communications : portraits et sous-titres */
 const comms = { queue: [], cur: null, shown: 0, wait: 0, last: 0 };
 function say(lines) { if (lines) for (const [who, text] of lines) comms.queue.push({ who, text: T(text) }); }
@@ -14873,8 +15088,8 @@ function drawMarkers() {
         for (const s of activeStations()) if (!impair.radar && systemAt(s.pos) === here() && free(s.pos) && s.pos.distanceTo(player.pos) > 250) mark(s.pos, 'place', s.def.name, '#27f3ff', false);
         for (const pl of PLANETS) if (!impair.radar && systemAt(pl.pos) === here() && free(pl.pos) && pl.pos.distanceTo(player.pos) > pl.R * 2.2) mark(pl.pos, 'place', pl.name, '#cfe2ec', false);
       }
-      if (env === 'surface' && player.pos.distanceTo(padPoint) > 120 && !taskMarks(RT.story).length && !taskMarks(RT.contract).length)
-        mark(padPoint, 'obj', planetHere.site, '#27f3ff', true);
+      if (env === 'surface' && player.pos.distanceTo(padSeen()) > 120 && !taskMarks(RT.story).length && !taskMarks(RT.contract).length)
+        mark(padSeen(), 'obj', planetHere.site, '#27f3ff', true);
       if (player.alive && player.cruise !== 'on') {
         forwardOf(player.q, fwdV);
         const s = project(tmp.copy(player.pos).addScaledVector(fwdV, 300));
@@ -14938,7 +15153,7 @@ function drawRadar() {
     for (const r of rocks) if (r.ore !== 'plain') dot(r.p, r.ore === 'cristal' ? '#40d8ff' : '#a8641c', 5);
     for (const s of activeStations()) dot(s.pos, '#7ff3ff', 12);
     for (const m of mines) dot(m.p, '#ffc040', 6);
-  } else dot(padPoint, '#27f3ff', 12, true);
+  } else dot(padSeen(), '#27f3ff', 12, true);
   for (const it of items) dot(it.p, '#4dffa6', 10, true);
   for (const src of ['story', 'contract']) for (const m of localMarks(taskMarks(RT[src]))) dot(m.p, src === 'story' ? '#ffb23e' : '#4dffa6', 11, true);
   if (ally) dot(ally.p, '#4dffa6', 13, true);
@@ -14962,6 +15177,7 @@ function setAction(label, fn) {
 }
 function doAction() { if (actionFn) { Sound.fx.ui(); actionFn(); } }
 function placeName() {
+  if (air.on) { const k = 1.4 * Math.exp(Math.log(85) * (airH() - AIR.floor) / (AIR.top - AIR.floor)); return `${planetHere.name} · altitude ${k < 10 ? k.toFixed(1).replace('.', ',') : Math.round(k)} km`; }
   if (env === 'surface') return `${planetHere.site} · ${planetHere.name}`;
   for (const z of ZONES) if (z.pos.distanceTo(player.pos) < z.r) return z.name;
   for (const s of activeStations()) if (s.pos.distanceTo(player.pos) < 900) return s.def.name;
@@ -16887,7 +17103,7 @@ function startLanding() {
   }, landed);
 }
 function landed() {
-  mode = 'landed';
+  mode = 'landed'; wildLand = false;
   visitedPad = true;
   player.throttle = 0; player.boosting = false; player.speed = 0; player.vel.set(0, 0, 0);
   Sound.fx.dock();
@@ -16923,7 +17139,7 @@ function takeOff() {
     player.vel.set(0, smooth(k, 0, 1) * 8, 0);
     blendCamera(spot, smooth(k, .3, 1));
   }, () => {
-    mode = 'flight';
+    mode = 'flight'; wildLand = false;
     player.throttle = .5; player.invuln = 1.5;
     for (const c of surfCrates) { c.position.copy(c.userData.home); c.visible = true; }
     syncTasks();
@@ -17088,7 +17304,7 @@ function contextAction() {
   if (env === 'surface') {
     const dist = Math.hypot(player.pos.x, player.pos.z);
     if (!air.on && dist < 140 && player.pos.y < 240) return enemies.some(e => e.guard) ? null : ['Se poser', startLanding];
-    if (air.auto) return ['Reprendre les commandes', () => endAuto('Pilotage manuel')];
+    if (!air.on && !raidList.length && !enemies.some(e => e.p.distanceToSquared(player.pos) < 490000) && landSpot() !== null) return ['Se poser ici', landHere];
     if (air.on) return player.vel.y > 4 || fwdUp() > .2 ? ['Regagner l’espace', leaveAtmosphere] : ['Descente automatique', () => enterAtmosphere(planetHere)];
     return (player.pos.y > 420 || dist > 650 || visitedPad) && !raidList.length ? ['Regagner l’espace', leaveAtmosphere] : null;
   }
@@ -17481,7 +17697,7 @@ function boot() {
   requestAnimationFrame(frame);
   setTimeout(warmPrograms, 900);
 }
-if (location.hash.includes('debug')) window.__game = { surfaceSteps, leaveAtmosphere, air, AIR, prep, airH, airRTs: () => airRT, get ST0() { return ST; }, belt, BELT, clearLine, blocked, footShoot, footNade, footDash, crawler, guardian, keyHold: (c, on) => on ? input.keys.add(c) : input.keys.delete(c), raidList, makeContract, withBonus, acceptContract, squad, style, overdrive, drift, camFeel, pace, lite, torpedoes, launchTorpedo, falls, chunkPool, shatter, spawnGroup, settings, watchFluidity, net, coop, netCfg, hurtEnemy, openMulti, closeMulti, get tuto() { return tuto; }, get photo() { return photo; }, tilt, startTuto, openPhoto, closePhoto, dodge, steering, dailyMods, exportData, hurtBoss, killEnemy, SITES, GATES, film, FILMS, playFilm, STORY, startAct2, startNewGamePlus, showEnding, foot, hero, rover, WRECKS, DECKS, ZONES, GATES, WHALES, jellies, patrol, spawnPatrol, repAdd, useAbility, breakSystem, wings,
+if (location.hash.includes('debug')) window.__game = { surfaceSteps, coneMesh, get surfSites() { return surfSites; }, landSpot, landHere, meshAt, wake, airflow, treesAt, leaveAtmosphere, air, AIR, prep, airH, airRTs: () => airRT, get ST0() { return ST; }, belt, BELT, clearLine, blocked, footShoot, footNade, footDash, crawler, guardian, keyHold: (c, on) => on ? input.keys.add(c) : input.keys.delete(c), raidList, makeContract, withBonus, acceptContract, squad, style, overdrive, drift, camFeel, pace, lite, torpedoes, launchTorpedo, falls, chunkPool, shatter, spawnGroup, settings, watchFluidity, net, coop, netCfg, hurtEnemy, openMulti, closeMulti, get tuto() { return tuto; }, get photo() { return photo; }, tilt, startTuto, openPhoto, closePhoto, dodge, steering, dailyMods, exportData, hurtBoss, killEnemy, SITES, GATES, film, FILMS, playFilm, STORY, startAct2, startNewGamePlus, showEnding, foot, hero, rover, WRECKS, DECKS, ZONES, GATES, WHALES, jellies, patrol, spawnPatrol, repAdd, useAbility, breakSystem, wings,
   get G() { return G; }, get mode() { return mode; }, get env() { return env; }, get planet() { return planetHere; },
   player, input, RT, enemies, boss, comms, items, chunks, fx, settings, stations: stationObjs, planets: PLANETS,
   spawnEnemy, spawnBoss, renderer, Sound, get rocks() { return rocks; }, get mines() { return mines; }, get lock() { return lockTarget; }, get ally() { return ally; }, get st() { return ST; },

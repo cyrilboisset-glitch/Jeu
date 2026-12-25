@@ -64,13 +64,14 @@ function dropSurface() {                                       // retour complet
   if (env !== 'space') setEnv('space');
   disposeSurface();
 }
+const parallelCompile = renderer.extensions.has('KHR_parallel_shader_compile');
 function* prepSteps(p) {
   yield* surfaceSteps(p); surfGroup.visible = true;
   /* matériaux compilés et données envoyées à l'avance : rien ne se fige au moment d'apparaître */
   const before = renderer.getRenderTarget(), small = air.small ||= new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType });
   groundCam.fov = 110; groundCam.aspect = 1; groundCam.position.set(0, 2600, 0); groundCam.quaternion.setFromAxisAngle(AXX, -Math.PI / 2); groundCam.updateProjectionMatrix(); groundCam.updateMatrixWorld();
   let done = 0;
-  for (const root of [surfGroup, actors]) { renderer.setRenderTarget(small); stubLamps(0, root === surfGroup); renderer.compileAsync(root, groundCam, surf).then(() => done++, () => done++); stubLamps(0, false); renderer.setRenderTarget(before); yield 1; }
+  for (const root of [surfGroup, actors]) { renderer.setRenderTarget(small); stubLamps(0, root === surfGroup); if (parallelCompile) renderer.compileAsync(root, groundCam, surf).then(() => done++, () => done++); else { renderer.compile(root, groundCam, surf); done++; } stubLamps(0, false); renderer.setRenderTarget(before); yield 1; }
   for (let i = 0; i < 200 && done < 2; i++) yield 1;
   const kids = [...surfGroup.children], auto = renderer.shadowMap.autoUpdate, needs = renderer.shadowMap.needsUpdate;
   for (const k of kids) {

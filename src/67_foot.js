@@ -340,7 +340,7 @@ function footMarkers() {
     if (!s.marker || (s.visible && !s.visible())) continue;
     tmp3.copy(s.p); tmp3.y += s.marker.lift ?? 2.9;
     const d = Math.hypot(s.p.x - foot.p.x, s.p.z - foot.p.z);
-    if (d < (s.r || 3)) continue;
+    if (d < (s.r || 3) || d > (s.marker.far || 950)) continue;                    // les plus lointains n'encombrent pas la vue
     mark(tmp3, 'place', s.marker.label + (d > 25 ? ` · ${Math.round(d)} m` : ''), s.marker.color, !!s.marker.edge, false);
   }
   for (const t of foot.place.sentries) if (t.alive && t.p.distanceTo(foot.p) < 30) mark(t.p, 'enemy', '', '#ff3a5e', false, false, t.hp / t.max);
