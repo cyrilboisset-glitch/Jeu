@@ -224,9 +224,9 @@ const aoMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, un
     for (int i=0;i<16;i++) { if (i >= uN) break; float k = (float(i) + .5)/N, an = a + float(i)*2.39996; vec2 o = vec2(cos(an)*uP.x/uP.y, sin(an))*sr*(.08 + .92*k); vec3 v = at(vUv + o) - p; float vv = dot(v, v), vn = dot(v, n) - z*.0035 - .004;
       s += max(vn, 0.)*max(1. - vv/(R*R), 0.)/(vv/R + .012*R); }
     float ao = clamp(1. - s/N*2.1, 0., 1.); gl_FragColor = vec4(mix(ao, 1., smoothstep(uFar.x, uFar.y, z)), 0., 0., 1.); }` });
-const aoBlurMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...aoShared, tAO: { value: null } }, vertexShader: AO_VERT, fragmentShader: /* glsl */`
-  varying vec2 vUv; uniform highp sampler2D tDepth; uniform sampler2D tAO; uniform vec4 uP; uniform vec2 uTx; ${AO_DEPTH}
-  void main(){ float z = dist(vUv), s = 0., w = 0.; for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++) { vec2 o = vUv + vec2(x, y)*uTx*1.5; float k = exp(-abs(dist(o) - z)/(z*.02 + .01)*2.) + 1e-4; s += texture2D(tAO, o).r*k; w += k; } gl_FragColor = vec4(s/w); }` });
+const aoBlurMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...aoShared, tAO: { value: null }, uFar: aoMat.uniforms.uFar }, vertexShader: AO_VERT, fragmentShader: /* glsl */`
+  varying vec2 vUv; uniform highp sampler2D tDepth; uniform sampler2D tAO; uniform vec4 uP; uniform vec2 uTx, uFar; ${AO_DEPTH}
+  void main(){ float z = dist(vUv), s = 0., w = 0.; if (z > uFar.y) { gl_FragColor = vec4(1.); return; } for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++) { vec2 o = vUv + vec2(x, y)*uTx*1.5; float k = exp(-abs(dist(o) - z)/(z*.02 + .01)*2.) + 1e-4; s += texture2D(tAO, o).r*k; w += k; } gl_FragColor = vec4(s/w); }` });
 let aoA = null, aoB = null;
 class AOPass extends Pass {
   constructor() { super(); this.needsSwap = false; const o = { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }; aoA = new THREE.WebGLRenderTarget(4, 4, o); aoB = new THREE.WebGLRenderTarget(4, 4, o); this.q = new FullScreenQuad(aoMat); }

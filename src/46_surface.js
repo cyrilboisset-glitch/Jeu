@@ -50,8 +50,8 @@ function castAll(group, cast = true) {                    // tout ce qui est éc
 const BIOMES = {
   terra: { top: [.030, .115, .36], horizon: [.36, .54, .70], sun: [1.0, .87, .68], power: 4.4, sunDir: [.72, .46, .34], fog: .00030, stars: 0, amb: [0xa8c8f0, 0x5a5a3c], hemi: 1.15, cloud: .49, moon: [-.55, .50, .16, [.62, .60, .58]],
            flat: [[.048, .088, .018], [.150, .145, .040]], rock: [.17, .150, .125], high: [.74, .79, .86], low: [.36, .29, .17], band: [2.2, 5.5, 112, 146] },
-  lava:  { top: [.030, .012, .012], horizon: [.30, .085, .030], sun: [1.0, .56, .32], power: 3.0, sunDir: [-.6, .26, -.75], fog: .00046, stars: .12, amb: [0x9a5040, 0x6a2a14], hemi: 1.0, cloud: .42,
-           flat: [[.030, .027, .027], [.075, .058, .052]], rock: [.050, .042, .040], high: [.15, .135, .13], low: [.020, .015, .014], band: [2, 7, 55, 120] },
+  lava:  { top: [.030, .012, .012], horizon: [.30, .085, .030], sun: [1.0, .60, .36], power: 6.2, sunDir: [-.6, .34, -.75], fog: .00046, stars: .12, amb: [0xc87058, 0xb04a22], hemi: 2.5, cloud: .42,
+           flat: [[.052, .046, .046], [.105, .082, .074]], rock: [.082, .070, .066], high: [.19, .17, .165], low: [.034, .027, .026], band: [2, 7, 55, 120] },
   desert:{ top: [.075, .125, .26], horizon: [.72, .42, .24], sun: [1.0, .82, .60], power: 4.2, sunDir: [-.82, .36, .20], fog: .00034, stars: 0, amb: [0xf0b890, 0x7a4a2c], hemi: .8, cloud: .60, moon: [.5, .42, .24, [.85, .55, .38]],
            flat: [[.52, .275, .125], [.62, .40, .215]], rock: [.36, .150, .075], high: [.50, .29, .16], low: [.45, .23, .10], band: [-90, -80, 150, 220] },
   ice:   { top: [.006, .022, .085], horizon: [.13, .27, .42], sun: [1.0, .93, .84], power: 3.6, sunDir: [.76, .30, -.50], fog: .00032, stars: .9, aurora: 1, amb: [0x9ab8e8, 0x8a9cb8], hemi: .85, cloud: .60, moon: [-.35, .55, .10, [.7, .8, .95]],
@@ -59,8 +59,8 @@ const BIOMES = {
   gas:   { top: [.085, .055, .18], horizon: [.76, .47, .33], sun: [1.0, .76, .52], power: 3.4, sunDir: [-.6, .22, -.77], fog: .00022, stars: .25, ring: 1, amb: [0xe0a0a0, 0x7a4038], hemi: .9, cloud: .56 },
   ocean: { top: [.018, .120, .28], horizon: [.36, .62, .66], sun: [1.0, .94, .82], power: 4.4, sunDir: [-.66, .46, .30], fog: .00027, stars: 0, amb: [0x9ae0e8, 0x2a5a54], hemi: .95, cloud: .50, moon: [-.4, .38, .30, [.45, .62, .75]],
            flat: [[.036, .100, .022], [.095, .155, .036]], rock: [.115, .115, .110], high: [.05, .11, .035], low: [.56, .48, .33], band: [3, 7.5, 200, 260] },
-  bio:   { top: [.026, .010, .085], horizon: [.20, .095, .33], sun: [.78, .62, 1.0], power: 1.8, sunDir: [-.5, .30, -.81], fog: .00042, stars: .7, aurora: 1, amb: [0x8a6ad8, 0x1a4a4a], hemi: .7, cloud: .52, moon: [.45, .48, .20, [.55, .35, .8]],
-           flat: [[.034, .020, .052], [.020, .068, .058]], rock: [.062, .044, .080], high: [.085, .055, .12], low: [.014, .040, .048], band: [-30, -12, 70, 120] },
+  bio:   { top: [.026, .010, .085], horizon: [.20, .095, .33], sun: [.78, .66, 1.0], power: 3.6, sunDir: [-.5, .30, -.81], fog: .00042, stars: .7, aurora: 1, amb: [0xa88cf0, 0x2c7a78], hemi: 1.7, cloud: .52, moon: [.45, .48, .20, [.55, .35, .8]],
+           flat: [[.060, .036, .092], [.030, .108, .092]], rock: [.095, .072, .120], high: [.13, .085, .18], low: [.022, .064, .076], band: [-30, -12, 70, 120] },
   moon:  { top: [0, 0, .002], horizon: [.006, .006, .009], sun: [1.0, .98, .94], power: 4.2, sunDir: [.72, .27, -.64], fog: .00006, stars: 1.5, amb: [0x56627c, 0x4a4640], hemi: 1.05, cloud: 2, moon: [-.42, .40, .26, [.95, .62, .42]],
            flat: [[.155, .150, .145], [.25, .24, .225]], rock: [.115, .110, .105], high: [.27, .26, .25], low: [.11, .105, .10], band: [-40, -10, 60, 110] }
 };
@@ -143,13 +143,13 @@ groundMat.onBeforeCompile = sh => {
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW, vWN;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix*vec4(position,1.)).xyz; vWN = normal;');
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      uniform vec3 uSunDir, uSunCol, uFlatA, uFlatB, uRock, uHigh, uLow; uniform vec4 uBand; uniform float uT, uShade; uniform int uKind; uniform highp sampler3D tNoise; uniform highp sampler2DArray uGT; uniform float uGS[5]; uniform sampler2D uRelief, uOcc, uSite, uWood;
+      uniform vec3 uSunDir, uSunCol, uTop, uHor, uFlatA, uFlatB, uRock, uHigh, uLow; uniform vec4 uBand; uniform float uT, uShade; uniform int uKind; uniform highp sampler3D tNoise; uniform highp sampler2DArray uGT; uniform float uGS[5]; uniform sampler2D uRelief, uOcc, uSite, uWood;
       varying vec3 vW, vWN; ${FOGSUN} ${CLOUDSHADE}
       float gN(vec3 p){ return texture(tNoise, p/64.).r; }
       vec4 gUn(vec4 t){ return vec4((t.xy - .5)*4., t.zw); }
       // deux échelles, la seconde tournée : la répétition des carreaux disparaît
       vec4 gTap(int l, vec2 p, vec2 dx, vec2 dy, float mixer){
-        float s = 1./uGS[l]; vec4 a = gUn(textureGrad(uGT, vec3(p*s, float(l)), dx*s, dy*s));
+        float s = 1./uGS[l]; vec4 a = vec4(0.); if (mixer < .915) { a = gUn(textureGrad(uGT, vec3(p*s, float(l)), dx*s, dy*s)); if (mixer < .01) return a; }
         mat2 R = mat2(.788,.616,-.616,.788); float s2 = s*.271; vec4 b = gUn(textureGrad(uGT, vec3(R*p*s2 + .37, float(l)), R*dx*s2, R*dy*s2)); b.xy = b.xy*R;
         vec4 o = mix(a, b, mixer); o.xy = a.xy*(1. - mixer*.75) + b.xy*(.30 + .70*mixer); return o; }`)
     .replace('#include <color_fragment>', `#include <color_fragment>
@@ -157,7 +157,7 @@ groundMat.onBeforeCompile = sh => {
       float gD = length(vW - cameraPosition), gB = 1. - smoothstep(18., 150., gD), gFar = smoothstep(18., 260., gD);
       vec3 gn0 = normalize(mix(normalize(vWN), normalize(vec3(-gRl.x, 1., -gRl.y)), smoothstep(110., 190., length(vW.xz))));
       vec3 gdx = dFdx(vW), gdy = dFdy(vW);
-      float gL = gN(vW*vec3(.011,.02,.011))*.6 + gN(vW*.047)*.4, gS = gN(vW*.52), gM = gN(vW*.0063 + 4.), gMx = clamp(gFar*.6 + smoothstep(.40,.60, gN(vW*.083 + 11.))*.65, 0., .92);
+      float gL = gN(vW*vec3(.011,.02,.011))*.6 + gN(vW*.047)*.4, gS = gN(vW*.52), gM = gN(vW*.0063 + 4.), gMx = clamp(gFar*.6 + smoothstep(.45,.56, gN(vW*.083 + 11.))*.65, 0., .92); if (gMx < .035) gMx = 0.;
       vec4 tA = gTap(0, vW.xz, gdx.xz, gdy.xz, gMx), tB = gTap(1, vW.xz, gdx.xz, gdy.xz, gMx);
       float kB = smoothstep(-.10, .10, (gL + (gS - .5)*.14 - .52)*1.5 + (tB.z - tA.z)*.42);
       vec4 tF = mix(tA, tB, kB); vec3 cF = mix(uFlatA, uFlatB, kB); vec3 gG = vec3(tF.x, 0., tF.y); float gH = tF.z;
@@ -193,20 +193,23 @@ groundMat.onBeforeCompile = sh => {
         float ht = clamp(pow(cr, 11.)*1.1 + pow(cr2, 9.)*.35 + pool*.75, 0., 1.);
         gC = mix(gC, vec3(.018,.012,.011)*(1. + gS), lk); gRough = mix(gRough, .55, lk);
         gGlow += (vec3(1.5,.13,.008)*ht + vec3(2.7,1.15,.22)*ht*ht*ht)*lk*1.1;
-        float ck = pow(1. - abs(gN(vW*.17 + 11.)*2.-1.), 24.)*smoothstep(12.5, 4., vW.y)*(1.-lk)*smoothstep(.55,.30,gH); gGlow += vec3(1.7,.27,.02)*ck*1.5*(1.-gSl*.6);
+        float cz = smoothstep(.40,.62, gN(vW*.021 + 5.)), ck = (pow(1. - abs(gN(vW*.17 + 11.)*2.-1.), 24.) + .55*pow(1. - abs(gN(vW*.055 + 27.)*2.-1.), 34.))*max(smoothstep(12.5, 4., vW.y), cz*smoothstep(150., 60., vW.y))*(1.-lk)*(.10 + .75*smoothstep(75., 230., length(vW.xz)))*smoothstep(.62,.28,gH); ck *= .65 + .5*gN(vec3(vW.xz*.05, uT*.25)); gGlow += (vec3(1.9,.27,.02) + vec3(1.6,.8,.15)*ck)*ck*2.0*(1.-gSl*.6);
         gGlow += vec3(.55,.09,.012)*exp(-max(sh - 2.8, 0.)*.30)*(1.-lk)*(.4 + .6*gS)*.5;
         vec2 vp = vW.xz - vec2(-900.,-1500.); float vd = length(vp), va = atan(vp.y, vp.x); float riv = pow(1. - abs(gN(vec3(cos(va)*9., sin(va)*9., vd*.006 + 3.))*2.-1.), 22.)*smoothstep(1000., 260., vd)*smoothstep(80., 140., vd);         // coulées du volcan
         gGlow += (vec3(2.2,.30,.02) + vec3(1.6,.9,.2)*pow(gN(vec3(vp*.05, uT*.2)), 2.))*riv*1.6; gGlow += vec3(3.,.8,.12)*smoothstep(130., 40., vd)*(.4 + .8*gN(vec3(vp*.03, uT*.3)));
       }
-      if (uKind == 5) { float my = pow(1. - abs(gN(vW*.21 + 3.)*2.-1.), 18.)*smoothstep(.50,.66,gL)*(.5 + gH); gGlow += mix(vec3(.01,.30,.27), vec3(.24,.045,.40), smoothstep(.4,.6,gN(vW*.02+7.)))*my*(.25 + .5*gS)*(.35 + .65*(1. - gFar)); }
+      if (uKind == 5) { float my = pow(1. - abs(gN(vW*.21 + 3.)*2.-1.), 18.)*smoothstep(.50,.66,gL)*(.5 + gH); gGlow += mix(vec3(.01,.30,.27), vec3(.24,.045,.40), smoothstep(.4,.6,gN(vW*.02+7.)))*my*(.45 + .9*gS)*(.35 + .65*(1. - gFar)); }
       diffuseColor.rgb = gC;`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
     .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix*vec4(gNn, 0.)).xyz);')
     .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gGlow;')
     .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= gOc.x*ndCloudShade(vW)*mix(1., smoothstep(.0,.55,gH + .18), .45*(1.-gFar));'))
+    .replace('#include <lights_fragment_maps>', /* glsl */`{                                   // lumière du ciel : deux teintes suffisent au sol, et coûtent bien moins que la carte de reflets
+        vec3 gN2 = gNn, gV = normalize(cameraPosition - vW), gR = reflect(-gV, gN2); irradiance += 3.14159*.56*mix(uHor*.75, uTop*1.1 + uHor*.45, gN2.y*.5 + .5);
+        if (gRough < .7) radiance += (mix(uHor, uTop + uHor*.12, sqrt(clamp(gR.y, 0., 1.))) + uSunCol*pow(max(dot(gR, uSunDir), 0.), 24.)*.25)*(1. - gRough)*.9; }`)
     .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= gOc.y*gCav; reflectedLight.indirectSpecular *= gOc.y*gCav;');
 };
-groundMat.customProgramCacheKey = () => 'nd-ground-2';
+groundMat.customProgramCacheKey = () => 'nd-ground-4';
 
 const WATER_HEAD = /* glsl */`uniform vec3 uSunDir, uSunCol, uSky, uFog; uniform float uDensity, uShade; varying vec3 vW; ${NOISE} ${SKY_GLSL} ${FOGSUN} ${CLOUDSHADE}
   vec3 ndHaze(vec3 c, float dist){ return mix(c, ndFogCol(uFog), 1. - exp(-pow(dist*uDensity, 1.6))); }`;
@@ -344,7 +347,7 @@ function terrainMesh() {
   meshGrid.value?.dispose();
   meshGrid.value = new THREE.DataTexture(grid, N + 1, N + 1, THREE.RedFormat, THREE.FloatType); meshGrid.value.needsUpdate = true; meshGridN.value = N;
   const m = new THREE.Mesh(g, groundMat);
-  m.receiveShadow = true; m.frustumCulled = false;
+  m.receiveShadow = true; m.frustumCulled = false; m.renderOrder = 1;        // après tout le reste : le sol caché n'est pas calculé
   return m;
 }
 /* Tri du décor : seules les instances dans le champ sont envoyées à la carte graphique, en version légère au loin.

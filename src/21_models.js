@@ -189,6 +189,27 @@ function irisMaterial() {                                // un œil : cornée br
 }
 
 /* ---------- Coque et néons, avec leur ombre propre ---------- */
+/* sommets identiques fusionnés (table de hachage sur les bits) : la carte graphique ne calcule chaque point qu'une fois */
+function weldGeometry(g) {
+  if (g.index) return g;
+  const names = Object.keys(g.attributes), n = g.attributes.position.count, V = names.map(k => { const a = g.attributes[k].array; return new Uint32Array(a.buffer, a.byteOffset, a.byteLength / 4); }), W = V.map(v => v.length / n);
+  let size = 1; while (size < n * 1.6) size *= 2; const table = new Int32Array(size).fill(-1), idx = new Uint32Array(n), keep = new Uint32Array(n); let m = 0;
+  for (let i = 0; i < n; i++) {
+    let h = 2166136261; for (let k = 0; k < V.length; k++) for (let c = 0, o = i * W[k]; c < W[k]; c++) h = Math.imul(h ^ V[k][o + c], 16777619) ^ h >>> 13;
+    h = (h ^ h >>> 15) & size - 1;
+    for (;;) { const j = table[h]; if (j < 0) { table[h] = m; keep[m] = i; idx[i] = m++; break; } let same = true; for (let k = 0; same && k < V.length; k++) for (let c = 0, a = i * W[k], b = keep[j] * W[k]; c < W[k]; c++) if (V[k][a + c] !== V[k][b + c]) { same = false; break; } if (same) { idx[i] = j; break; } h = h + 1 & size - 1; }
+  }
+  const out = new THREE.BufferGeometry(); names.forEach(k => { const a = g.attributes[k], w = a.itemSize, b = new a.array.constructor(m * w); for (let i = 0; i < m; i++) for (let c = 0; c < w; c++) b[i * w + c] = a.array[keep[i] * w + c]; out.setAttribute(k, new THREE.BufferAttribute(b, w, a.normalized)); });
+  out.setIndex(new THREE.BufferAttribute(m < 65536 ? new Uint16Array(idx) : idx, 1)); return out;
+}
+/* un grand maillage découpé en blocs au sol : ce qui est hors champ, ou hors de la carte d'ombre, n'est plus calculé */
+function splitMesh(mesh, cell) {
+  const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry, P = g.attributes.position.array, n = P.length / 9, bins = new Map();
+  for (let t = 0; t < n; t++) { const o = t * 9, k = Math.floor((P[o] + P[o + 3] + P[o + 6]) / 3 / cell) * 4096 + Math.floor((P[o + 2] + P[o + 5] + P[o + 8]) / 3 / cell); (bins.get(k) || bins.set(k, []).get(k)).push(t); }
+  const parts = [...bins.values()].map(L => { const q = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) { const w = a.itemSize * 3, b = new a.array.constructor(L.length * w); L.forEach((t, i) => { for (let c = 0; c < w; c++) b[i * w + c] = a.array[t * w + c]; }); q.setAttribute(k, new THREE.BufferAttribute(b, a.itemSize, a.normalized)); } const m = new THREE.Mesh(weldGeometry(q), mesh.material); m.castShadow = mesh.castShadow; m.receiveShadow = mesh.receiveShadow; m.renderOrder = mesh.renderOrder; m.userData = { ...mesh.userData }; return m; });
+  const hook = mesh.onBeforeRender, none = THREE.Object3D.prototype.onBeforeRender; if (hook !== none) for (const m of parts) m.onBeforeRender = () => { hook.call(mesh); for (const q of parts) q.onBeforeRender = none; };
+  mesh.parent?.add(...parts); mesh.removeFromParent(); mesh.geometry.dispose(); return parts;
+}
 function meshPair(group, hull, neon, rim, dens, lights, glow) {
   const hm = hullMaterial(rim, dens, lights), hg = mergeGeometries(hull), mh = new THREE.Mesh(hg, hm), mn = new THREE.Mesh(mergeGeometries(neon), glow || neonMaterial());
   shadeWith(hg, mh);

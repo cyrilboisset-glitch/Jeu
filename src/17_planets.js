@@ -273,7 +273,7 @@ function planetMaterial(def, sunDir) {
         }
         if (uAir > 0.) {                                                    // voile d'air : d'autant plus épais que l'on regarde de biais
           vec3 rd = -v, P = N; float mu = max(dot(N, v), 0.), c = dot(rd, uSun), phR = .0597*(1. + c*c), phM = airMie(c), L = -mu + sqrt(mu*mu + .115); vec3 sc = vec3(0.);      // remonte du sol vers l'œil
-          for (int i=0;i<6;i++) { float u = (float(i) + .5)/6.; sc += airStep(P + v*L*u*u, rd, uSun, bR, phR, phM, L*2.*u/6.); }
+          for (int i=0;i<4;i++) { float u = (float(i) + .5)/4.; sc += airStep(P + v*L*u*u, rd, uSun, bR, phR, phM, L*2.*u/4.); }
           col = col*exp(-(bR*1.05 + .012)*chap(1., mu)) + sc*mix(uSunCol, vec3(1.), .6)*(9.5 + 3.*uAtmo);
         }
         gl_FragColor = vec4(max(col, 0.), 1.);
@@ -291,7 +291,7 @@ function atmosphereMaterial(color, sunDir, center, R, sunCol, k) {
         vec3 rd = normalize(vW - cameraPosition), o = (cameraPosition - uCenter)/uR; float tc = -dot(o, rd); vec3 cl = o + rd*max(tc, 0.);
         float b = length(cl), h = b - 1.; if (h < -.004 || h > .075) discard; cl *= max(b, 1.0005)/b; b = max(b, 1.0005);
         float c = dot(rd, uSun), phR = .0597*(1. + c*c), phM = airMie(c), L = sqrt(max(1.075*1.075 - b*b, 0.)); vec3 bR = airBeta(uColor)*uK, sc = vec3(0.);
-        for (int i=0;i<9;i++) { float u = (float(i) + .5)/4.5 - 1., t = L*u*abs(u); if (tc + t < 0.) continue; sc += airStep(cl + rd*t, rd, uSun, bR, phR, phM, L*2.*abs(u)/4.5); }
+        for (int i=0;i<7;i++) { float u = (float(i) + .5)/3.5 - 1., t = L*u*abs(u); if (tc + t < 0.) continue; sc += airStep(cl + rd*t, rd, uSun, bR, phR, phM, L*2.*abs(u)/3.5); }
         float lit = dot(cl/b, uSun), glow = exp(-pow((h - .030)/.0075, 2.))*.010 + exp(-h/.016)*.005;                                  // lueur nocturne de la haute atmosphère
         vec3 night = mix(vec3(.25,1.,.62), uColor, .55)*glow*smoothstep(.15,-.25,lit);
         gl_FragColor = vec4((sc*mix(uSunCol, vec3(1.), .6)*(10. + 3.*uColor) + night)*smoothstep(.075,.05,h), 1.);

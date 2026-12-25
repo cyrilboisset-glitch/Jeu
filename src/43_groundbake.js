@@ -143,7 +143,7 @@ function bakeGroundTex(type) {
   if (!def || groundTexType === key) return;
   groundTexType = key;
   groundTex.value?.userData.rt.dispose();
-  const rt = new THREE.WebGLArrayRenderTarget(Q.gtex, Q.gtex, 5, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: Q.shadow > 1024 ? 8 : Q.shadow ? 4 : 1 });
+  const rt = new THREE.WebGLArrayRenderTarget(Q.gtex, Q.gtex, 5, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: Q.shadow > 1024 ? 8 : Q.shadow ? 2 : 1 });
   const t = rt.texture; t.wrapS = t.wrapT = THREE.RepeatWrapping;
   const raw = new THREE.WebGLRenderTarget(Q.gtex, Q.gtex, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
   matSlope.uniforms.uPx.value = 1 / Q.gtex; matSlope.uniforms.tM.value = raw.texture;

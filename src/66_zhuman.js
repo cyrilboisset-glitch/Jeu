@@ -88,7 +88,7 @@ function humanGeometry(suit, trim) {
     orient(weld(g, nu, nv), (x, y, z) => [x, y - hy, z]); const ng = g.toNonIndexed(), p = ng.attributes.position, c = []; push(ng, HD, 1, 0, 3); const col = hull[hull.length - 1].attributes.color; for (let i = 0; i < p.count; i++) { const x = p.getX(i) / .97, y = (p.getY(i) - hy) / 1.06, z = (p.getZ(i) - .006) / 1.08, a = Math.atan2(x, -z), e = Math.asin(clamp(y / Math.hypot(x, y, z), -1, 1)), o = open(a, e); if (o < 1.0) col.setXYZ(i, ...DK); else if (o < 1.42) col.setXYZ(i, ...RB); else if (Math.abs(a) > 1.2 && Math.abs(x) < .030 && y > .02) col.setXYZ(i, ...AC); } }
   push(tubeY([[.080, 1.650], [.112, 1.655], [.126, 1.668], [.128, 1.694], [.116, 1.708], [.100, 1.712]], 0, 0, .012, 30), MT, 2, 0, wT); push(tubeY([[.127, 1.674], [.133, 1.677], [.133, 1.687], [.127, 1.690]], 0, 0, .012, 30), AC, 1, 0, 3);
   for (const s of [-1, 1]) { push(tubeY([[.010, -.020], [.044, -.018], [.050, 0], [.040, .016], [.008, .018]], 0, 0, 0, 20).rotateZ(-s * Math.PI / 2).translate(s * .166, hy - .004, .036), CD, 1, 0, 3); push(tubeY([[.020, .018], [.026, .020], [.026, .024], [.004, .026]], 0, 0, 0, 16).rotateZ(-s * Math.PI / 2).translate(s * .166, hy - .004, .036), MT, 2, 0, 3); push(box(.026, .030, .075, s * .150, hy + .092, -.030), DK, 1, 0, 3); push(box(.018, .018, .006, s * .150, hy + .092, -.069), [1, 1, 1], 1, 0, 3, glow); }
-  return HUMAN[id] = { hull: mergeGeometries(hull), glow: mergeGeometries(glow) };
+  return HUMAN[id] = { hull: weldGeometry(mergeGeometries(hull)), glow: weldGeometry(mergeGeometries(glow)) };
 }
 let suitMatV = null, visorGeo = null;
 function suitMaterial() {                                      // tissu tramé et plissé, coques peintes et éraflées, métal, caoutchouc
