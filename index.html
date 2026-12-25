@@ -97,9 +97,15 @@
   #abilbar span.cool { opacity:.45; }
   #abilbar span.lock { opacity:.25; }
   body.touch #abilbar, #hud.grounded #abilbar { display:none; }
-  #damagebox { position:absolute; left:50%; transform:translateX(-50%); top:calc(var(--sat) + 118px); display:flex; flex-direction:column; align-items:center; gap:4px; }
+  #damagebox { position:absolute; left:calc(var(--sal) + 14px); bottom:calc(var(--sab) + 96px); display:flex; flex-direction:column; align-items:flex-start; gap:4px; }
   #damagebox span { padding:3px 10px; border:1px solid #ff3a5e; color:#ff8aa0; background:rgba(40,0,10,.55); font:800 10px var(--mono); letter-spacing:.14em; animation:blink 1s steps(2) infinite; }
   @keyframes blink { 50% { opacity:.55; } }
+  #scanbox { position:absolute; left:50%; transform:translateX(-50%); top:30%; width:min(320px, 70vw); text-align:center; font:800 10px var(--mono); letter-spacing:.12em; color:#ff8aa0; }
+  #scanbox div { margin-top:5px; height:8px; border:1px solid #ff3a5e; background:rgba(40,0,10,.55); }
+  #scanbox i { display:block; height:100%; background:#ff3a5e; transform-origin:left; }
+  .rep { position:relative; height:6px; background:rgba(255,255,255,.08); margin:7px 0 2px; }
+  .rep i { position:absolute; top:0; bottom:0; }
+  .rep::after { content:''; position:absolute; left:50%; top:-2px; bottom:-2px; width:1px; background:#cfefff; }
   #btnwing { position:absolute; right:calc(var(--sar) + 12px); top:calc(var(--sat) + 72px); pointer-events:auto; height:34px; padding:0 10px; font-size:10px; }
   #hud.grounded #btnwing { display:none; }
   #stick { position:fixed; width:120px; height:120px; margin:-60px 0 0 -60px; border-radius:50%; border:1px solid rgba(39,243,255,.45);
@@ -374,6 +380,7 @@
   <div id="throttle"><span>GAZ</span><i id="thrfill"></i></div>
   <div id="abilbar"></div>
   <div id="damagebox"></div>
+  <div id="scanbox" class="hidden"><span id="scanname"></span><div><i id="scanfill"></i></div></div>
   <button id="btnwing" class="hidden">AILIERS</button>
 </div>
 <div id="stick" class="hidden"><i></i></div>
@@ -633,7 +640,7 @@ function buildComposer() {
 }
 
 /* ============================================================ Points d'accroche des extensions */
-const HOOKS = { flight: [], always: [], markers: [], reset: [], apply: [], newGame: [], enemyKilled: [], damage: [], hud: [], station: [] };
+const HOOKS = { flight: [], always: [], markers: [], reset: [], apply: [], newGame: [], enemyKilled: [], damage: [], hud: [], station: [], provoke: [], contractDone: [] };
 const hook = (name, fn) => HOOKS[name].push(fn);
 const runHooks = (name, a, b) => { for (const f of HOOKS[name]) f(a, b); };
 const MODES = {};                                   // modes ajoutés par les extensions : nom -> fonction(dt)
@@ -642,6 +649,9 @@ const PAUSABLE = new Set(['flight', 'landed', 'station', 'cine']); // modes depu
 const STATION_TABS = {}, STATION_ACTS = {};                      // onglets et boutons ajoutés aux stations
 const impair = { speed: 1, fire: 1, regen: 1, radar: false };    // avaries en cours
 let hostileK = 1;                                                // ralenti des seuls adversaires
+let warpForce = 0;                                               // hyperespace imposé par une scène
+const ACTIONS = [];                                              // boutons contextuels ajoutés : () => [libellé, fonction] | null
+const TARGETS = [];                                              // cibles ajoutées, touchées par les tirs mais jamais verrouillées : () => liste
 let hasCrew = () => false;                                       // membre d'équipage à bord ?
 /* portraits des personnages ajoutés (dessin au trait, repère 52 x 52) */
 const face = extra => '<path d="M16 21c0-8 4-12 10-12s10 4 10 12c0 11-5 18-10 18s-10-7-10-18z"/><path d="M20 23h4M29 23h4M23 32c2 1.4 4 1.4 6 0M9 49c2-7 8-9 13-10M43 49c-2-7-8-9-13-10"/>' + extra;
@@ -1102,16 +1112,16 @@ actors.add(dust);
 /* Soleil : surface bouillonnante + couronne */
 const SUN_R = 1800;
 const sunMat = new THREE.ShaderMaterial({
-  uniforms: { uT: { value: 0 } },
+  uniforms: { uT: { value: 0 }, uLo: { value: new V3(1.2, .26, .03) }, uHi: { value: new V3(2.3, 1.25, .45) }, uLimb: { value: new V3(2.2, .5, .08) } },
   vertexShader: /* glsl */`varying vec3 vP, vN, vW; void main(){ vP = position; vN = normalize(mat3(modelMatrix)*normal); vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
   fragmentShader: /* glsl */`
-    uniform float uT; varying vec3 vP, vN, vW; ${NOISE}
+    uniform float uT; uniform vec3 uLo, uHi, uLimb; varying vec3 vP, vN, vW; ${NOISE}
     void main(){
       float n = fbm(vP*5. + vec3(0., uT*.12, uT*.05)), n2 = fbm(vP*16. - uT*.2);
       float g = smoothstep(.3,.75, n*.65 + n2*.45);
-      vec3 col = mix(vec3(1.2,.26,.03), vec3(2.3,1.25,.45), g);
+      vec3 col = mix(uLo, uHi, g);
       float limb = pow(clamp(1. - dot(normalize(vN), normalize(cameraPosition - vW)), 0., 1.), 2.);
-      col = mix(col, vec3(2.2,.5,.08), limb);
+      col = mix(col, uLimb, limb);
       gl_FragColor = vec4(col, 1.);
     }`
 });
@@ -1123,7 +1133,7 @@ sunCorona.frustumCulled = false;
 scene.add(sunMesh, sunCorona);
 
 /* ============================================================ Planètes : surfaces calculées par shader, atmosphère, nuages, anneaux */
-const PLANET_TYPES = { lava: 0, terra: 1, desert: 2, ice: 3, gas: 4, moon: 5 };
+const PLANET_TYPES = { lava: 0, terra: 1, desert: 2, ice: 3, gas: 4, moon: 5, ocean: 6, bio: 7 };
 const bakeQuadScene = new THREE.Scene(), bakeQuadCam = new THREE.Camera();
 const bakeQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
 bakeQuadScene.add(bakeQuad);
@@ -1177,6 +1187,18 @@ const surfaceBakeMat = new THREE.ShaderMaterial({
         vec3 e = p - normalize(vec3(.8,-.28,.52)); float storm = 1.-smoothstep(.06,.24, length(e*vec3(1.,2.4,1.)) + (fbm(s*11.)-.5)*.12);
         col = mix(col, vec3(.65,.14,.09), storm*.85);
         col *= .8 + .4*fbm(vec3(p.x*4., p.y*40., p.z*4.) + uSeed);
+      } else if (uType == 6) {          // monde-océan : hauts-fonds turquoise et chapelets d'îles
+        float h = fbm(s*3.1 + w*2.2);
+        float shallow = smoothstep(.46,.6,h), isle = smoothstep(.6,.615,h);
+        col = mix(vec3(.002,.022,.07), vec3(.02,.24,.26), shallow);
+        col = mix(col, mix(vec3(.36,.3,.16), vec3(.03,.13,.07), smoothstep(.62,.68,h)), isle);
+        col = mix(col, vec3(.62,.72,.8), smoothstep(.84,.93, abs(p.y)));
+        sp = isle * step(.6, noise(s*90.)) * .8;
+      } else if (uType == 7) {          // jungle fongique
+        float h = fbm(s*2.4 + w*1.8);
+        col = mix(vec3(.02,.008,.05), vec3(.035,.13,.11), smoothstep(.42,.58,h));
+        col = mix(col, vec3(.16,.05,.2), smoothstep(.56,.68, fbm(s*5.+w)));
+        sp = smoothstep(.56,.72, fbm(s*9.+3.)) * step(.5, noise(s*70.));
       } else {                          // lune
         float a = fbm(s*3.), c = 1.-abs(noise(s*9.)*2.-1.);
         col = vec3(mix(.05,.24, a)) * vec3(1.,.95,.98) * (.75 + .5*noise(s*30.)) * (1. - .35*pow(c,6.));
@@ -1235,6 +1257,8 @@ function planetMaterial(type, sunDir, atmoColor, cloud) {
           col += vec3(1.,.6,.2) * t.a * 2.4 * (1. - smoothstep(-.2,.12,nl));       // villes, côté nuit
         }
         if (uType == 3) col += vec3(.03,.5,.8) * t.a * .35 * (1.-day);
+        if (uType == 6) col += vec3(.1,1.2,1.1) * t.a * 1.4 * (1. - smoothstep(-.2,.12,nl)) + vec3(.8,.95,1.) * pow(max(dot(reflect(-uSun,n), v), 0.), 40.) * step(t.r*1.8, t.b) * day * 1.2;
+        if (uType == 7) col += mix(vec3(.3,1.3,1.1), vec3(1.4,.3,1.6), noise(q*9.)) * t.a * (1.7 - 1.4*day) * (.8 + .2*sin(uTime + q.x*30.));
         if (uCloudAmt > 0.) {
           float c = texture2D(uCloud, vec2(vUv.x + uRot*1.6 + .31, vUv.y)).r;
           col = mix(col, vec3(.74,.78,.9) * (day*1.15 + .012), c*uCloudAmt);
@@ -1286,7 +1310,7 @@ const ringGeo = new THREE.RingGeometry(1.4, 2.3, 160, 1);
 function makePlanet(def) {
   const group = new THREE.Group();
   group.position.copy(def.pos);
-  const sunDir = def.pos.clone().negate().normalize();
+  const sunDir = sunOf(def.pos).pos.clone().sub(def.pos).normalize();
   const mat = planetMaterial(def.type, sunDir, def.atmo, def.clouds || 0);
   const mesh = new THREE.Mesh(planetGeo, mat);
   mesh.scale.setScalar(def.R);
@@ -2994,8 +3018,8 @@ const MARKET = {
   repaire:   { vivres: 1.35, glace: 1.1, metaux: 1.15, gaz: .95, electro: 1.3, medic: 1.6, contrebande: .65, ferrite: .9, cristal: 1.2 },
   citadelle: { vivres: 1.4, glace: 1.2, metaux: 1.1, gaz: .55, electro: .62, medic: 1.05, contrebande: 1.55, ferrite: 1.15, cristal: 1.35 }
 };
-const buyPrice = (station, good) => Math.round(GOODS[good].base * MARKET[station][good]);
-const sellPrice = (station, good) => Math.round(GOODS[good].base * MARKET[station][good] * .9);
+const buyPrice = (station, good) => Math.round(GOODS[good].base * MARKET[station][good] * priceK(station, 1));
+const sellPrice = (station, good) => Math.round(GOODS[good].base * MARKET[station][good] * .9 * priceK(station, -1));
 
 /* ============================================================ Vaisseaux et améliorations */
 /* peintures : coque, blindage, accent, néons (RVB HDR) et traînées */
@@ -3218,13 +3242,43 @@ const STORY = [
     outro: [] }
 ];
 
+/* ============================================================ Second système : Nadir, de l'autre côté de la Porte */
+const NADIR = new V3(240000, 0, 0);
+const systemAt = p => p.x > 120000 ? 1 : 0;
+const SUNS = [{ pos: new V3(0, 0, 0), r: SUN_R, light: 0xffd2a8 }, { pos: NADIR, r: 1500, light: 0xc4d8ff }];
+const sunOf = p => SUNS[systemAt(p)];
+const SYSTEM_NAMES = ['SYSTÈME ORPHÉE', 'SYSTÈME NADIR'];
+const nadirAt = (r, deg, y = 0) => orbit(r, deg, y).add(NADIR);
+
+PLANETS.push(
+  { id: 'ysol', name: 'Ysol', type: 'ocean', R: 950, seed: 5.5, atmo: '#30d8c8', clouds: .9, pos: nadirAt(11000, 30, 200), site: 'Île-phare de Thessa', desc: 'Un monde-océan. Les perles de ses hauts-fonds valent une fortune.' },
+  { id: 'mycene', name: 'Mycène', type: 'bio', R: 780, seed: 14.3, atmo: '#a050ff', clouds: .3, pos: nadirAt(17000, 165, -250), site: 'Clairière des Lucioles', desc: 'Forêts de champignons géants qui s’éclairent la nuit.' },
+  { id: 'scorie', name: 'Scorie', type: 'moon', R: 520, seed: 27.9, atmo: '#000000', clouds: 0, pos: nadirAt(23000, 285, 100), site: 'Cratère du Silence', desc: 'Un caillou sans air, couvert d’épaves plus vieilles que la colonie.' }
+);
+{                                                     // les stations de Nadir se tiennent entre leur planète et leur soleil
+  const near = (id, dist, side, up) => {
+    const p = planetById(id), d = NADIR.clone().sub(p.pos).setY(0).normalize(), s = new V3(-d.z, 0, d.x);
+    return p.pos.clone().addScaledVector(d, dist).addScaledVector(s, side).add(new V3(0, up, 0));
+  };
+  STATIONS.push(
+    { id: 'arche', name: 'L’Arche', faction: 'libre', desc: 'Le dernier refuge des exilés, au-dessus d’Ysol', model: 'port', pos: near('ysol', 1900, 600, 250) },
+    { id: 'observatoire', name: 'Observatoire Lointain', faction: 'libre', desc: 'Il écoute le Puits depuis quarante ans', model: 'relais', pos: near('mycene', 1700, -550, 200) }
+  );
+}
+Object.assign(GOODS, { perles: { name: 'Perles d’Ysol', base: 420 }, spores: { name: 'Spores lumineuses', base: 900 } });
+Object.assign(MARKET, {
+  arche:        { vivres: 1.9, medic: 1.75, metaux: 1.45, electro: 1.5, perles: .65, spores: .95 },
+  observatoire: { electro: 1.75, gaz: 1.65, glace: 1.5, cristal: 1.6, perles: 1.15, spores: 1.3 }
+});
+MARKET.port.perles = 1.65; MARKET.citadelle.spores = 1.7;
+
 /* ============================================================ Le système Orphée en place */
 const planetObjs = PLANETS.map(makePlanet);
 const moonObjs = MOONS.map(m => makePlanet({ ...m, pos: planetById(m.parent).pos.clone().add(new V3(...m.off)) }));
 const stationObjs = STATIONS.map(def => {
   const model = STATION_MODELS[def.model]();
   model.group.position.copy(def.pos);
-  const away = def.pos.clone().setY(0).normalize().negate();            // l'entrée regarde vers le soleil
+  const away = sunOf(def.pos).pos.clone().sub(def.pos).setY(0).normalize();  // l'entrée regarde vers le soleil
   model.group.rotation.y = Math.atan2(away.x, away.z);
   model.group.updateMatrixWorld(true);
   const dock = model.group.localToWorld(model.dock.clone());
@@ -3454,7 +3508,10 @@ const BIOMES = {
   lava:  { top: [.035, .004, .01], horizon: [.34, .06, .015], sun: [1.8, .55, .2], sunDir: [-.6, .22, -.77], fog: .00052, stars: .35, amb: [0x7a2a20, 0x3a0d05] },
   desert:{ top: [.08, .045, .16], horizon: [.72, .3, .14], sun: [1.9, 1.3, .8], sunDir: [-.35, .3, -.89], fog: .00040, stars: .3, amb: [0xffb088, 0x4a2a18] },
   ice:   { top: [.004, .012, .05], horizon: [.08, .2, .36], sun: [1.0, 1.25, 1.6], sunDir: [.65, .24, -.72], fog: .00038, stars: 1, aurora: 1, amb: [0x7aa8ff, 0x1a2a4a] },
-  gas:   { top: [.03, .01, .09], horizon: [.6, .2, .16], sun: [1.9, 1.1, .6], sunDir: [-.5, .18, -.85], fog: .00030, stars: .55, ring: 1, amb: [0xd08aa0, 0x3a1a30] }
+  gas:   { top: [.03, .01, .09], horizon: [.6, .2, .16], sun: [1.9, 1.1, .6], sunDir: [-.5, .18, -.85], fog: .00030, stars: .55, ring: 1, amb: [0xd08aa0, 0x3a1a30] },
+  ocean: { top: [.004, .05, .12], horizon: [.12, .44, .46], sun: [1.2, 1.5, 1.6], sunDir: [.3, .35, -.89], fog: .00033, stars: .35, amb: [0x7ad0d8, 0x0a3040] },
+  bio:   { top: [.015, .003, .05], horizon: [.13, .05, .24], sun: [.85, .7, 1.5], sunDir: [-.45, .28, -.85], fog: .00050, stars: .9, aurora: 1, amb: [0x8a60d0, 0x0a2a2a] },
+  moon:  { top: [0, 0, .003], horizon: [.01, .01, .018], sun: [1.6, 1.6, 1.8], sunDir: [.7, .3, -.65], fog: .00008, stars: 1.4, amb: [0x505870, 0x101014] }
 };
 
 const skyMat = new THREE.ShaderMaterial({
@@ -3588,6 +3645,18 @@ function rawHeight(x, z) {
     return dune + fbm2(x / 800, z / 800, s) * 50 + smooth(m, .53, .57) * 90 + smooth(m, .62, .66) * 70;
   }
   if (surfType === 'ice') return fbm2(x / 500, z / 500, s) * 200 - 70 + Math.pow(ridge(x / 300, z / 300, s + 5), 5) * 150 - smooth(ridge(x / 210, z / 210, s + 13), .93, .99) * 45;
+  if (surfType === 'ocean') return fbm2(x / 340, z / 340, s) * 190 - 112 + Math.pow(ridge(x / 260, z / 260, s + 9), 4) * 46;
+  if (surfType === 'bio') return fbm2(x / 420, z / 420, s) * 150 - 52 + Math.pow(ridge(x / 300, z / 300, s + 3), 3) * 40;
+  if (surfType === 'moon') {
+    let y = fbm2(x / 380, z / 380, s) * 70 - 20;
+    for (let o = 0; o < 2; o++) {                          // cratères : une cuvette et son bourrelet par case
+      const cell = o ? 210 : 520, cx = Math.floor(x / cell), cz = Math.floor(z / cell), k = h2(cx, cz, s + o * 7);
+      if (k < .45) continue;
+      const r = cell * (.18 + h2(cz, cx, s + o) * .22), d = Math.hypot(x - (cx + .5) * cell, z - (cz + .5) * cell) / r;
+      if (d < 1.35) y += d < 1 ? (d * d - 1) * r * .28 + d * d * r * .08 : r * .08 * (1 - (d - 1) / .35);
+    }
+    return y;
+  }
   return -90;
 }
 function heightAt(x, z) {
@@ -3610,6 +3679,16 @@ function groundColor(x, z, y, ny, out) {
   } else if (surfType === 'desert') {
     out.setRGB(.46, .2, .07).lerp(tmpColor.setRGB(.58, .36, .14), n);
     if (ny < .8) out.setRGB(.24, .075, .045).lerp(tmpColor.setRGB(.42, .17, .09), smooth(Math.sin(y * .22), -.4, .4));
+  } else if (surfType === 'ocean') {
+    if (y < 5) out.setRGB(.5, .42, .24);
+    else out.setRGB(.02, .13, .08).lerp(tmpColor.setRGB(.06, .2, .09), n);
+    if (ny < .7) out.setRGB(.07, .09, .1);
+  } else if (surfType === 'bio') {
+    out.setRGB(.035, .012, .07).lerp(tmpColor.setRGB(.015, .09, .085), smooth(fbm2(x / 140, z / 140, 8, 3), .4, .62));
+    if (ny < .75) out.setRGB(.07, .03, .09);
+  } else if (surfType === 'moon') {
+    out.setRGB(.09, .088, .095).lerp(tmpColor.setRGB(.2, .19, .2), n);
+    if (ny < .8) out.multiplyScalar(.6);
   } else {
     out.setRGB(.56, .66, .8).lerp(tmpColor.setRGB(.8, .86, .94), n);
     if (ny < .74) out.setRGB(.08, .2, .34);
@@ -3670,6 +3749,40 @@ function addProps(group) {
       const arch = new THREE.TorusGeometry(1, .13, 6, 24, Math.PI);
       group.add(scatter(arch, std({ color: 0x7a3a22 }), 22, (d, x, z, y, r) => { d.position.set(x, y - 2, z); d.rotation.set(0, r() * 6, 0); d.scale.setScalar(16 + r() * 34); return true; }));
     }
+  } else if (surfType === 'ocean') {                        // coraux lumineux sur les îles et les hauts-fonds
+    const coral = mergeGeometries([new THREE.ConeGeometry(1, 5, 5).translate(0, 2.5, 0), new THREE.ConeGeometry(.6, 3.4, 5).rotateZ(.7).translate(-1.3, 2.4, 0), new THREE.ConeGeometry(.6, 3.4, 5).rotateZ(-.7).translate(1.3, 2.4, 0)]);
+    group.add(scatter(coral, new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x0c2a30, roughness: .6, flatShading: true }), Math.round(700 * k), (d, x, z, y, r) => {
+      if (y < -4 || y > 40) return false;
+      d.position.set(x, y - .6, z); d.rotation.set(0, r() * 6, 0); d.scale.setScalar(.8 + r() * 2.2); return true;
+    }, r => r() < .5 ? [.6, .12, .2] : [.05, .45, .4]));
+    const rockG = new THREE.DodecahedronGeometry(1, 0).scale(1, 2.6, 1);
+    group.add(scatter(rockG, std({ color: 0x2a3840 }), Math.round(130 * k), (d, x, z, y, r) => {
+      if (y > 6 || y < -40) return false;
+      d.position.set(x, 1, z); d.rotation.set((r() - .5) * .3, r() * 6, (r() - .5) * .3); d.scale.setScalar(4 + Math.pow(r(), 2) * 16); return true;
+    }));
+  } else if (surfType === 'bio') {                          // champignons géants aux chapeaux lumineux
+    const stem = new THREE.CylinderGeometry(.35, .6, 6, 6).translate(0, 3, 0);
+    const cap = new THREE.SphereGeometry(3, 10, 6, 0, TAU, 0, Math.PI / 2).scale(1, .55, 1).translate(0, 6, 0);
+    const places = [];
+    group.add(scatter(stem, std({ color: 0x4a3a5a }), Math.round(520 * k), (d, x, z, y, r) => {
+      if (y < -20) return false;
+      const s = 1 + Math.pow(r(), 3) * 7;
+      d.position.set(x, y - 1, z); d.rotation.set((r() - .5) * .25, r() * 6, (r() - .5) * .25); d.scale.setScalar(s); d.updateMatrix(); places.push(d.matrix.clone()); return true;
+    }));
+    const tints = [[.05, .9, .8], [.8, .12, 1.0], [1.1, .35, .1]];
+    const caps = new THREE.InstancedMesh(cap, new THREE.MeshBasicMaterial({ color: 0xffffff }), places.length), c = new THREE.Color();
+    places.forEach((m, i) => { caps.setMatrixAt(i, m); caps.setColorAt(i, c.setRGB(...tints[i % 3]).multiplyScalar(.55 + (i % 7) * .06)); });
+    caps.frustumCulled = false;
+    group.add(caps);
+  } else if (surfType === 'moon') {                         // blocs rocheux et débris d'anciennes épaves
+    group.add(scatter(new THREE.DodecahedronGeometry(1, 0), std({ color: 0x4c4a52 }), Math.round(520 * k), (d, x, z, y, r) => {
+      const s = 1 + Math.pow(r(), 4) * 12;
+      d.position.set(x, y + s * .25, z); d.rotation.set(r() * 6, r() * 6, r() * 6); d.scale.setScalar(s); return true;
+    }));
+    const hull = mergeGeometries([new THREE.BoxGeometry(2, .5, 6), new THREE.BoxGeometry(.4, 3, .8).translate(.6, 1.2, -1.6), new THREE.CylinderGeometry(.6, .9, 2, 8).rotateX(Math.PI / 2).translate(-.4, .4, 3)]);
+    group.add(scatter(hull, new THREE.MeshStandardMaterial({ color: 0x788094, metalness: .8, roughness: .35, flatShading: true }), 40, (d, x, z, y, r) => {
+      d.position.set(x, y, z); d.rotation.set((r() - .5) * .9, r() * 6, (r() - .5) * .9); d.scale.setScalar(3 + r() * 14); return true;
+    }));
   } else if (surfType === 'ice') {
     const crystal = new THREE.OctahedronGeometry(1, 0).scale(.55, 2.3, .55).translate(0, 1.6, 0);
     group.add(scatter(crystal, new THREE.MeshStandardMaterial({ color: 0x6ad8ff, emissive: 0x0a4a70, metalness: .5, roughness: .12, flatShading: true }), Math.round(520 * k), (d, x, z, y, r) => {
@@ -3726,7 +3839,7 @@ function buildBase(group) {
   }
 }
 function buildMotes() {                 // neige, braises ou pollen autour de la caméra
-  const colors = { ice: [1.1, 1.3, 1.6], lava: [3, .8, .1], desert: [.9, .55, .3], terra: [.5, .8, .55], gas: [1.2, .6, .7] };
+  const colors = { ice: [1.1, 1.3, 1.6], lava: [3, .8, .1], desert: [.9, .55, .3], terra: [.5, .8, .55], gas: [1.2, .6, .7], ocean: [.5, 1.2, 1.4], bio: [1.3, .5, 2.4], moon: [.35, .35, .42] };
   const n = 700, pos = new Float32Array(n * 3);
   for (let i = 0; i < n * 3; i++) pos[i] = rand(0, 300);
   const g = new THREE.BufferGeometry();
@@ -3783,7 +3896,7 @@ function buildSurface(planet) {
     surfGroup.add(sea);
   } else {
     surfGroup.add(terrainMesh());
-    if (surfType === 'terra') {
+    if (surfType === 'terra' || surfType === 'ocean') {
       const water = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000).rotateX(-Math.PI / 2), waterMat);
       water.position.y = 1.2;
       surfGroup.add(water);
@@ -3910,7 +4023,7 @@ function lookQuat(from, to, out) {       // oriente le nez (-Z) vers la cible
 }
 function bodiesList() {
   const list = planetObjs.map(p => ({ c: p.def.pos, r: p.def.R * 1.3 }));
-  list.push({ c: ORIGIN, r: SUN_R * 1.7 });
+  for (const s of SUNS) list.push({ c: s.pos, r: s.r * 1.7 });
   for (const s of stationObjs) list.push({ c: s.pos, r: s.radius + 70 });
   return list;
 }
@@ -3918,7 +4031,7 @@ const BODIES = bodiesList();
 
 function hostilesNear(range) {
   if (boss.active && boss.pos.distanceTo(player.pos) < Math.max(range, 1400)) return true;
-  return enemies.some(e => e.alive && !e.dormant && e.p.distanceToSquared(player.pos) < range * range);
+  return enemies.some(e => e.alive && !e.dormant && !e.passive && e.p.distanceToSquared(player.pos) < range * range);
 }
 function toggleCruise() {
   if (env !== 'space' || mode !== 'flight') return;
@@ -4214,6 +4327,17 @@ function updateEnemies(dt) {
       if (Math.random() < dt * 7) sparkAt(e.p, .3, .8, 1, 2, 14);
       continue;
     }
+    if (e.passive && !(e.leaving > 0)) {    // contrôle pacifique : il se range à côté, sans jamais percuter
+      const hold = tmp.set((e.side || 1) * 30, 9, -52).applyQuaternion(player.q).add(player.pos);
+      e.v.lerp(tmp3.subVectors(hold, e.p).multiplyScalar(1.3).clampLength(0, e.t.speed * 2).add(player.vel), 1 - Math.exp(-3 * dt));
+      e.p.addScaledVector(e.v, dt);
+      tmp2.subVectors(player.pos, e.p);
+      const gap = tmp2.length();
+      if (gap < 26) e.p.addScaledVector(tmp2, -(26 - gap) / (gap || 1));
+      e.dir.lerp(gap > 130 ? tmp2.normalize() : forwardOf(player.q, tmp2), Math.min(1, 3 * dt)).normalize();
+      lookQuat(tmp3.copy(e.p).add(e.dir), e.p, e.group.quaternion);
+      continue;
+    }
     const prey = e.prey && ally && ally.alive ? ally : null;
     const tp = prey ? prey.p : player.pos, tv = prey ? prey.v : player.vel;
     const to = tmp.subVectors(tp, e.p), dist = to.length() || 1;
@@ -4254,7 +4378,7 @@ function updateEnemies(dt) {
     e.fireT -= dt;
     if (e.burst > 0 && (e.burstT -= dt) <= 0) { e.burst--; e.burstT = .14; enemyShoot(e, tp, tv, 0); }
     ENEMY_AI[e.type]?.(e, dt, dist, tp, tv);
-    if (!e.t.custom && e.fireT <= 0 && player.alive) {
+    if (!e.t.custom && !e.passive && e.fireT <= 0 && player.alive) {
       apRel.subVectors(tp, e.p);
       if (dist < 520 && apRel.dot(e.dir) / dist > .88) {
         e.fireT = e.t.rate * rand(.85, 1.35) / aggression();
@@ -4266,6 +4390,7 @@ function updateEnemies(dt) {
   }
 }
 function hurtEnemy(e, dmg, at) {
+  if (e.passive) runHooks('provoke', e);
   if (!e.alive) return;
   if (perk('crit') && Math.random() < .12 * perk('crit')) dmg *= 3;
   if (e.guarded > 0) { dmg *= .12; if (at) sparkAt(at, .2, .8, 1, 4, 22); }
@@ -4302,7 +4427,7 @@ function findLock() {
     const score = Math.max(0, ang - size) * 600 + d * .25 + bias;
     if (score < bestScore) { bestScore = score; best = t; }
   };
-  for (const e of enemies) if (e.alive) consider(e, .17, 650, e === lockTarget ? -15 : 0);
+  for (const e of enemies) if (e.alive && !e.passive) consider(e, .17, 650, e === lockTarget ? -15 : 0);
   if (boss.active) for (const p of boss.parts) if (p.alive && !(p.core && boss.shielded)) consider(p, .12, 900, -25);
   if (env === 'space') {
     for (const m of mines) if (m.alive) consider(m, .09, 420, 20);
@@ -4350,6 +4475,7 @@ function sparkAt(p, r, g, b, n = 4, speed = 16) {
 }
 function laserHits(L) {
   if (boss.active && bossLaser(L)) return true;
+  for (const list of TARGETS) for (const t of list()) if (t.alive && segHit(L.prev, L.p, t.p, t.r + L.w)) { t.hurt(L.dmg, L.p); return true; }
   for (const e of enemies) {
     if (!e.alive || (L.pierce && L.hit.has(e)) || !segHit(L.prev, L.p, e.p, e.r + 1.2 * L.w)) continue;
     hurtEnemy(e, L.dmg, L.p);
@@ -4430,7 +4556,7 @@ function nearestHostile(range, cone = -1) {
     const d = apRel.length();
     if (d < bd && apRel.dot(fwdV) / d > cone) { bd = d; best = t; }
   };
-  for (const e of enemies) if (e.alive) consider(e);
+  for (const e of enemies) if (e.alive && !e.passive) consider(e);
   if (boss.active) for (const p of boss.parts) if (p.alive && !(p.core && boss.shielded)) consider(p);
   return best;
 }
@@ -4519,11 +4645,11 @@ function collideSpace(dt) {
   for (const s of stationObjs) pushOut(s.pos, s.radius + 2, .08);
   for (const m of moonObjs) pushOut(m.def.pos, m.def.R * 1.03, .1);
   pushOut(derelict.position, 17, .06);
-  const sd = player.pos.length();
-  if (sd < SUN_R * 1.6) {
-    fx.heat = Math.max(fx.heat, clamp((SUN_R * 1.6 - sd) / (SUN_R * .4), 0, .8));
+  const sun = sunOf(player.pos), sd = player.pos.distanceTo(sun.pos);
+  if (sd < sun.r * 1.6) {
+    fx.heat = Math.max(fx.heat, clamp((sun.r * 1.6 - sd) / (sun.r * .4), 0, .8));
     if ((sunTick -= dt) <= 0) { sunTick = .6; damagePlayer(9); toast('Température critique : éloignez-vous du soleil'); }
-    pushOut(ORIGIN, SUN_R * 1.18, 0);
+    pushOut(sun.pos, sun.r * 1.18, 0);
   }
   for (const e of enemies) {
     if (e.p.distanceTo(player.pos) < e.r + 2 && player.invuln <= 0) {
@@ -5469,7 +5595,8 @@ function completeTask(rt) {
     const c = G.contract;
     c.stage++; c.data = {};
     if (c.stage >= c.stages.length) {
-      const pay = Math.round(c.reward * rewardK());
+      const pay = Math.round(c.reward * rewardK() * contractK(c.from));
+      runHooks('contractDone', c);
       earn(pay); gainXP(120);
       G.contract = null; G.contractSeq++; G.stats.contracts++;
       banner('CONTRAT REMPLI', `+ ${fmt(pay)} CR`, '#4dffa6', 3200);
@@ -5858,7 +5985,8 @@ const round10 = v => Math.round(v / 10) * 10;
 const arr = v => [Math.round(v.x), Math.round(v.y), Math.round(v.z)];
 
 function makeContract(kind, id, r) {
-  const here = stationById(id), others = STATIONS.filter(s => s.id !== id);
+  const here = stationById(id), others = STATIONS.filter(s => s.id !== id && systemAt(s.pos) === systemAt(here.pos));
+  const worlds = PLANETS.filter(p => systemAt(p.pos) === systemAt(here.pos));
   const pick = list => list[Math.floor(r() * list.length)];
   const around = (p, min, max) => { const a = r() * TAU, d = min + r() * (max - min); return p.clone().add(new V3(Math.cos(a) * d, (r() - .5) * 500, Math.sin(a) * d)); };
   const foe = id === 'repaire' ? 'consortium' : 'pirates';
@@ -5872,7 +6000,7 @@ function makeContract(kind, id, r) {
       stages: [{ type: 'dock', station: to.id, text: `Livrez la cargaison à ${to.name}` }] };
   }
   if (kind === 'appro') {
-    const planet = pick(PLANETS), good = { verdance: 'vivres', boree: 'glace', cendre: 'metaux', colosse: 'gaz', ossane: 'electro' }[planet.id], n = 4 + Math.floor(r() * 5);
+    const planet = pick(worlds), good = { verdance: 'vivres', boree: 'glace', cendre: 'metaux', colosse: 'gaz', ossane: 'electro', ysol: 'perles', mycene: 'spores', scorie: 'metaux' }[planet.id], n = 4 + Math.floor(r() * 5);
     return { ...base, title: 'Approvisionnement : ' + GOODS[good].name,
       desc: `Allez charger ${n} caisses à ${planet.site} (${planet.name}) et rapportez-les ici.`,
       reward: round10(700 + here.pos.distanceTo(planet.pos) * .065 + n * 55),
@@ -5896,7 +6024,7 @@ function makeContract(kind, id, r) {
                { type: 'dock', station: id, text: `Rapportez le minerai à ${here.name}` }] };
   }
   if (kind === 'sauvetage') {
-    const planet = PLANETS.reduce((a, b) => a.pos.distanceTo(here.pos) < b.pos.distanceTo(here.pos) ? a : b);
+    const planet = worlds.reduce((a, b) => a.pos.distanceTo(here.pos) < b.pos.distanceTo(here.pos) ? a : b);
     const at = around(planet.pos, planet.R * 2.2, planet.R * 3);
     return { ...base, title: 'Sauvetage : équipage à la dérive',
       desc: 'Trois capsules de détresse près de ' + planet.name + '. Des charognards rôdent.',
@@ -5938,7 +6066,7 @@ function abandonContract() {
 /* ---------- Vie du système : des pirates rôdent dans la Ceinture ---------- */
 let ambientT = 45;
 function updateAmbient(dt) {
-  if (env !== 'space' || G.story < 3 || enemies.length || boss.active || player.cruise !== 'off') return;
+  if (env !== 'space' || G.story < 3 || enemies.length || boss.active || player.cruise !== 'off' || G.rep?.pirates > 30) return;
   const inBelt = Math.abs(Math.hypot(player.pos.x, player.pos.z) - BELT.r) < 800;
   if (!inBelt || stationObjs.some(s => s.pos.distanceTo(player.pos) < 900) || (ambientT -= dt) > 0) return;
   ambientT = rand(55, 100);
@@ -6151,7 +6279,7 @@ function eventAllowed() {
   if (G.arena || G.flags.practice || mode !== 'flight' || env !== 'space' || !player.alive || player.cruise !== 'off') return false;
   if (boss.active || enemies.length || G.story < 2) return false;
   for (const src of ['story', 'contract']) if (RT[src] && COMBAT_TASKS.includes(RT[src].task.type)) return false;
-  return !stationObjs.some(s => s.pos.distanceTo(player.pos) < 900) && !PLANETS.some(p => p.pos.distanceTo(player.pos) < p.R * 2);
+  return !stationObjs.some(s => s.pos.distanceTo(player.pos) < 900) && !PLANETS.some(p => p.pos.distanceTo(player.pos) < p.R * 2) && !SUNS.some(s => s.pos.distanceTo(player.pos) < s.r * 2);
 }
 function updateEvents(dt) {
   if (!eventAllowed() || (events.t -= dt) > 0) return;
@@ -6174,7 +6302,8 @@ function startEvent(kind) {
     Sound.fx.alarm();
   } else {
     const n = 2 + Math.min(3, Math.floor(G.story / 3));
-    spawnGroup(Array.from({ length: n }, (_, i) => i % 2 ? 'fighter' : 'drone'), G.story > 5 && Math.random() < .5 ? 'consortium' : 'pirates', pointAhead(480), 110);
+    const who = G.rep?.pirates > 30 || (G.story > 5 && Math.random() < .5) ? 'consortium' : 'pirates';
+    spawnGroup(Array.from({ length: n }, (_, i) => i % 2 ? 'fighter' : 'drone'), who, pointAhead(480), 110);
     banner('EMBUSCADE', 'Contacts hostiles droit devant', '#ff3a5e', 2000);
     Sound.fx.alarm();
   }
@@ -6653,6 +6782,596 @@ hook('hud', () => {
   setText('abilbar', Object.entries(ABILITIES).map(([id, x]) => `<span style="--c:${x.color}" class="${!unlocked(id) ? 'lock' : abil.cd[id] > 0 ? 'cool' : ''}">${x.key} · ${x.name}<b>${!unlocked(id) ? 'niv. ' + x.level : abil.cd[id] > 0 ? Math.ceil(abil.cd[id]) + ' s' : 'OK'}</b></span>`).join(''));
 });
 
+/* ============================================================ Univers : second soleil, Porte, dangers, créatures, factions, contrebande */
+const here = () => systemAt(player.pos);
+
+/* ---------- Le soleil de Nadir et l'ambiance de chaque système ---------- */
+const sun2Mat = sunMat.clone();
+sun2Mat.uniforms.uLo.value.set(.05, .2, .75); sun2Mat.uniforms.uHi.value.set(1.1, 1.7, 2.6); sun2Mat.uniforms.uLimb.value.set(.35, .5, 2.4);
+const sun2 = new THREE.Mesh(sunMesh.geometry, sun2Mat);
+sun2.scale.setScalar(SUNS[1].r); sun2.position.copy(NADIR);
+const corona2 = new THREE.Mesh(quadGeo, glowMaterial('#5aa0ff', .75, 1));
+corona2.scale.setScalar(SUNS[1].r * 9); corona2.position.copy(NADIR); corona2.frustumCulled = false;
+scene.add(sun2, corona2);
+let skySystem = 0;
+function applySystem(i) {
+  skySystem = i;
+  setSector(i ? 2 : 0); bakeNebula();
+  sunLight.color.setHex(SUNS[i].light);
+  $('maphead').firstElementChild.textContent = SYSTEM_NAMES[i];
+}
+
+/* ---------- La Porte ---------- */
+const ACT1 = 12;                                        // chapitres du premier acte
+const GATES = [{ pos: orbit(28500, 218, 250) }, { pos: nadirAt(9000, 205, 150) }];
+const gateOpen = () => !G.arena && (G.story >= ACT1 || !!G.flags.gate);
+const gateSwirl = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+  uniforms: { uT: { value: 0 }, uOpen: { value: 0 } },
+  vertexShader: /* glsl */`varying vec2 vP; void main(){ vP = position.xy/108.; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader: /* glsl */`
+    uniform float uT, uOpen; varying vec2 vP; ${NOISE}
+    void main(){
+      float r = length(vP), a = atan(vP.y, vP.x + 1e-5);
+      float tw = a + r*7. - uT*1.3;
+      float n = noise(vec3(cos(tw)*2.4, sin(tw)*2.4, r*6. - uT*1.7));
+      float m = noise(vec3(cos(a*2. - r*11. + uT)*3., sin(a*2. - r*11. + uT)*3., uT*.4));
+      vec3 col = mix(vec3(.05,.6,1.6), vec3(1.5,.15,1.3), m);
+      float body = smoothstep(.3,.85,n) * smoothstep(1.,.75,r) + pow(max(1.-r, 0.), 3.)*1.4 + smoothstep(.1,0.,abs(r-.96))*.9;
+      gl_FragColor = vec4(col * body * uOpen, 1.);
+    }`
+});
+function gateModel() {
+  const h = [], n = [];
+  h.push(paint(new THREE.TorusGeometry(120, 9, 10, 72), C.H1), paint(new THREE.TorusGeometry(120, 3.5, 6, 72).translate(0, 0, 11), C.HR));
+  for (let i = 0; i < 24; i++) { const a = i / 24 * TAU; h.push(paint(box(12, 7, 24, Math.cos(a) * 126, Math.sin(a) * 126, 0, a + Math.PI / 2), i % 3 ? C.H2 : C.H3)); n.push(paint(box(5, 1, 1, Math.cos(a) * 126, Math.sin(a) * 126, 12.6, a + Math.PI / 2), i % 2 ? C.CY : C.MG)); }
+  for (let i = 0; i < 4; i++) {
+    const a = i / 4 * TAU + Math.PI / 4, x = Math.cos(a), y = Math.sin(a);
+    h.push(paint(bar([x * 126, y * 126, 0], [x * 176, y * 176, 0], 5), C.H2), paint(box(24, 24, 36, x * 180, y * 180, 0, a), C.H1));
+    n.push(paint(ball(5, x * 180, y * 180, 20), C.OR), paint(ball(5, x * 180, y * 180, -20), C.OR), paint(bar([x * 132, y * 132, 6], [x * 170, y * 170, 6], 1), C.CY));
+  }
+  n.push(paint(hoop(110, 1.4, 0, 0, 0, 96), C.CY), paint(hoop(131, .9, 0, 0, 9, 96), C.MG), paint(hoop(131, .9, 0, 0, -9, 96), C.MG));
+  const group = model(h, n), g = new THREE.Group();
+  const meshes = new THREE.Group();
+  meshPair(meshes, h, n, [.2, .7, 1], .12, .7);
+  const disk = new THREE.Mesh(new THREE.CircleGeometry(108, 72), gateSwirl);
+  g.add(meshes, disk);
+  return g;
+}
+GATES.forEach((gate, i) => {
+  gate.mesh = gateModel();
+  gate.mesh.position.copy(gate.pos);
+  gate.mesh.lookAt(SUNS[i].pos);                       // on la traverse dans l'axe du soleil
+  gate.axis = SUNS[i].pos.clone().sub(gate.pos).normalize();
+  scene.add(gate.mesh);
+});
+let jumping = false;
+function startJump(from) {
+  if (jumping || mode !== 'flight' || !gateOpen()) return;
+  jumping = true;
+  const to = GATES[1 - from], start = player.pos.clone(), fromQ = player.q.clone();
+  const inward = GATES[from].pos.clone().addScaledVector(GATES[from].axis, player.pos.clone().sub(GATES[from].pos).dot(GATES[from].axis) > 0 ? -60 : 60);
+  const toQ = lookQuat(start, inward, new Quat());
+  let switched = false;
+  dropCruise(); player.auto = null; clearCombat();
+  Sound.fx.spool(); Sound.fx.drop();
+  startCine(5, (k, dt) => {
+    if (k < .5) {
+      player.q.slerpQuaternions(fromQ, toQ, smooth(k, 0, .2));
+      player.pos.lerpVectors(start, inward, k * k * 4);
+      player.vel.copy(inward).sub(start).setLength(60 + k * 500);
+      warpForce = smooth(k, .08, .4);
+      fx.trauma = Math.max(fx.trauma, k * .7); fx.aberr = Math.max(fx.aberr, k);
+      chaseCamera(dt);
+      fx.fade = smooth(k, .42, .5);
+      return;
+    }
+    if (!switched) {
+      switched = true;
+      player.pos.copy(to.pos).addScaledVector(to.axis, 60);
+      lookQuat(player.pos, tmp.copy(player.pos).add(to.axis), player.q);
+      camQ.copy(player.q);
+      applySystem(1 - from);
+      player.throttle = .5;
+      fx.flash = 1; fx.flashColor.set(.75, .85, 1);
+      Sound.fx.boom(1.6);
+    }
+    forwardOf(player.q, fwdV);
+    const u = (k - .5) / .5, speed = 420 * (1 - smooth(u, 0, .8)) + 60;
+    player.pos.addScaledVector(fwdV, speed * dt);
+    player.vel.copy(fwdV).multiplyScalar(speed);
+    warpForce = 1 - smooth(u, 0, .35);
+    fx.fade = 1 - smooth(u, 0, .2);
+    chaseCamera(dt);
+  }, () => {
+    mode = 'flight'; jumping = false; warpForce = 0; fx.fade = 0;
+    G.data.jumped = true; G.flags.visited = G.flags.visited || here() === 1;
+    note('jump', here());
+    banner(SYSTEM_NAMES[here()], here() ? 'Une étoile bleue. Des mondes que personne n’a cartographiés depuis des siècles.' : 'Retour à la maison', '#8fd8ff', 3600);
+    saveGame();
+  });
+}
+ACTIONS.push(() => {
+  const gate = GATES[here()], d = player.pos.distanceTo(gate.pos);
+  if (d > 420) return null;
+  if (!gateOpen()) return ['LA PORTE EST INERTE', () => { toast('Elle attend quelque chose. Terminez l’histoire d’Orphée.'); Sound.fx.deny(); }];
+  return ['TRAVERSER LA PORTE', () => startJump(here())];
+});
+
+/* ---------- Objectifs situés dans l'autre système : on montre la Porte ---------- */
+function localMarks(marks) {
+  return marks.map(m => systemAt(m.p) === here() ? m : { p: GATES[here()].pos, label: 'La Porte' });
+}
+
+/* ============================================================ Factions et réputation */
+const FACTIONS = {
+  libre:      { name: 'Marchands libres', color: '#27f3ff', desc: 'Stations, convois, colons. Leur estime fait de meilleurs prix.' },
+  consortium: { name: 'Consortium', color: '#ff3a5e', desc: 'La loi, telle qu’il l’écrit. Fâché, il tire à vue et ferme sa citadelle.' },
+  pirates:    { name: 'Corbeaux', color: '#ff2fc4', desc: 'Pillards avec un code. Bien vus, ils cessent de vous chasser.' }
+};
+const standing = v => v <= -50 ? 'Ennemi' : v <= -15 ? 'Méfiant' : v < 15 ? 'Neutre' : v < 50 ? 'Apprécié' : 'Allié';
+hook('newGame', g => { g.rep = { libre: 0, consortium: 0, pirates: 0 }; g.zones = {}; });
+function repAdd(f, n) {
+  if (!G.rep || G.arena || G.flags.practice || !(f in G.rep)) return;
+  const before = standing(G.rep[f]);
+  G.rep[f] = clamp(G.rep[f] + n, -100, 100);
+  const after = standing(G.rep[f]);
+  if (after !== before) toast(`${FACTIONS[f].name} : ${after.toLowerCase()}`);
+}
+function priceK(station, dir) {                          // l'estime d'une faction se lit sur ses prix
+  const r = G.rep?.[stationById(station)?.faction] || 0;
+  return dir > 0 ? 1 - r / 700 : 1 + r / 800;
+}
+const contractK = station => 1 + Math.max(0, G.rep?.[stationById(station)?.faction] || 0) / 250;
+const dockingRefused = def => def.faction === 'consortium' && (G.rep?.consortium ?? 0) < -60 && !(G.active && chapter()?.steps[G.step]?.station === def.id);
+hook('enemyKilled', e => {
+  if (e.faction === 'pirates') { repAdd('pirates', -2); repAdd('libre', 1); }
+  else if (e.faction === 'consortium') { repAdd('consortium', -2); repAdd('pirates', 1); }
+});
+hook('contractDone', c => { repAdd(stationById(c.from)?.faction, 7); if (c.good === 'contrebande') { repAdd('pirates', 6); repAdd('consortium', -4); } });
+function factionsHtml() {
+  let html = '<h4 class="sect">Réputation</h4>';
+  for (const [id, f] of Object.entries(FACTIONS)) {
+    const v = Math.round(G.rep[id]);
+    html += `<div class="card"><h3 style="color:${f.color}">${f.name}<em>${standing(v).toUpperCase()} · ${v > 0 ? '+' : ''}${v}</em></h3><p>${f.desc}</p><div class="rep"><i style="left:${50 + Math.min(0, v) / 2}%;width:${Math.abs(v) / 2}%;background:${f.color}"></i></div>` +
+      (id === 'consortium' && v <= -15 ? `<div class="foot"><span>Effacer votre ardoise</span>${btn('fine', `Payer ${fmt(-v * 40)} CR`, '', G.credits < -v * 40)}</div>` : '') + '</div>';
+  }
+  return html;
+}
+STATION_ACTS.fine = () => {
+  const cost = -Math.round(G.rep.consortium) * 40;
+  if (cost <= 0 || G.credits < cost) return;
+  G.credits -= cost; G.rep.consortium = -5; Sound.fx.cash(); toast('Amende réglée. Le Consortium vous oublie, pour l’instant.');
+};
+hook('station', tab => { if (tab === 'missions' && !G.arena) $('sbody').insertAdjacentHTML('beforeend', factionsHtml()); });
+
+/* ============================================================ Patrouilles et contrebande */
+const patrol = { t: 45, scan: 0, list: [] };
+const smuggled = () => (G.cargo.contrebande || 0) + (G.contract?.hold?.good === 'contrebande' ? G.contract.hold.n : 0);
+const bribeCost = () => 300 + smuggled() * 120;
+function spawnPatrol(dist = 520) {
+  const list = spawnGroup(['fighter', 'fighter'], 'consortium', pointAhead(dist, 30), 60, { noBounty: false });
+  const angry = G.rep.consortium < -30;
+  list.forEach((e, i) => { e.patrol = true; e.passive = !angry; e.side = i ? 1 : -1; });
+  patrol.list = list; patrol.scan = 0;
+  if (angry) { banner('PATROUILLE HOSTILE', 'Le Consortium vous a reconnu', '#ff3a5e', 2000); Sound.fx.alarm(); }
+  else { toast(smuggled() ? 'Patrouille du Consortium : ils vont scanner votre soute' : 'Patrouille du Consortium en approche'); Sound.fx.radio(); }
+}
+function patrolLeaves() {
+  for (const e of patrol.list) if (e.alive) { e.passive = true; e.leaving = 5; e.state = 'break'; e.timer = 9; e.away.subVectors(e.p, player.pos).normalize(); }
+  patrol.scan = 0;
+}
+hook('provoke', e => {
+  if (!e.patrol) return;
+  for (const o of patrol.list) { o.passive = false; o.leaving = 0; }
+  repAdd('consortium', -8);
+  patrol.scan = 0;
+  banner('PATROUILLE ALERTÉE', 'Vous avez ouvert le feu', '#ff3a5e', 1800);
+});
+function caught() {
+  const n = smuggled(), fine = Math.min(G.credits, 500 + n * 160);
+  delete G.cargo.contrebande;
+  const contract = G.contract?.hold?.good === 'contrebande';
+  if (contract) abandonContract();
+  G.credits -= fine;
+  repAdd('consortium', -12);
+  banner('CARGAISON SAISIE', `${n} caisses confisquées, amende de ${fmt(fine)} CR${contract ? ' · contrat perdu' : ''}`, '#ff3a5e', 3400);
+  Sound.fx.alarm();
+  patrolLeaves();
+  saveGame();
+}
+ACTIONS.push(() => {
+  if (patrol.scan <= 0 || !smuggled()) return null;
+  const cost = bribeCost();
+  return [`SOUDOYER · ${fmt(cost)} CR`, () => {
+    if (G.credits < cost) { toast('Pas assez de crédits'); Sound.fx.deny(); return; }
+    G.credits -= cost; Sound.fx.cash(); toast('« Nous n’avons rien vu. »'); patrolLeaves(); saveGame();
+  }];
+});
+function updatePatrol(dt) {
+  if (env !== 'space' || G.arena || G.flags.practice || G.story < 2 || boss.active || here() !== 0) return;
+  patrol.list = patrol.list.filter(e => e.alive);
+  if (!patrol.list.length) {
+    patrol.scan = 0;
+    const busy = ['story', 'contract'].some(src => RT[src] && COMBAT_TASKS.includes(RT[src].task.type));
+    if (busy || enemies.length || stationObjs.some(s => s.def.faction !== 'consortium' && s.pos.distanceTo(player.pos) < 700)) return;
+    if (player.cruise === 'on') {                        // une soute suspecte attire les interceptions
+      if (smuggled() && Math.random() < dt * .018) { dropCruise('Interception du Consortium !'); spawnPatrol(380); patrol.t = 60; }
+      return;
+    }
+    if ((patrol.t -= dt) <= 0) { patrol.t = smuggled() ? rand(30, 55) : rand(110, 190); spawnPatrol(); }
+    return;
+  }
+  let near = 1e9;
+  for (const e of patrol.list) {
+    const d = e.p.distanceTo(player.pos);
+    near = Math.min(near, d);
+    if (e.leaving > 0 && (e.leaving -= dt) <= 0) removeEnemy(e);
+  }
+  const scanning = patrol.list.some(e => e.passive && !(e.leaving > 0));
+  if (!scanning) { patrol.scan = 0; return; }
+  if (near < 430) {
+    patrol.scan += dt;
+    if (patrol.scan >= (smuggled() ? 7 : 3)) {
+      if (smuggled()) caught();
+      else { toast('« Contrôle terminé. Circulez. »'); patrolLeaves(); }
+    }
+  } else if (near > 850) { if (patrol.scan > 0) toast('Vous avez semé le scan'); patrolLeaves(); }
+  else patrol.scan = Math.max(0, patrol.scan - dt * .7);
+}
+hook('flight', updatePatrol);
+hook('reset', () => { patrol.list = []; patrol.scan = 0; patrol.t = 45; jumping = false; warpForce = 0; });
+hook('hud', () => {
+  const box = $('scanbox'), on = patrol.scan > 0;
+  box.classList.toggle('hidden', !on);
+  if (on) { setText('scanname', smuggled() ? 'SCAN DU CONSORTIUM · CONTREBANDE À BORD' : 'CONTRÔLE DU CONSORTIUM'); gauge('scanfill', patrol.scan / (smuggled() ? 7 : 3)); }
+});
+
+/* ============================================================ Dangers : trous noirs, orages, nuages brouilleurs */
+const ZONES = [
+  { id: 'siphon', type: 'hole', name: 'Le Siphon', pos: orbit(36000, 200, 650), r: 1500, k: .6 },
+  { id: 'puits', type: 'hole', name: 'Le Puits', pos: nadirAt(21000, 95, -200), r: 2700, k: 1.25 },
+  { id: 'tamar', type: 'storm', name: 'Orage de Tamar', pos: orbit(21800, 236, 150), r: 1400 },
+  { id: 'fureur', type: 'storm', name: 'La Fureur', pos: nadirAt(14500, 248, 0), r: 1700 },
+  { id: 'linceul', type: 'fog', name: 'Le Linceul', pos: orbit(24500, 62, 0), r: 1600 },
+  { id: 'cendres', type: 'fog', name: 'Voile de Cendres', pos: nadirAt(13000, 105, 100), r: 1600 }
+];
+const puffTex = (() => {                                 // une bouffée de nuage peinte une fois pour toutes
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  const g = cv.getContext('2d'), r = seeded(77);
+  for (let i = 0; i < 46; i++) {
+    const a = r() * TAU, d = Math.pow(r(), .7) * 40, x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d, s = 8 + r() * 22;
+    const grd = g.createRadialGradient(x, y, 0, x, y, s);
+    grd.addColorStop(0, `rgba(255,255,255,${.08 + r() * .14})`); grd.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grd; g.beginPath(); g.arc(x, y, s, 0, TAU); g.fill();
+  }
+  return new THREE.CanvasTexture(cv);
+})();
+function cloud(zone, color, intensity, seed) {
+  const n = 46, geo = new THREE.InstancedBufferGeometry(), r = seeded(seed);
+  geo.index = quadGeo.index; geo.setAttribute('position', quadGeo.attributes.position); geo.setAttribute('uv', quadGeo.attributes.uv);
+  const off = new Float32Array(n * 3), size = new Float32Array(n);
+  const v = new V3();
+  for (let i = 0; i < n; i++) {
+    v.set(r() - .5, (r() - .5) * .55, r() - .5).normalize().multiplyScalar(zone.r * Math.pow(r(), .6) * .9);
+    off.set([v.x, v.y, v.z], i * 3); size[i] = zone.r * (.45 + r() * .55);
+  }
+  geo.setAttribute('aOff', new THREE.InstancedBufferAttribute(off, 3));
+  geo.setAttribute('aSize', new THREE.InstancedBufferAttribute(size, 1));
+  geo.instanceCount = n;
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uMap: { value: puffTex }, uColor: { value: new THREE.Color(color) }, uI: { value: intensity }, uT: { value: 0 } },
+    vertexShader: /* glsl */`
+      attribute vec3 aOff; attribute float aSize; uniform float uT; varying vec2 vUv; varying float vFade;
+      void main(){
+        vec4 mv = modelViewMatrix*vec4(aOff,1.);
+        float a = uT*.02 + aOff.x*.01, c = cos(a), s = sin(a);
+        mv.xy += mat2(c,-s,s,c) * (position.xy * aSize);
+        vUv = uv; vFade = smoothstep(30., aSize*.7, -mv.z);
+        gl_Position = projectionMatrix*mv;
+      }`,
+    fragmentShader: /* glsl */`uniform sampler2D uMap; uniform vec3 uColor; uniform float uI; varying vec2 vUv; varying float vFade;
+      void main(){ gl_FragColor = vec4(uColor * texture2D(uMap, vUv).a * uI * vFade, 1.); }`
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.copy(zone.pos); mesh.frustumCulled = false;
+  scene.add(mesh);
+  return mesh;
+}
+const accretionMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+  uniforms: { uT: { value: 0 } },
+  vertexShader: /* glsl */`varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader: /* glsl */`
+    uniform float uT; varying vec2 vP; ${NOISE}
+    void main(){
+      float r = length(vP), t = (r - 95.)/285.;
+      float a = atan(vP.y, vP.x + 1e-5) + uT*(2.6/(.4+t*2.)) ;
+      float n = noise(vec3(cos(a)*3.2, sin(a)*3.2, t*16.))*.65 + noise(vec3(cos(a)*9., sin(a)*9., t*44.))*.35;
+      vec3 col = mix(vec3(3.2,2.1,1.1), mix(vec3(2.2,.6,.1), vec3(.7,.08,.9), smoothstep(.45,1.,t)), smoothstep(0.,.3,t));
+      float alpha = smoothstep(0.,.04,t) * smoothstep(1.,.35,t) * smoothstep(.2,.9,n);
+      gl_FragColor = vec4(col*alpha*.62, 1.);
+    }`
+});
+const lensMat = new THREE.ShaderMaterial({              // halo en anneau : le cœur du trou reste noir
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: {}, vertexShader: billboardVert,
+  fragmentShader: /* glsl */`varying vec2 vUv; void main(){ float r = length(vUv*2.-1.); float g = exp(-pow((r-.25)*11., 2.))*.55 + smoothstep(.2,.27,r)*pow(max(1.-r,0.), 2.)*.3; gl_FragColor = vec4(vec3(1.,.55,.2)*g, 1.); }`
+});
+function holeModel(zone) {
+  const g = new THREE.Group(), k = zone.k;
+  const core = new THREE.Mesh(new THREE.SphereGeometry(82, 48, 32), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(88, 1.8, 8, 96), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 2.2, 1.2) }));
+  const disk = new THREE.Mesh(new THREE.RingGeometry(95, 380, 128, 6), accretionMat);
+  disk.rotation.set(-1.32, .24, 0);
+  const halo = new THREE.Mesh(quadGeo, lensMat);
+  halo.scale.setScalar(760); halo.frustumCulled = false;
+  g.add(core, ring, disk, halo);
+  g.scale.setScalar(k);
+  g.position.copy(zone.pos);
+  scene.add(g);
+  return { group: g, ring };
+}
+for (const z of ZONES) {
+  if (z.type === 'hole') { z.model = holeModel(z); BODIES.push({ c: z.pos, r: 460 * z.k }); }
+  else if (z.type === 'storm') z.cloud = cloud(z, '#5a46d8', .19, z.r + 5);
+  else z.cloud = cloud(z, z.id === 'linceul' ? '#3a9a78' : '#b0603a', .21, z.r + 9);
+}
+/* éclairs */
+const boltBeams = Array.from({ length: 6 }, () => makeBeam('#8aa0ff', .8));
+const lightning = { t: 0, next: 2, pts: Array.from({ length: 7 }, () => new V3()) };
+function strike(target) {
+  const p = lightning.pts;
+  p[0].randomDirection().multiplyScalar(rand(70, 130)).add(player.pos);
+  p[0].y += 60;
+  p[6].copy(target);
+  for (let i = 1; i < 6; i++) p[i].lerpVectors(p[0], p[6], i / 6).add(tmp.randomDirection().multiplyScalar(rand(4, 14)));
+  lightning.t = .2;
+}
+let inZone = null, holeTick = 0, zoneJam = false;
+function updateZones(dt) {
+  let jam = false, found = null;
+  accretionMat.uniforms.uT.value = worldTime;
+  for (const z of ZONES) {
+    const d = z.pos.distanceTo(player.pos);
+    if (z.cloud) { z.cloud.visible = env === 'space' && d < z.r + 9000; z.cloud.material.uniforms.uT.value = worldTime; }
+    if (env !== 'space' || d > z.r) continue;
+    found = z;
+    if (z.type === 'fog') jam = true;
+    if (z.type === 'hole') {
+      const near = 1 - d / z.r;
+      tmp.subVectors(z.pos, player.pos).divideScalar(d || 1);
+      const pull = 200 * near * near * z.k * (player.cruise === 'on' ? .3 : 1);
+      player.pos.addScaledVector(tmp, pull * dt);
+      fx.trauma = Math.max(fx.trauma, near * near * .7); fx.aberr = Math.max(fx.aberr, near * near);
+      if (d < 140 * z.k && (holeTick -= dt) <= 0) { holeTick = .45; player.invuln = 0; damagePlayer(d < 90 * z.k ? 90 : 16, z.pos); }
+    }
+    if (z.type === 'storm' && (lightning.next -= dt) <= 0) {
+      lightning.next = rand(.9, 2.8);
+      const hit = Math.random() < .35;
+      strike(hit ? tmp3.copy(player.pos).addScaledVector(forwardOf(player.q, fwdV), 6) : tmp2.randomDirection().multiplyScalar(rand(60, 130)).add(player.pos));
+      if (hit) { player.invuln = 0; damagePlayer(9); fx.flash = .12; fx.flashColor.set(.6, .7, 1); zoneJam = 2.2; }
+      Sound.fx.boom(hit ? .9 : 1.6);
+    }
+    /* une cache attend au cœur de chaque zone */
+    if (!G.zones[z.id] && d < z.r * (z.type === 'hole' ? .32 : .35)) {
+      G.zones[z.id] = true;
+      const kinds = Object.keys(MODULES);
+      const at = z.type === 'hole' ? tmp3.subVectors(player.pos, z.pos).setLength(230 * z.k).add(z.pos).clone() : pointAhead(120, rand(-15, 15));
+      spawnLoot(at, { t: kinds[Math.floor(Math.random() * kinds.length)], r: z.id === 'puits' ? 3 : 2 });
+      for (let i = 0; i < 6; i++) spawnChunk(at, 'cristal');
+      gainXP(200);
+      banner(z.name.toUpperCase(), 'Découverte : une cache dérive au cœur de la zone', '#b88cff', 3200);
+      note('zone');
+    }
+  }
+  if (found !== inZone) {
+    inZone = found;
+    if (found && G.zones[found.id]) toast(found.name);
+    else if (found) banner(found.name.toUpperCase(), { hole: 'La gravité vous aspire. Gardez vos distances.', storm: 'Orage ionique : les éclairs frappent.', fog: 'Vos capteurs sont aveugles.' }[found.type], '#ffb23e', 2800);
+  }
+  zoneJam = Math.max(0, (zoneJam || 0) - dt);
+  radarJam = jam || zoneJam > 0;
+}
+hook('flight', updateZones);
+hook('always', dt => {
+  const on = lightning.t > 0 && env === 'space';
+  lightning.t -= dt;
+  for (let i = 0; i < 6; i++) {
+    if (on) stretchBeam(boltBeams[i], lightning.pts[i], lightning.pts[i + 1], .18 + Math.random() * .22, worldTime + i);
+    else boltBeams[i].visible = false;
+  }
+});
+
+/* ============================================================ Créatures du vide */
+const bellGeo = new THREE.SphereGeometry(1, 20, 12, 0, TAU, 0, Math.PI * .56);
+const tentacleGeo = mergeGeometries(Array.from({ length: 8 }, (_, i) => {
+  const a = i / 8 * TAU;
+  return new THREE.CylinderGeometry(.045, .006, 2.6, 4, 6, true).translate(Math.cos(a) * .62, -1.4, Math.sin(a) * .62);
+}));
+function jellyMaterial(tentacle) {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    uniforms: { uT: { value: 0 } },
+    vertexShader: /* glsl */`
+      uniform float uT; varying vec3 vN, vV; varying float vY, vS;
+      void main(){
+        vec3 p = position; float seed = instanceMatrix[3].x*.13 + instanceMatrix[3].z*.07;
+        float beat = sin(uT*2.1 + seed);
+        ${tentacle ? 'p.x += sin(uT*2.1 + seed + p.y*2.4)*.16*(-p.y); p.z += cos(uT*1.7 + seed + p.y*2.)*.16*(-p.y);' : 'p.xz *= 1. + beat*.13; p.y *= 1. - beat*.1;'}
+        vec4 mv = modelViewMatrix*instanceMatrix*vec4(p,1.);
+        vN = normalize(normalMatrix*mat3(instanceMatrix)*normal); vV = -mv.xyz; vY = position.y; vS = fract(seed);
+        gl_Position = projectionMatrix*mv;
+      }`,
+    fragmentShader: /* glsl */`
+      varying vec3 vN, vV; varying float vY, vS;
+      void main(){
+        float f = pow(1. - abs(dot(normalize(vN), normalize(vV))), 1.6);
+        vec3 col = mix(vec3(.1,.9,1.3), vec3(1.3,.2,1.1), vS);
+        float a = ${tentacle ? '.55*(1. + vY/2.8)' : '.12 + f*.95 + smoothstep(.55,1.,vY)*.25'};
+        gl_FragColor = vec4(col*max(a, 0.), 1.);
+      }`
+  });
+}
+const JELLY_N = 16;
+const jellyBell = instanced(bellGeo, jellyMaterial(false), JELLY_N, scene), jellyArms = instanced(tentacleGeo, jellyMaterial(true), JELLY_N, scene);
+const NURSERIES = [{ pos: towardSun(planetById('boree'), 2600, -1500, 300), active: false }, { pos: nadirAt(17000, 150, 200), active: false }];
+const jellies = Array.from({ length: JELLY_N }, () => ({ alive: false, p: new V3(), v: new V3(), r: 4, hp: 30, s: 4 }));
+for (const j of jellies) j.hurt = dmg => {
+  if ((j.hp -= dmg) > 0) return;
+  j.alive = false;
+  explode(j.p, .8, false); Sound.fx.pickup();
+  for (let i = 0; i < 2; i++) spawnChunk(j.p, 'spores');
+  note('creature');
+};
+CHUNK_COLORS.spores = new THREE.Color(1.4, .5, 2.6);
+TARGETS.push(() => jellies);
+let stingT = 0;
+function updateJellies(dt) {
+  for (const nest of NURSERIES) {
+    const d = nest.pos.distanceTo(player.pos);
+    if (!nest.active && d < 1400 && !G.arena) {
+      nest.active = true;
+      for (const j of jellies) {
+        j.alive = true; j.s = rand(3, 7.5); j.r = j.s * 1.1; j.hp = j.s * 6;
+        j.p.randomDirection().multiplyScalar(rand(20, 190)).add(nest.pos); j.v.randomDirection().multiplyScalar(rand(2, 7)); j.home = nest.pos;
+      }
+    } else if (nest.active && d > 3000) { nest.active = false; for (const j of jellies) if (j.home === nest.pos) j.alive = false; }
+  }
+  stingT -= dt;
+  let n = 0;
+  for (const j of jellies) {
+    if (!j.alive) continue;
+    j.v.addScaledVector(tmp.subVectors(j.home, j.p), dt * .004);
+    j.p.addScaledVector(j.v, dt);
+    j.p.y += Math.sin(worldTime * 2.1 + j.p.x * .13) * dt * 1.6;
+    if (stingT <= 0 && j.p.distanceTo(player.pos) < j.r + 4) { stingT = 1; damagePlayer(8, j.p); toast('Les méduses piquent'); }
+    dummy.position.copy(j.p); dummy.rotation.set(Math.sin(j.p.z * .05) * .3, 0, Math.sin(j.p.x * .05) * .3); dummy.scale.setScalar(j.s); dummy.updateMatrix();
+    jellyBell.setMatrixAt(n, dummy.matrix); jellyArms.setMatrixAt(n, dummy.matrix);
+    n++;
+  }
+  jellyBell.count = jellyArms.count = n;
+  jellyBell.instanceMatrix.needsUpdate = jellyArms.instanceMatrix.needsUpdate = true;
+  jellyBell.material.uniforms.uT.value = jellyArms.material.uniforms.uT.value = worldTime;
+}
+hook('flight', dt => { if (env === 'space') updateJellies(dt); });
+
+/* ---------- Les baleines stellaires : paisibles, immenses, à observer ---------- */
+const whaleUniform = { value: 0 };
+function whaleModel(tint) {
+  const body = new THREE.SphereGeometry(1, 48, 28);
+  const p = body.attributes.position, col = new Float32Array(p.count * 3), v = new V3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    const t = v.z;                                       // -1 : tête, +1 : queue
+    const taper = t > 0 ? 1 - Math.pow(t, 1.6) * .86 : 1 - Math.pow(-t, 4) * .35;
+    v.x *= 11 * taper; v.y *= 8 * taper * (v.y < 0 ? .8 : 1); v.z *= 44;
+    p.setXYZ(i, v.x, v.y, v.z);
+    const k = v.y < -2 ? .55 : .22;
+    col.set([k * .5, k * .6, k], i * 3);
+  }
+  body.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  body.computeVertexNormals();
+  const fin = (pts, y, z, tilt) => {
+    const s = new THREE.Shape(pts.map(([x, w]) => new THREE.Vector2(x, w)));
+    const g = new THREE.ExtrudeGeometry(s, { depth: .6, bevelEnabled: false }).rotateX(Math.PI / 2).rotateZ(tilt).translate(0, y, z);
+    g.deleteAttribute('uv');
+    const c = new Float32Array(g.attributes.position.count * 3).fill(.16);
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    return g.index ? g.toNonIndexed() : g;
+  };
+  const skin = body.toNonIndexed(); skin.deleteAttribute('uv');
+  const parts = [skin,
+    fin([[0, -4], [24, 6], [22, 9], [0, 7]], -3, -12, -.18), fin([[0, -4], [-24, 6], [-22, 9], [0, 7]], -3, -12, .18),
+    fin([[0, -3], [17, 6], [13, 9], [0, 3], [-13, 9], [-17, 6]], 0, 42, 0)];
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .55, metalness: .35 });
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uWhale = whaleUniform;
+    sh.uniforms.uGlow = { value: new THREE.Color(...tint) };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWhale; varying vec3 vObj;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position;\nfloat tail = smoothstep(-10., 50., position.z);\ntransformed.y += sin(uWhale*1.25 - position.z*.07) * tail * 7.;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uWhale; uniform vec3 uGlow; varying vec3 vObj; ${NOISE}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float spot = smoothstep(.78,.9, noise(vObj*.42)) + smoothstep(.06,0., abs(abs(vObj.x)-6.5-sin(vObj.z*.2))) * step(-30.,vObj.z) * step(vObj.y,1.);
+        totalEmissiveRadiance += uGlow * spot * (.7 + .5*sin(uWhale*2. - vObj.z*.15));`);
+  };
+  mat.customProgramCacheKey = () => 'nd-whale-' + tint.join();
+  const mesh = new THREE.Mesh(mergeGeometries(parts), mat);
+  mesh.frustumCulled = false;
+  return mesh;
+}
+const WHALES = [
+  { id: 'aube', name: 'Baleine d’Aube', center: towardSun(planetById('colosse'), 6500, 3200, 300), radius: 800, speed: .018, phase: 1, tint: [.2, 1.8, 2.4], reward: 2500 },
+  { id: 'aieule', name: 'L’Aïeule', center: nadirAt(15000, 70, 300), radius: 1100, speed: .012, phase: 3, tint: [1.6, .4, 2.4], reward: 5000 }
+];
+for (const w of WHALES) {
+  w.mesh = whaleModel(w.tint); scene.add(w.mesh);
+  w.p = w.mesh.position; w.alive = true; w.r = 14; w.watch = 0;
+  w.hurt = () => {
+    if ((w.anger || 0) > worldTime) return;
+    w.anger = worldTime + 8;
+    player.invuln = 0; damagePlayer(30, w.p);
+    fx.flash = .5; fx.flashColor.set(...w.tint.map(c => c / 2.4)); fx.trauma = 1;
+    toast('La créature se défend d’une onde qui secoue toute la coque');
+    repAdd('libre', -5);
+    Sound.fx.drop();
+  };
+}
+TARGETS.push(() => WHALES);
+function placeWhale(w, t) {
+  const a = w.phase + t * w.speed;
+  w.p.set(Math.cos(a) * w.radius, Math.sin(a * 2.3) * 90, Math.sin(a) * w.radius).add(w.center);
+  w.mesh.rotation.set(Math.cos(a * 2.3) * .08, -a, Math.sin(t * .2) * .05);
+}
+function updateWhales(dt) {
+  whaleUniform.value = worldTime;
+  for (const w of WHALES) {
+    placeWhale(w, worldTime);
+    const d = w.p.distanceTo(player.pos);
+    w.mesh.visible = env === 'space' && d < 9000;
+    w.near = d < 190 && env === 'space';
+    if (w.near && !G.zones['whale-' + w.id] && !(w.anger > worldTime)) {
+      w.watch += dt;
+      if (w.watch >= 5) {
+        G.zones['whale-' + w.id] = true;
+        const pay = Math.round(w.reward * rewardK());
+        earn(pay); gainXP(250); Sound.fx.cash(); note('whale');
+        banner(w.name.toUpperCase(), `Observation transmise à l’Observatoire : + ${fmt(pay)} CR`, '#8fd8ff', 3400);
+        saveGame();
+      }
+    } else w.watch = Math.max(0, w.watch - dt);
+    if (d < 34 && d > .1) player.pos.addScaledVector(tmp.subVectors(player.pos, w.p).divideScalar(d), (34 - d) * Math.min(1, dt * 4));
+  }
+}
+hook('flight', updateWhales);
+hook('markers', () => {
+  if (env !== 'space') return;
+  const gate = GATES[here()], dg = gate.pos.distanceTo(player.pos);
+  if (dg > 400 && dg < 6000 && !enemies.length) mark(gate.pos, 'place', 'La Porte', '#8fd8ff', false);
+  for (const w of WHALES) {
+    const d = w.p.distanceTo(player.pos);
+    if (d < 2200 && !G.zones['whale-' + w.id]) mark(w.p, 'loot', w.watch > 0 ? `Observation ${Math.min(99, Math.round(w.watch / 5 * 100))} %` : w.name, '#8fd8ff', false);
+  }
+});
+
+/* ---------- Ce que l'on voit hors de la partie (titre, chargement) et changement de système ---------- */
+let gateOpenness = 0;
+hook('always', dt => {
+  sun2Mat.uniforms.uT.value = worldTime;
+  gateOpenness = damp(gateOpenness, G && gateOpen() ? 1 : .0, 2, dt);
+  gateSwirl.uniforms.uT.value = worldTime; gateSwirl.uniforms.uOpen.value = gateOpenness;
+  for (const g of GATES) g.mesh.visible = g.pos.distanceTo(player.pos) < 30000;
+  if (env === 'space' && mode !== 'title' && here() !== skySystem) applySystem(here());
+  if (mode === 'title' && skySystem) applySystem(0);
+  for (const w of WHALES) if (mode !== 'flight') placeWhale(w, worldTime);
+  if (mode === 'flight' && env === 'space' && gateOpen() && !jumping) {
+    const gate = GATES[here()];
+    tmp.subVectors(player.pos, gate.pos);
+    if (tmp.length() < 100 && Math.abs(tmp.dot(gate.axis)) < 14 && player.speed > 5) startJump(here());
+  }
+});
+Object.assign(CONTRACT_KINDS, { arche: ['livraison', 'appro', 'prime', 'sauvetage', 'course'], observatoire: ['appro', 'course', 'sauvetage', 'prime', 'livraison'] });
+
 /* ============================================================ Communications : portraits néon et sous-titres */
 const PORTRAITS = {
   echo: '<path d="M26 4 45 15v22L26 48 7 37V15z"/><circle cx="26" cy="26" r="13" opacity=".5"/><path d="M11 26h6l3-7 4 15 4-19 4 15 3-4h6"/>',
@@ -6817,14 +7536,14 @@ function drawMarkers() {
     if (mode === 'flight') {
       for (const src of ['story', 'contract']) {
         const color = src === 'story' ? '#ffb23e' : '#4dffa6';
-        for (const m of taskMarks(RT[src])) {
+        for (const m of localMarks(taskMarks(RT[src]))) {
           if (player.pos.distanceTo(m.p) < 26) continue;
           mark(m.p, src === G.track ? 'obj' : 'place', m.label, color, src === G.track);
         }
       }
       for (const e of enemies) {
         const d = e.p.distanceTo(player.pos);
-        if (d > 1600) continue;
+        if (d > (impair.radar ? 220 : 1600)) continue;
         const locked = e === lockTarget;
         const hp = e.hp < e.max || e.ace ? e.hp / e.max : undefined;
         mark(e.p, e.ace ? 'enemy ace' : 'enemy', locked || e.ace ? e.name : '', e.ace ? '#ffc040' : e.faction === 'consortium' ? '#ff5a78' : '#ff6a2a', d < 900 || e.ace, locked, hp);
@@ -6836,8 +7555,8 @@ function drawMarkers() {
       if (env === 'space' && !boss.active && !enemies.length && !G.arena) {
         const busy = [...taskMarks(RT.story), ...taskMarks(RT.contract)];
         const free = p => !busy.some(b => b.p.distanceTo(p) < 1500);
-        for (const s of stationObjs) if (free(s.pos) && s.pos.distanceTo(player.pos) > 250) mark(s.pos, 'place', s.def.name, '#27f3ff', false);
-        for (const pl of PLANETS) if (free(pl.pos) && pl.pos.distanceTo(player.pos) > pl.R * 2.2) mark(pl.pos, 'place', pl.name, '#8fb6c8', false);
+        for (const s of stationObjs) if (!impair.radar && systemAt(s.pos) === here() && free(s.pos) && s.pos.distanceTo(player.pos) > 250) mark(s.pos, 'place', s.def.name, '#27f3ff', false);
+        for (const pl of PLANETS) if (!impair.radar && systemAt(pl.pos) === here() && free(pl.pos) && pl.pos.distanceTo(player.pos) > pl.R * 2.2) mark(pl.pos, 'place', pl.name, '#8fb6c8', false);
       }
       if (env === 'surface' && player.pos.distanceTo(padPoint) > 120 && !taskMarks(RT.story).length && !taskMarks(RT.contract).length)
         mark(padPoint, 'obj', planetHere.site, '#27f3ff', true);
@@ -6873,6 +7592,11 @@ function drawRadar() {
   for (const k of [1, .55]) { g.beginPath(); g.arc(0, 0, R * k, 0, TAU); g.stroke(); }
   g.beginPath(); g.moveTo(0, 0); g.lineTo(-R * .7, -R * .72); g.moveTo(0, 0); g.lineTo(R * .7, -R * .72); g.globalAlpha = .35; g.stroke(); g.globalAlpha = 1;
   radarQ.copy(player.q).invert();
+  if (impair.radar) {                                     // capteurs aveugles : de la neige, et rien d'autre
+    g.fillStyle = 'rgba(160,220,255,.5)';
+    for (let i = 0; i < 90; i++) { const a = Math.random() * TAU, d = Math.sqrt(Math.random()) * (R - 6); g.fillRect(Math.cos(a) * d, Math.sin(a) * d, 1 + Math.random() * 5, 1.5); }
+    g.restore(); return;
+  }
   const dot = (p, color, size, clampEdge) => {
     radarV.subVectors(p, player.pos).applyQuaternion(radarQ);
     let x = radarV.x / range * R, y = radarV.z / range * R;
@@ -6889,7 +7613,7 @@ function drawRadar() {
     for (const m of mines) dot(m.p, '#ffc040', 6);
   } else dot(padPoint, '#27f3ff', 12, true);
   for (const it of items) dot(it.p, '#4dffa6', 10, true);
-  for (const src of ['story', 'contract']) for (const m of taskMarks(RT[src])) dot(m.p, src === 'story' ? '#ffb23e' : '#4dffa6', 11, true);
+  for (const src of ['story', 'contract']) for (const m of localMarks(taskMarks(RT[src]))) dot(m.p, src === 'story' ? '#ffb23e' : '#4dffa6', 11, true);
   if (ally) dot(ally.p, '#4dffa6', 13, true);
   for (const e of enemies) dot(e.p, '#ff3a5e', e.type === 'bomber' ? 13 : 9, true);
   if (boss.active) for (const p of boss.parts) if (p.alive) dot(p.p, '#ff2fc4', 14, true);
@@ -6912,10 +7636,11 @@ function setAction(label, fn) {
 function doAction() { if (actionFn) { Sound.fx.ui(); actionFn(); } }
 function placeName() {
   if (env === 'surface') return `${planetHere.site} · ${planetHere.name}`.toUpperCase();
+  for (const z of ZONES) if (z.pos.distanceTo(player.pos) < z.r) return z.name.toUpperCase();
   for (const s of stationObjs) if (s.pos.distanceTo(player.pos) < 900) return s.def.name.toUpperCase();
   for (const p of PLANETS) if (p.pos.distanceTo(player.pos) < p.R * 3.2) return ('Orbite de ' + p.name).toUpperCase();
   if (Math.abs(Math.hypot(player.pos.x, player.pos.z) - BELT.r) < 900) return 'LA CEINTURE';
-  return 'ESPACE PROFOND';
+  return here() ? 'ESPACE PROFOND · NADIR' : 'ESPACE PROFOND';
 }
 let hudSlow = 0;
 function updateHud(dt) {
@@ -7124,14 +7849,16 @@ const mapCanvas = $('mapcanvas'), mapCtx = mapCanvas.getContext('2d');
 let mapFrom = 'flight', mapSel = null, mapPoints = [], pendingDest = null;
 function destinations() {
   const list = [];
-  for (const p of PLANETS) list.push({ type: 'planet', id: p.id, name: p.name, desc: p.desc + ' Site : ' + p.site + '.', p: p.pos, color: p.atmo });
-  for (const s of stationObjs) list.push({ type: 'station', id: s.id, name: s.def.name, desc: s.def.desc + '.', p: s.pos, color: s.def.faction === 'pirates' ? '#ff2fc4' : s.def.faction === 'consortium' ? '#ff3a5e' : '#27f3ff' });
+  for (const p of PLANETS) if (systemAt(p.pos) === here()) list.push({ type: 'planet', id: p.id, name: p.name, desc: p.desc + ' Site : ' + p.site + '.', p: p.pos, color: p.atmo === '#000000' ? '#9a98a8' : p.atmo });
+  list.push({ type: 'gate', name: 'La Porte', desc: gateOpen() ? 'Elle mène à ' + (here() ? 'Orphée' : 'Nadir') + '.' : 'Un anneau mort, plus vieux que la colonie.', p: GATES[here()].pos, color: '#8fd8ff' });
+  for (const z of ZONES) if (systemAt(z.pos) === here()) list.push({ type: 'zone', name: z.name, desc: { hole: 'Trou noir. Sa gravité broie les imprudents ; on dit que des épaves chargées tournent autour.', storm: 'Orage ionique. Éclairs et capteurs brouillés.', fog: 'Nuage brouilleur. Rien n’y apparaît au radar.' }[z.type], p: z.pos, color: { hole: '#ff8a34', storm: '#8a7aff', fog: '#6ac8a0' }[z.type] });
+  for (const s of stationObjs) if (systemAt(s.pos) === here()) list.push({ type: 'station', id: s.id, name: s.def.name, desc: s.def.desc + '.', p: s.pos, color: s.def.faction === 'pirates' ? '#ff2fc4' : s.def.faction === 'consortium' ? '#ff3a5e' : '#27f3ff' });
   const rho = Math.hypot(player.pos.x, player.pos.z) || 1;
-  list.push({ type: 'belt', name: 'La Ceinture', desc: 'Astéroïdes. Ferrite (veines orange) et cristal (veines bleues).', p: new V3(player.pos.x / rho * BELT.r, 0, player.pos.z / rho * BELT.r), color: '#a8743a' });
+  if (!here()) list.push({ type: 'belt', name: 'La Ceinture', desc: 'Astéroïdes. Ferrite (veines orange) et cristal (veines bleues).', p: new V3(player.pos.x / rho * BELT.r, 0, player.pos.z / rho * BELT.r), color: '#a8743a' });
   for (const src of ['story', 'contract']) {
     if (!RT[src] && !taskOf(src)) continue;
     syncTasks();
-    for (const m of taskMarks(RT[src])) {
+    for (const m of localMarks(taskMarks(RT[src]))) {
       const near = list.find(d => d.p.distanceTo(m.p) < 400);
       if (near) near.obj = src;
       else list.push({ type: 'mark', name: m.label, desc: 'Objectif : ' + taskText(src), p: m.p.clone(), color: src === 'story' ? '#ffb23e' : '#4dffa6', obj: src });
@@ -7145,6 +7872,8 @@ function toDestination(item) {
     return { pos: tmp.subVectors(player.pos, p.pos).normalize().multiplyScalar(p.R * 1.45).add(p.pos).clone(), stop: 40, name: p.name, hold: 0 };
   }
   if (item.type === 'station') { const s = stationObj(item.id); return { pos: s.dock.clone().addScaledVector(s.out, 190), stop: 30, name: s.def.name, hold: 0 }; }
+  if (item.type === 'gate') return { pos: item.p.clone().addScaledVector(GATES[here()].axis, 280), stop: 30, name: item.name, hold: 0 };
+  if (item.type === 'zone') { const z = ZONES.find(z => z.name === item.name); return { pos: tmp.subVectors(player.pos, z.pos).setLength(z.r * .85).add(z.pos).clone(), stop: 40, name: z.name, hold: 0 }; }
   return { pos: item.p.clone(), stop: item.type === 'belt' ? 60 : 320, name: item.name };
 }
 function drawMap() {
@@ -7152,14 +7881,17 @@ function drawMap() {
   mapCanvas.width = w * dpr; mapCanvas.height = h * dpr;
   const g = mapCtx;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const cx = w / 2, cy = h * (mapSel ? .42 : .5), k = Math.min(w * .46, Math.max((h - 210) * .52, h * .41), h * .42) / 45000;
-  const X = p => cx + p.x * k, Y = p => cy + p.z * k;
+  const sys = here(), sun = SUNS[sys].pos;
+  const cx = w / 2, cy = h * (mapSel ? .42 : .5), k = Math.min(w * .46, Math.max((h - 210) * .52, h * .41), h * .42) / (sys ? 28000 : 45000);
+  const X = p => cx + (p.x - sun.x) * k, Y = p => cy + (p.z - sun.z) * k;
   g.clearRect(0, 0, w, h);
   g.strokeStyle = 'rgba(39,243,255,.13)'; g.lineWidth = 1;
-  for (const p of PLANETS) { g.beginPath(); g.arc(cx, cy, Math.hypot(p.pos.x, p.pos.z) * k, 0, TAU); g.stroke(); }
-  g.strokeStyle = 'rgba(190,140,90,.28)'; g.lineWidth = Math.max(4, BELT.width * k);
-  g.beginPath(); g.arc(cx, cy, BELT.r * k, 0, TAU); g.stroke();
-  g.shadowBlur = 16; g.shadowColor = '#ff8a20'; g.fillStyle = '#ffd080';
+  for (const p of PLANETS) if (systemAt(p.pos) === sys) { g.beginPath(); g.arc(cx, cy, Math.hypot(p.pos.x - sun.x, p.pos.z - sun.z) * k, 0, TAU); g.stroke(); }
+  if (!sys) {
+    g.strokeStyle = 'rgba(190,140,90,.28)'; g.lineWidth = Math.max(4, BELT.width * k);
+    g.beginPath(); g.arc(cx, cy, BELT.r * k, 0, TAU); g.stroke();
+  }
+  g.shadowBlur = 16; g.shadowColor = sys ? '#5aa0ff' : '#ff8a20'; g.fillStyle = sys ? '#cfe4ff' : '#ffd080';
   g.beginPath(); g.arc(cx, cy, 7, 0, TAU); g.fill();
   mapPoints = destinations();
   g.textAlign = 'center';
@@ -7171,6 +7903,8 @@ function drawMap() {
     g.shadowColor = d.color; g.fillStyle = d.color;
     g.beginPath();
     if (d.type === 'planet') g.arc(x, y, d.id === 'colosse' ? 10 : 6.5, 0, TAU);
+    else if (d.type === 'zone') g.arc(x, y, 5, 0, TAU);
+    else if (d.type === 'gate') { g.arc(x, y, 7, 0, TAU); g.arc(x, y, 3.5, 0, TAU, true); }
     else if (d.type === 'station') g.rect(x - 4, y - 4, 8, 8);
     else { g.moveTo(x, y - 7); g.lineTo(x + 7, y); g.lineTo(x, y + 7); g.lineTo(x - 7, y); g.closePath(); }
     g.fill();
@@ -7181,8 +7915,11 @@ function drawMap() {
     g.shadowBlur = 16;
   }
   const belt = mapPoints.find(d => d.type === 'belt');
-  belt.x = cx + Math.cos(-.55) * BELT.r * k; belt.y = cy + Math.sin(-.55) * BELT.r * k;
-  g.shadowBlur = 0; g.fillStyle = '#d0a878'; g.fillText('La Ceinture', belt.x, belt.y + 4);
+  g.shadowBlur = 0;
+  if (belt) {
+    belt.x = cx + Math.cos(-.55) * BELT.r * k; belt.y = cy + Math.sin(-.55) * BELT.r * k;
+    g.fillStyle = '#d0a878'; g.fillText('La Ceinture', belt.x, belt.y + 4);
+  }
   forwardOf(player.q, fwdV);
   g.save();
   g.translate(X(player.pos), Y(player.pos)); g.rotate(Math.atan2(fwdV.z, fwdV.x));
@@ -7833,8 +8570,9 @@ function contextAction() {
     return player.pos.y > 420 || dist > 650 || visitedPad ? ['REGAGNER L’ESPACE', leaveAtmosphere] : null;
   }
   if (player.cruise === 'on') return null;
-  for (const s of stationObjs) if (player.pos.distanceTo(s.dock) < 240 && !enemies.some(e => e.p.distanceTo(player.pos) < 350))
-    return [`S’AMARRER · ${s.def.name}`, () => dockAt(s)];
+  for (const f of ACTIONS) { const a = f(); if (a) return a; }
+  for (const s of stationObjs) if (player.pos.distanceTo(s.dock) < 240 && !enemies.some(e => !e.passive && e.p.distanceTo(player.pos) < 350))
+    return dockingRefused(s.def) ? ['AMARRAGE REFUSÉ', () => toast('Payez votre amende au Consortium depuis une autre station')] : [`S’AMARRER · ${s.def.name}`, () => dockAt(s)];
   for (const p of PLANETS) if (player.pos.distanceTo(p.pos) < p.R * 1.58) return [`ATMOSPHÈRE · ${p.name}`, () => enterAtmosphere(p)];
   return null;
 }
@@ -7929,7 +8667,7 @@ function updateScreenFx(dt) {
   fx.flash *= Math.exp(-4.5 * dt);
   fx.aberr *= Math.exp(-3 * dt);
   const jumping = G.arena && G.arena.phase === 'jump';
-  const warp = jumping ? 1 : mode === 'flight' && player.cruise === 'on' ? clamp(player.cruiseV / ST.cruise, 0, 1) : mode === 'flight' && player.boosting ? .22 : 0;
+  const warp = warpForce || jumping ? 1 : mode === 'flight' && player.cruise === 'on' ? clamp(player.cruiseV / ST.cruise, 0, 1) : mode === 'flight' && player.boosting ? .22 : 0;
   fx.warp = damp(fx.warp, warp, 3, dt);
   camera.updateMatrixWorld();
 
@@ -7949,9 +8687,9 @@ function updateScreenFx(dt) {
     tunnelMat.uniforms.uT.value += dt;
     tunnelMat.uniforms.uI.value = smooth(fx.warp, .25, .9) * .85;
   }
-  sunLight.position.copy(player.pos).negate().normalize();
+  sunLight.position.copy(sunOf(player.pos).pos).sub(player.pos).normalize();
 
-  const fighting = enemies.some(e => e.p.distanceToSquared(player.pos) < 810000);
+  const fighting = enemies.some(e => !e.passive && e.p.distanceToSquared(player.pos) < 810000);
   Sound.setLevel(mode === 'station' || mode === 'landed' ? 3 : boss.active ? 2 : fighting && mode === 'flight' ? 1 : 0);
   Sound.engine(clamp(player.throttle * .35 + (player.boosting ? .45 : 0) + fx.warp * .7, 0, 1), (mode === 'flight' || mode === 'cine') && player.alive);
 }
@@ -8149,6 +8887,7 @@ document.addEventListener('visibilitychange', () => {
 
 /* ============================================================ Démarrage */
 function boot() {
+  G = newGame();                          // tous les modules sont chargés : la partie vierge est complète
   setSector(0);
   applyQuality();
   applyShip();
@@ -8160,7 +8899,7 @@ function boot() {
   last = performance.now();
   requestAnimationFrame(frame);
 }
-if (location.hash.includes('debug')) window.__game = {
+if (location.hash.includes('debug')) window.__game = { ZONES, GATES, WHALES, jellies, patrol, spawnPatrol, repAdd, useAbility, breakSystem, wings,
   get G() { return G; }, get mode() { return mode; }, get env() { return env; }, get planet() { return planetHere; },
   player, input, RT, enemies, boss, comms, items, chunks, fx, settings, stations: stationObjs, planets: PLANETS,
   spawnEnemy, spawnBoss, renderer, Sound, get rocks() { return rocks; }, get mines() { return mines; }, get lock() { return lockTarget; }, get ally() { return ally; }, get st() { return ST; },

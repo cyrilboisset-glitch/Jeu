@@ -416,8 +416,9 @@ function contextAction() {
     return player.pos.y > 420 || dist > 650 || visitedPad ? ['REGAGNER L’ESPACE', leaveAtmosphere] : null;
   }
   if (player.cruise === 'on') return null;
-  for (const s of stationObjs) if (player.pos.distanceTo(s.dock) < 240 && !enemies.some(e => e.p.distanceTo(player.pos) < 350))
-    return [`S’AMARRER · ${s.def.name}`, () => dockAt(s)];
+  for (const f of ACTIONS) { const a = f(); if (a) return a; }
+  for (const s of stationObjs) if (player.pos.distanceTo(s.dock) < 240 && !enemies.some(e => !e.passive && e.p.distanceTo(player.pos) < 350))
+    return dockingRefused(s.def) ? ['AMARRAGE REFUSÉ', () => toast('Payez votre amende au Consortium depuis une autre station')] : [`S’AMARRER · ${s.def.name}`, () => dockAt(s)];
   for (const p of PLANETS) if (player.pos.distanceTo(p.pos) < p.R * 1.58) return [`ATMOSPHÈRE · ${p.name}`, () => enterAtmosphere(p)];
   return null;
 }
@@ -512,7 +513,7 @@ function updateScreenFx(dt) {
   fx.flash *= Math.exp(-4.5 * dt);
   fx.aberr *= Math.exp(-3 * dt);
   const jumping = G.arena && G.arena.phase === 'jump';
-  const warp = jumping ? 1 : mode === 'flight' && player.cruise === 'on' ? clamp(player.cruiseV / ST.cruise, 0, 1) : mode === 'flight' && player.boosting ? .22 : 0;
+  const warp = warpForce || jumping ? 1 : mode === 'flight' && player.cruise === 'on' ? clamp(player.cruiseV / ST.cruise, 0, 1) : mode === 'flight' && player.boosting ? .22 : 0;
   fx.warp = damp(fx.warp, warp, 3, dt);
   camera.updateMatrixWorld();
 
@@ -532,9 +533,9 @@ function updateScreenFx(dt) {
     tunnelMat.uniforms.uT.value += dt;
     tunnelMat.uniforms.uI.value = smooth(fx.warp, .25, .9) * .85;
   }
-  sunLight.position.copy(player.pos).negate().normalize();
+  sunLight.position.copy(sunOf(player.pos).pos).sub(player.pos).normalize();
 
-  const fighting = enemies.some(e => e.p.distanceToSquared(player.pos) < 810000);
+  const fighting = enemies.some(e => !e.passive && e.p.distanceToSquared(player.pos) < 810000);
   Sound.setLevel(mode === 'station' || mode === 'landed' ? 3 : boss.active ? 2 : fighting && mode === 'flight' ? 1 : 0);
   Sound.engine(clamp(player.throttle * .35 + (player.boosting ? .45 : 0) + fx.warp * .7, 0, 1), (mode === 'flight' || mode === 'cine') && player.alive);
 }
@@ -732,6 +733,7 @@ document.addEventListener('visibilitychange', () => {
 
 /* ============================================================ Démarrage */
 function boot() {
+  G = newGame();                          // tous les modules sont chargés : la partie vierge est complète
   setSector(0);
   applyQuality();
   applyShip();
@@ -743,7 +745,7 @@ function boot() {
   last = performance.now();
   requestAnimationFrame(frame);
 }
-if (location.hash.includes('debug')) window.__game = {
+if (location.hash.includes('debug')) window.__game = { ZONES, GATES, WHALES, jellies, patrol, spawnPatrol, repAdd, useAbility, breakSystem, wings,
   get G() { return G; }, get mode() { return mode; }, get env() { return env; }, get planet() { return planetHere; },
   player, input, RT, enemies, boss, comms, items, chunks, fx, settings, stations: stationObjs, planets: PLANETS,
   spawnEnemy, spawnBoss, renderer, Sound, get rocks() { return rocks; }, get mines() { return mines; }, get lock() { return lockTarget; }, get ally() { return ally; }, get st() { return ST; },

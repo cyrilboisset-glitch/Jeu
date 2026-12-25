@@ -97,9 +97,15 @@
   #abilbar span.cool { opacity:.45; }
   #abilbar span.lock { opacity:.25; }
   body.touch #abilbar, #hud.grounded #abilbar { display:none; }
-  #damagebox { position:absolute; left:50%; transform:translateX(-50%); top:calc(var(--sat) + 118px); display:flex; flex-direction:column; align-items:center; gap:4px; }
+  #damagebox { position:absolute; left:calc(var(--sal) + 14px); bottom:calc(var(--sab) + 96px); display:flex; flex-direction:column; align-items:flex-start; gap:4px; }
   #damagebox span { padding:3px 10px; border:1px solid #ff3a5e; color:#ff8aa0; background:rgba(40,0,10,.55); font:800 10px var(--mono); letter-spacing:.14em; animation:blink 1s steps(2) infinite; }
   @keyframes blink { 50% { opacity:.55; } }
+  #scanbox { position:absolute; left:50%; transform:translateX(-50%); top:30%; width:min(320px, 70vw); text-align:center; font:800 10px var(--mono); letter-spacing:.12em; color:#ff8aa0; }
+  #scanbox div { margin-top:5px; height:8px; border:1px solid #ff3a5e; background:rgba(40,0,10,.55); }
+  #scanbox i { display:block; height:100%; background:#ff3a5e; transform-origin:left; }
+  .rep { position:relative; height:6px; background:rgba(255,255,255,.08); margin:7px 0 2px; }
+  .rep i { position:absolute; top:0; bottom:0; }
+  .rep::after { content:''; position:absolute; left:50%; top:-2px; bottom:-2px; width:1px; background:#cfefff; }
   #btnwing { position:absolute; right:calc(var(--sar) + 12px); top:calc(var(--sat) + 72px); pointer-events:auto; height:34px; padding:0 10px; font-size:10px; }
   #hud.grounded #btnwing { display:none; }
   #stick { position:fixed; width:120px; height:120px; margin:-60px 0 0 -60px; border-radius:50%; border:1px solid rgba(39,243,255,.45);
@@ -374,6 +380,7 @@
   <div id="throttle"><span>GAZ</span><i id="thrfill"></i></div>
   <div id="abilbar"></div>
   <div id="damagebox"></div>
+  <div id="scanbox" class="hidden"><span id="scanname"></span><div><i id="scanfill"></i></div></div>
   <button id="btnwing" class="hidden">AILIERS</button>
 </div>
 <div id="stick" class="hidden"><i></i></div>

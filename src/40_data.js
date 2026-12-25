@@ -52,8 +52,8 @@ const MARKET = {
   repaire:   { vivres: 1.35, glace: 1.1, metaux: 1.15, gaz: .95, electro: 1.3, medic: 1.6, contrebande: .65, ferrite: .9, cristal: 1.2 },
   citadelle: { vivres: 1.4, glace: 1.2, metaux: 1.1, gaz: .55, electro: .62, medic: 1.05, contrebande: 1.55, ferrite: 1.15, cristal: 1.35 }
 };
-const buyPrice = (station, good) => Math.round(GOODS[good].base * MARKET[station][good]);
-const sellPrice = (station, good) => Math.round(GOODS[good].base * MARKET[station][good] * .9);
+const buyPrice = (station, good) => Math.round(GOODS[good].base * MARKET[station][good] * priceK(station, 1));
+const sellPrice = (station, good) => Math.round(GOODS[good].base * MARKET[station][good] * .9 * priceK(station, -1));
 
 /* ============================================================ Vaisseaux et améliorations */
 /* peintures : coque, blindage, accent, néons (RVB HDR) et traînées */

@@ -1,5 +1,5 @@
 /* ============================================================ Planètes : surfaces calculées par shader, atmosphère, nuages, anneaux */
-const PLANET_TYPES = { lava: 0, terra: 1, desert: 2, ice: 3, gas: 4, moon: 5 };
+const PLANET_TYPES = { lava: 0, terra: 1, desert: 2, ice: 3, gas: 4, moon: 5, ocean: 6, bio: 7 };
 const bakeQuadScene = new THREE.Scene(), bakeQuadCam = new THREE.Camera();
 const bakeQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
 bakeQuadScene.add(bakeQuad);
@@ -53,6 +53,18 @@ const surfaceBakeMat = new THREE.ShaderMaterial({
         vec3 e = p - normalize(vec3(.8,-.28,.52)); float storm = 1.-smoothstep(.06,.24, length(e*vec3(1.,2.4,1.)) + (fbm(s*11.)-.5)*.12);
         col = mix(col, vec3(.65,.14,.09), storm*.85);
         col *= .8 + .4*fbm(vec3(p.x*4., p.y*40., p.z*4.) + uSeed);
+      } else if (uType == 6) {          // monde-océan : hauts-fonds turquoise et chapelets d'îles
+        float h = fbm(s*3.1 + w*2.2);
+        float shallow = smoothstep(.46,.6,h), isle = smoothstep(.6,.615,h);
+        col = mix(vec3(.002,.022,.07), vec3(.02,.24,.26), shallow);
+        col = mix(col, mix(vec3(.36,.3,.16), vec3(.03,.13,.07), smoothstep(.62,.68,h)), isle);
+        col = mix(col, vec3(.62,.72,.8), smoothstep(.84,.93, abs(p.y)));
+        sp = isle * step(.6, noise(s*90.)) * .8;
+      } else if (uType == 7) {          // jungle fongique
+        float h = fbm(s*2.4 + w*1.8);
+        col = mix(vec3(.02,.008,.05), vec3(.035,.13,.11), smoothstep(.42,.58,h));
+        col = mix(col, vec3(.16,.05,.2), smoothstep(.56,.68, fbm(s*5.+w)));
+        sp = smoothstep(.56,.72, fbm(s*9.+3.)) * step(.5, noise(s*70.));
       } else {                          // lune
         float a = fbm(s*3.), c = 1.-abs(noise(s*9.)*2.-1.);
         col = vec3(mix(.05,.24, a)) * vec3(1.,.95,.98) * (.75 + .5*noise(s*30.)) * (1. - .35*pow(c,6.));
@@ -111,6 +123,8 @@ function planetMaterial(type, sunDir, atmoColor, cloud) {
           col += vec3(1.,.6,.2) * t.a * 2.4 * (1. - smoothstep(-.2,.12,nl));       // villes, côté nuit
         }
         if (uType == 3) col += vec3(.03,.5,.8) * t.a * .35 * (1.-day);
+        if (uType == 6) col += vec3(.1,1.2,1.1) * t.a * 1.4 * (1. - smoothstep(-.2,.12,nl)) + vec3(.8,.95,1.) * pow(max(dot(reflect(-uSun,n), v), 0.), 40.) * step(t.r*1.8, t.b) * day * 1.2;
+        if (uType == 7) col += mix(vec3(.3,1.3,1.1), vec3(1.4,.3,1.6), noise(q*9.)) * t.a * (1.7 - 1.4*day) * (.8 + .2*sin(uTime + q.x*30.));
         if (uCloudAmt > 0.) {
           float c = texture2D(uCloud, vec2(vUv.x + uRot*1.6 + .31, vUv.y)).r;
           col = mix(col, vec3(.74,.78,.9) * (day*1.15 + .012), c*uCloudAmt);
@@ -162,7 +176,7 @@ const ringGeo = new THREE.RingGeometry(1.4, 2.3, 160, 1);
 function makePlanet(def) {
   const group = new THREE.Group();
   group.position.copy(def.pos);
-  const sunDir = def.pos.clone().negate().normalize();
+  const sunDir = sunOf(def.pos).pos.clone().sub(def.pos).normalize();
   const mat = planetMaterial(def.type, sunDir, def.atmo, def.clouds || 0);
   const mesh = new THREE.Mesh(planetGeo, mat);
   mesh.scale.setScalar(def.R);

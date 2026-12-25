@@ -93,6 +93,17 @@ function updateEnemies(dt) {
       if (Math.random() < dt * 7) sparkAt(e.p, .3, .8, 1, 2, 14);
       continue;
     }
+    if (e.passive && !(e.leaving > 0)) {    // contrôle pacifique : il se range à côté, sans jamais percuter
+      const hold = tmp.set((e.side || 1) * 30, 9, -52).applyQuaternion(player.q).add(player.pos);
+      e.v.lerp(tmp3.subVectors(hold, e.p).multiplyScalar(1.3).clampLength(0, e.t.speed * 2).add(player.vel), 1 - Math.exp(-3 * dt));
+      e.p.addScaledVector(e.v, dt);
+      tmp2.subVectors(player.pos, e.p);
+      const gap = tmp2.length();
+      if (gap < 26) e.p.addScaledVector(tmp2, -(26 - gap) / (gap || 1));
+      e.dir.lerp(gap > 130 ? tmp2.normalize() : forwardOf(player.q, tmp2), Math.min(1, 3 * dt)).normalize();
+      lookQuat(tmp3.copy(e.p).add(e.dir), e.p, e.group.quaternion);
+      continue;
+    }
     const prey = e.prey && ally && ally.alive ? ally : null;
     const tp = prey ? prey.p : player.pos, tv = prey ? prey.v : player.vel;
     const to = tmp.subVectors(tp, e.p), dist = to.length() || 1;
@@ -133,7 +144,7 @@ function updateEnemies(dt) {
     e.fireT -= dt;
     if (e.burst > 0 && (e.burstT -= dt) <= 0) { e.burst--; e.burstT = .14; enemyShoot(e, tp, tv, 0); }
     ENEMY_AI[e.type]?.(e, dt, dist, tp, tv);
-    if (!e.t.custom && e.fireT <= 0 && player.alive) {
+    if (!e.t.custom && !e.passive && e.fireT <= 0 && player.alive) {
       apRel.subVectors(tp, e.p);
       if (dist < 520 && apRel.dot(e.dir) / dist > .88) {
         e.fireT = e.t.rate * rand(.85, 1.35) / aggression();
@@ -145,6 +156,7 @@ function updateEnemies(dt) {
   }
 }
 function hurtEnemy(e, dmg, at) {
+  if (e.passive) runHooks('provoke', e);
   if (!e.alive) return;
   if (perk('crit') && Math.random() < .12 * perk('crit')) dmg *= 3;
   if (e.guarded > 0) { dmg *= .12; if (at) sparkAt(at, .2, .8, 1, 4, 22); }
@@ -181,7 +193,7 @@ function findLock() {
     const score = Math.max(0, ang - size) * 600 + d * .25 + bias;
     if (score < bestScore) { bestScore = score; best = t; }
   };
-  for (const e of enemies) if (e.alive) consider(e, .17, 650, e === lockTarget ? -15 : 0);
+  for (const e of enemies) if (e.alive && !e.passive) consider(e, .17, 650, e === lockTarget ? -15 : 0);
   if (boss.active) for (const p of boss.parts) if (p.alive && !(p.core && boss.shielded)) consider(p, .12, 900, -25);
   if (env === 'space') {
     for (const m of mines) if (m.alive) consider(m, .09, 420, 20);
@@ -229,6 +241,7 @@ function sparkAt(p, r, g, b, n = 4, speed = 16) {
 }
 function laserHits(L) {
   if (boss.active && bossLaser(L)) return true;
+  for (const list of TARGETS) for (const t of list()) if (t.alive && segHit(L.prev, L.p, t.p, t.r + L.w)) { t.hurt(L.dmg, L.p); return true; }
   for (const e of enemies) {
     if (!e.alive || (L.pierce && L.hit.has(e)) || !segHit(L.prev, L.p, e.p, e.r + 1.2 * L.w)) continue;
     hurtEnemy(e, L.dmg, L.p);
@@ -309,7 +322,7 @@ function nearestHostile(range, cone = -1) {
     const d = apRel.length();
     if (d < bd && apRel.dot(fwdV) / d > cone) { bd = d; best = t; }
   };
-  for (const e of enemies) if (e.alive) consider(e);
+  for (const e of enemies) if (e.alive && !e.passive) consider(e);
   if (boss.active) for (const p of boss.parts) if (p.alive && !(p.core && boss.shielded)) consider(p);
   return best;
 }
@@ -398,11 +411,11 @@ function collideSpace(dt) {
   for (const s of stationObjs) pushOut(s.pos, s.radius + 2, .08);
   for (const m of moonObjs) pushOut(m.def.pos, m.def.R * 1.03, .1);
   pushOut(derelict.position, 17, .06);
-  const sd = player.pos.length();
-  if (sd < SUN_R * 1.6) {
-    fx.heat = Math.max(fx.heat, clamp((SUN_R * 1.6 - sd) / (SUN_R * .4), 0, .8));
+  const sun = sunOf(player.pos), sd = player.pos.distanceTo(sun.pos);
+  if (sd < sun.r * 1.6) {
+    fx.heat = Math.max(fx.heat, clamp((sun.r * 1.6 - sd) / (sun.r * .4), 0, .8));
     if ((sunTick -= dt) <= 0) { sunTick = .6; damagePlayer(9); toast('Température critique : éloignez-vous du soleil'); }
-    pushOut(ORIGIN, SUN_R * 1.18, 0);
+    pushOut(sun.pos, sun.r * 1.18, 0);
   }
   for (const e of enemies) {
     if (e.p.distanceTo(player.pos) < e.r + 2 && player.invuln <= 0) {

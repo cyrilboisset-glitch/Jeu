@@ -85,16 +85,16 @@ actors.add(dust);
 /* Soleil : surface bouillonnante + couronne */
 const SUN_R = 1800;
 const sunMat = new THREE.ShaderMaterial({
-  uniforms: { uT: { value: 0 } },
+  uniforms: { uT: { value: 0 }, uLo: { value: new V3(1.2, .26, .03) }, uHi: { value: new V3(2.3, 1.25, .45) }, uLimb: { value: new V3(2.2, .5, .08) } },
   vertexShader: /* glsl */`varying vec3 vP, vN, vW; void main(){ vP = position; vN = normalize(mat3(modelMatrix)*normal); vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
   fragmentShader: /* glsl */`
-    uniform float uT; varying vec3 vP, vN, vW; ${NOISE}
+    uniform float uT; uniform vec3 uLo, uHi, uLimb; varying vec3 vP, vN, vW; ${NOISE}
     void main(){
       float n = fbm(vP*5. + vec3(0., uT*.12, uT*.05)), n2 = fbm(vP*16. - uT*.2);
       float g = smoothstep(.3,.75, n*.65 + n2*.45);
-      vec3 col = mix(vec3(1.2,.26,.03), vec3(2.3,1.25,.45), g);
+      vec3 col = mix(uLo, uHi, g);
       float limb = pow(clamp(1. - dot(normalize(vN), normalize(cameraPosition - vW)), 0., 1.), 2.);
-      col = mix(col, vec3(2.2,.5,.08), limb);
+      col = mix(col, uLimb, limb);
       gl_FragColor = vec4(col, 1.);
     }`
 });

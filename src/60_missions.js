@@ -70,7 +70,8 @@ function completeTask(rt) {
     const c = G.contract;
     c.stage++; c.data = {};
     if (c.stage >= c.stages.length) {
-      const pay = Math.round(c.reward * rewardK());
+      const pay = Math.round(c.reward * rewardK() * contractK(c.from));
+      runHooks('contractDone', c);
       earn(pay); gainXP(120);
       G.contract = null; G.contractSeq++; G.stats.contracts++;
       banner('CONTRAT REMPLI', `+ ${fmt(pay)} CR`, '#4dffa6', 3200);
@@ -459,7 +460,8 @@ const round10 = v => Math.round(v / 10) * 10;
 const arr = v => [Math.round(v.x), Math.round(v.y), Math.round(v.z)];
 
 function makeContract(kind, id, r) {
-  const here = stationById(id), others = STATIONS.filter(s => s.id !== id);
+  const here = stationById(id), others = STATIONS.filter(s => s.id !== id && systemAt(s.pos) === systemAt(here.pos));
+  const worlds = PLANETS.filter(p => systemAt(p.pos) === systemAt(here.pos));
   const pick = list => list[Math.floor(r() * list.length)];
   const around = (p, min, max) => { const a = r() * TAU, d = min + r() * (max - min); return p.clone().add(new V3(Math.cos(a) * d, (r() - .5) * 500, Math.sin(a) * d)); };
   const foe = id === 'repaire' ? 'consortium' : 'pirates';
@@ -473,7 +475,7 @@ function makeContract(kind, id, r) {
       stages: [{ type: 'dock', station: to.id, text: `Livrez la cargaison à ${to.name}` }] };
   }
   if (kind === 'appro') {
-    const planet = pick(PLANETS), good = { verdance: 'vivres', boree: 'glace', cendre: 'metaux', colosse: 'gaz', ossane: 'electro' }[planet.id], n = 4 + Math.floor(r() * 5);
+    const planet = pick(worlds), good = { verdance: 'vivres', boree: 'glace', cendre: 'metaux', colosse: 'gaz', ossane: 'electro', ysol: 'perles', mycene: 'spores', scorie: 'metaux' }[planet.id], n = 4 + Math.floor(r() * 5);
     return { ...base, title: 'Approvisionnement : ' + GOODS[good].name,
       desc: `Allez charger ${n} caisses à ${planet.site} (${planet.name}) et rapportez-les ici.`,
       reward: round10(700 + here.pos.distanceTo(planet.pos) * .065 + n * 55),
@@ -497,7 +499,7 @@ function makeContract(kind, id, r) {
                { type: 'dock', station: id, text: `Rapportez le minerai à ${here.name}` }] };
   }
   if (kind === 'sauvetage') {
-    const planet = PLANETS.reduce((a, b) => a.pos.distanceTo(here.pos) < b.pos.distanceTo(here.pos) ? a : b);
+    const planet = worlds.reduce((a, b) => a.pos.distanceTo(here.pos) < b.pos.distanceTo(here.pos) ? a : b);
     const at = around(planet.pos, planet.R * 2.2, planet.R * 3);
     return { ...base, title: 'Sauvetage : équipage à la dérive',
       desc: 'Trois capsules de détresse près de ' + planet.name + '. Des charognards rôdent.',
@@ -539,7 +541,7 @@ function abandonContract() {
 /* ---------- Vie du système : des pirates rôdent dans la Ceinture ---------- */
 let ambientT = 45;
 function updateAmbient(dt) {
-  if (env !== 'space' || G.story < 3 || enemies.length || boss.active || player.cruise !== 'off') return;
+  if (env !== 'space' || G.story < 3 || enemies.length || boss.active || player.cruise !== 'off' || G.rep?.pirates > 30) return;
   const inBelt = Math.abs(Math.hypot(player.pos.x, player.pos.z) - BELT.r) < 800;
   if (!inBelt || stationObjs.some(s => s.pos.distanceTo(player.pos) < 900) || (ambientT -= dt) > 0) return;
   ambientT = rand(55, 100);

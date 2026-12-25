@@ -105,7 +105,7 @@ function lookQuat(from, to, out) {       // oriente le nez (-Z) vers la cible
 }
 function bodiesList() {
   const list = planetObjs.map(p => ({ c: p.def.pos, r: p.def.R * 1.3 }));
-  list.push({ c: ORIGIN, r: SUN_R * 1.7 });
+  for (const s of SUNS) list.push({ c: s.pos, r: s.r * 1.7 });
   for (const s of stationObjs) list.push({ c: s.pos, r: s.radius + 70 });
   return list;
 }
@@ -113,7 +113,7 @@ const BODIES = bodiesList();
 
 function hostilesNear(range) {
   if (boss.active && boss.pos.distanceTo(player.pos) < Math.max(range, 1400)) return true;
-  return enemies.some(e => e.alive && !e.dormant && e.p.distanceToSquared(player.pos) < range * range);
+  return enemies.some(e => e.alive && !e.dormant && !e.passive && e.p.distanceToSquared(player.pos) < range * range);
 }
 function toggleCruise() {
   if (env !== 'space' || mode !== 'flight') return;

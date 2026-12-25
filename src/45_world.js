@@ -4,7 +4,7 @@ const moonObjs = MOONS.map(m => makePlanet({ ...m, pos: planetById(m.parent).pos
 const stationObjs = STATIONS.map(def => {
   const model = STATION_MODELS[def.model]();
   model.group.position.copy(def.pos);
-  const away = def.pos.clone().setY(0).normalize().negate();            // l'entrée regarde vers le soleil
+  const away = sunOf(def.pos).pos.clone().sub(def.pos).setY(0).normalize();  // l'entrée regarde vers le soleil
   model.group.rotation.y = Math.atan2(away.x, away.z);
   model.group.updateMatrixWorld(true);
   const dock = model.group.localToWorld(model.dock.clone());

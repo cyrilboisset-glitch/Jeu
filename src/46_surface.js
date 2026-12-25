@@ -10,7 +10,10 @@ const BIOMES = {
   lava:  { top: [.035, .004, .01], horizon: [.34, .06, .015], sun: [1.8, .55, .2], sunDir: [-.6, .22, -.77], fog: .00052, stars: .35, amb: [0x7a2a20, 0x3a0d05] },
   desert:{ top: [.08, .045, .16], horizon: [.72, .3, .14], sun: [1.9, 1.3, .8], sunDir: [-.35, .3, -.89], fog: .00040, stars: .3, amb: [0xffb088, 0x4a2a18] },
   ice:   { top: [.004, .012, .05], horizon: [.08, .2, .36], sun: [1.0, 1.25, 1.6], sunDir: [.65, .24, -.72], fog: .00038, stars: 1, aurora: 1, amb: [0x7aa8ff, 0x1a2a4a] },
-  gas:   { top: [.03, .01, .09], horizon: [.6, .2, .16], sun: [1.9, 1.1, .6], sunDir: [-.5, .18, -.85], fog: .00030, stars: .55, ring: 1, amb: [0xd08aa0, 0x3a1a30] }
+  gas:   { top: [.03, .01, .09], horizon: [.6, .2, .16], sun: [1.9, 1.1, .6], sunDir: [-.5, .18, -.85], fog: .00030, stars: .55, ring: 1, amb: [0xd08aa0, 0x3a1a30] },
+  ocean: { top: [.004, .05, .12], horizon: [.12, .44, .46], sun: [1.2, 1.5, 1.6], sunDir: [.3, .35, -.89], fog: .00033, stars: .35, amb: [0x7ad0d8, 0x0a3040] },
+  bio:   { top: [.015, .003, .05], horizon: [.13, .05, .24], sun: [.85, .7, 1.5], sunDir: [-.45, .28, -.85], fog: .00050, stars: .9, aurora: 1, amb: [0x8a60d0, 0x0a2a2a] },
+  moon:  { top: [0, 0, .003], horizon: [.01, .01, .018], sun: [1.6, 1.6, 1.8], sunDir: [.7, .3, -.65], fog: .00008, stars: 1.4, amb: [0x505870, 0x101014] }
 };
 
 const skyMat = new THREE.ShaderMaterial({
@@ -144,6 +147,18 @@ function rawHeight(x, z) {
     return dune + fbm2(x / 800, z / 800, s) * 50 + smooth(m, .53, .57) * 90 + smooth(m, .62, .66) * 70;
   }
   if (surfType === 'ice') return fbm2(x / 500, z / 500, s) * 200 - 70 + Math.pow(ridge(x / 300, z / 300, s + 5), 5) * 150 - smooth(ridge(x / 210, z / 210, s + 13), .93, .99) * 45;
+  if (surfType === 'ocean') return fbm2(x / 340, z / 340, s) * 190 - 112 + Math.pow(ridge(x / 260, z / 260, s + 9), 4) * 46;
+  if (surfType === 'bio') return fbm2(x / 420, z / 420, s) * 150 - 52 + Math.pow(ridge(x / 300, z / 300, s + 3), 3) * 40;
+  if (surfType === 'moon') {
+    let y = fbm2(x / 380, z / 380, s) * 70 - 20;
+    for (let o = 0; o < 2; o++) {                          // cratères : une cuvette et son bourrelet par case
+      const cell = o ? 210 : 520, cx = Math.floor(x / cell), cz = Math.floor(z / cell), k = h2(cx, cz, s + o * 7);
+      if (k < .45) continue;
+      const r = cell * (.18 + h2(cz, cx, s + o) * .22), d = Math.hypot(x - (cx + .5) * cell, z - (cz + .5) * cell) / r;
+      if (d < 1.35) y += d < 1 ? (d * d - 1) * r * .28 + d * d * r * .08 : r * .08 * (1 - (d - 1) / .35);
+    }
+    return y;
+  }
   return -90;
 }
 function heightAt(x, z) {
@@ -166,6 +181,16 @@ function groundColor(x, z, y, ny, out) {
   } else if (surfType === 'desert') {
     out.setRGB(.46, .2, .07).lerp(tmpColor.setRGB(.58, .36, .14), n);
     if (ny < .8) out.setRGB(.24, .075, .045).lerp(tmpColor.setRGB(.42, .17, .09), smooth(Math.sin(y * .22), -.4, .4));
+  } else if (surfType === 'ocean') {
+    if (y < 5) out.setRGB(.5, .42, .24);
+    else out.setRGB(.02, .13, .08).lerp(tmpColor.setRGB(.06, .2, .09), n);
+    if (ny < .7) out.setRGB(.07, .09, .1);
+  } else if (surfType === 'bio') {
+    out.setRGB(.035, .012, .07).lerp(tmpColor.setRGB(.015, .09, .085), smooth(fbm2(x / 140, z / 140, 8, 3), .4, .62));
+    if (ny < .75) out.setRGB(.07, .03, .09);
+  } else if (surfType === 'moon') {
+    out.setRGB(.09, .088, .095).lerp(tmpColor.setRGB(.2, .19, .2), n);
+    if (ny < .8) out.multiplyScalar(.6);
   } else {
     out.setRGB(.56, .66, .8).lerp(tmpColor.setRGB(.8, .86, .94), n);
     if (ny < .74) out.setRGB(.08, .2, .34);
@@ -226,6 +251,40 @@ function addProps(group) {
       const arch = new THREE.TorusGeometry(1, .13, 6, 24, Math.PI);
       group.add(scatter(arch, std({ color: 0x7a3a22 }), 22, (d, x, z, y, r) => { d.position.set(x, y - 2, z); d.rotation.set(0, r() * 6, 0); d.scale.setScalar(16 + r() * 34); return true; }));
     }
+  } else if (surfType === 'ocean') {                        // coraux lumineux sur les îles et les hauts-fonds
+    const coral = mergeGeometries([new THREE.ConeGeometry(1, 5, 5).translate(0, 2.5, 0), new THREE.ConeGeometry(.6, 3.4, 5).rotateZ(.7).translate(-1.3, 2.4, 0), new THREE.ConeGeometry(.6, 3.4, 5).rotateZ(-.7).translate(1.3, 2.4, 0)]);
+    group.add(scatter(coral, new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x0c2a30, roughness: .6, flatShading: true }), Math.round(700 * k), (d, x, z, y, r) => {
+      if (y < -4 || y > 40) return false;
+      d.position.set(x, y - .6, z); d.rotation.set(0, r() * 6, 0); d.scale.setScalar(.8 + r() * 2.2); return true;
+    }, r => r() < .5 ? [.6, .12, .2] : [.05, .45, .4]));
+    const rockG = new THREE.DodecahedronGeometry(1, 0).scale(1, 2.6, 1);
+    group.add(scatter(rockG, std({ color: 0x2a3840 }), Math.round(130 * k), (d, x, z, y, r) => {
+      if (y > 6 || y < -40) return false;
+      d.position.set(x, 1, z); d.rotation.set((r() - .5) * .3, r() * 6, (r() - .5) * .3); d.scale.setScalar(4 + Math.pow(r(), 2) * 16); return true;
+    }));
+  } else if (surfType === 'bio') {                          // champignons géants aux chapeaux lumineux
+    const stem = new THREE.CylinderGeometry(.35, .6, 6, 6).translate(0, 3, 0);
+    const cap = new THREE.SphereGeometry(3, 10, 6, 0, TAU, 0, Math.PI / 2).scale(1, .55, 1).translate(0, 6, 0);
+    const places = [];
+    group.add(scatter(stem, std({ color: 0x4a3a5a }), Math.round(520 * k), (d, x, z, y, r) => {
+      if (y < -20) return false;
+      const s = 1 + Math.pow(r(), 3) * 7;
+      d.position.set(x, y - 1, z); d.rotation.set((r() - .5) * .25, r() * 6, (r() - .5) * .25); d.scale.setScalar(s); d.updateMatrix(); places.push(d.matrix.clone()); return true;
+    }));
+    const tints = [[.05, .9, .8], [.8, .12, 1.0], [1.1, .35, .1]];
+    const caps = new THREE.InstancedMesh(cap, new THREE.MeshBasicMaterial({ color: 0xffffff }), places.length), c = new THREE.Color();
+    places.forEach((m, i) => { caps.setMatrixAt(i, m); caps.setColorAt(i, c.setRGB(...tints[i % 3]).multiplyScalar(.55 + (i % 7) * .06)); });
+    caps.frustumCulled = false;
+    group.add(caps);
+  } else if (surfType === 'moon') {                         // blocs rocheux et débris d'anciennes épaves
+    group.add(scatter(new THREE.DodecahedronGeometry(1, 0), std({ color: 0x4c4a52 }), Math.round(520 * k), (d, x, z, y, r) => {
+      const s = 1 + Math.pow(r(), 4) * 12;
+      d.position.set(x, y + s * .25, z); d.rotation.set(r() * 6, r() * 6, r() * 6); d.scale.setScalar(s); return true;
+    }));
+    const hull = mergeGeometries([new THREE.BoxGeometry(2, .5, 6), new THREE.BoxGeometry(.4, 3, .8).translate(.6, 1.2, -1.6), new THREE.CylinderGeometry(.6, .9, 2, 8).rotateX(Math.PI / 2).translate(-.4, .4, 3)]);
+    group.add(scatter(hull, new THREE.MeshStandardMaterial({ color: 0x788094, metalness: .8, roughness: .35, flatShading: true }), 40, (d, x, z, y, r) => {
+      d.position.set(x, y, z); d.rotation.set((r() - .5) * .9, r() * 6, (r() - .5) * .9); d.scale.setScalar(3 + r() * 14); return true;
+    }));
   } else if (surfType === 'ice') {
     const crystal = new THREE.OctahedronGeometry(1, 0).scale(.55, 2.3, .55).translate(0, 1.6, 0);
     group.add(scatter(crystal, new THREE.MeshStandardMaterial({ color: 0x6ad8ff, emissive: 0x0a4a70, metalness: .5, roughness: .12, flatShading: true }), Math.round(520 * k), (d, x, z, y, r) => {
@@ -282,7 +341,7 @@ function buildBase(group) {
   }
 }
 function buildMotes() {                 // neige, braises ou pollen autour de la caméra
-  const colors = { ice: [1.1, 1.3, 1.6], lava: [3, .8, .1], desert: [.9, .55, .3], terra: [.5, .8, .55], gas: [1.2, .6, .7] };
+  const colors = { ice: [1.1, 1.3, 1.6], lava: [3, .8, .1], desert: [.9, .55, .3], terra: [.5, .8, .55], gas: [1.2, .6, .7], ocean: [.5, 1.2, 1.4], bio: [1.3, .5, 2.4], moon: [.35, .35, .42] };
   const n = 700, pos = new Float32Array(n * 3);
   for (let i = 0; i < n * 3; i++) pos[i] = rand(0, 300);
   const g = new THREE.BufferGeometry();
@@ -339,7 +398,7 @@ function buildSurface(planet) {
     surfGroup.add(sea);
   } else {
     surfGroup.add(terrainMesh());
-    if (surfType === 'terra') {
+    if (surfType === 'terra' || surfType === 'ocean') {
       const water = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000).rotateX(-Math.PI / 2), waterMat);
       water.position.y = 1.2;
       surfGroup.add(water);

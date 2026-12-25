@@ -5,7 +5,7 @@ function eventAllowed() {
   if (G.arena || G.flags.practice || mode !== 'flight' || env !== 'space' || !player.alive || player.cruise !== 'off') return false;
   if (boss.active || enemies.length || G.story < 2) return false;
   for (const src of ['story', 'contract']) if (RT[src] && COMBAT_TASKS.includes(RT[src].task.type)) return false;
-  return !stationObjs.some(s => s.pos.distanceTo(player.pos) < 900) && !PLANETS.some(p => p.pos.distanceTo(player.pos) < p.R * 2);
+  return !stationObjs.some(s => s.pos.distanceTo(player.pos) < 900) && !PLANETS.some(p => p.pos.distanceTo(player.pos) < p.R * 2) && !SUNS.some(s => s.pos.distanceTo(player.pos) < s.r * 2);
 }
 function updateEvents(dt) {
   if (!eventAllowed() || (events.t -= dt) > 0) return;
@@ -28,7 +28,8 @@ function startEvent(kind) {
     Sound.fx.alarm();
   } else {
     const n = 2 + Math.min(3, Math.floor(G.story / 3));
-    spawnGroup(Array.from({ length: n }, (_, i) => i % 2 ? 'fighter' : 'drone'), G.story > 5 && Math.random() < .5 ? 'consortium' : 'pirates', pointAhead(480), 110);
+    const who = G.rep?.pirates > 30 || (G.story > 5 && Math.random() < .5) ? 'consortium' : 'pirates';
+    spawnGroup(Array.from({ length: n }, (_, i) => i % 2 ? 'fighter' : 'drone'), who, pointAhead(480), 110);
     banner('EMBUSCADE', 'Contacts hostiles droit devant', '#ff3a5e', 2000);
     Sound.fx.alarm();
   }

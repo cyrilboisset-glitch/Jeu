@@ -162,14 +162,14 @@ function drawMarkers() {
     if (mode === 'flight') {
       for (const src of ['story', 'contract']) {
         const color = src === 'story' ? '#ffb23e' : '#4dffa6';
-        for (const m of taskMarks(RT[src])) {
+        for (const m of localMarks(taskMarks(RT[src]))) {
           if (player.pos.distanceTo(m.p) < 26) continue;
           mark(m.p, src === G.track ? 'obj' : 'place', m.label, color, src === G.track);
         }
       }
       for (const e of enemies) {
         const d = e.p.distanceTo(player.pos);
-        if (d > 1600) continue;
+        if (d > (impair.radar ? 220 : 1600)) continue;
         const locked = e === lockTarget;
         const hp = e.hp < e.max || e.ace ? e.hp / e.max : undefined;
         mark(e.p, e.ace ? 'enemy ace' : 'enemy', locked || e.ace ? e.name : '', e.ace ? '#ffc040' : e.faction === 'consortium' ? '#ff5a78' : '#ff6a2a', d < 900 || e.ace, locked, hp);
@@ -181,8 +181,8 @@ function drawMarkers() {
       if (env === 'space' && !boss.active && !enemies.length && !G.arena) {
         const busy = [...taskMarks(RT.story), ...taskMarks(RT.contract)];
         const free = p => !busy.some(b => b.p.distanceTo(p) < 1500);
-        for (const s of stationObjs) if (free(s.pos) && s.pos.distanceTo(player.pos) > 250) mark(s.pos, 'place', s.def.name, '#27f3ff', false);
-        for (const pl of PLANETS) if (free(pl.pos) && pl.pos.distanceTo(player.pos) > pl.R * 2.2) mark(pl.pos, 'place', pl.name, '#8fb6c8', false);
+        for (const s of stationObjs) if (!impair.radar && systemAt(s.pos) === here() && free(s.pos) && s.pos.distanceTo(player.pos) > 250) mark(s.pos, 'place', s.def.name, '#27f3ff', false);
+        for (const pl of PLANETS) if (!impair.radar && systemAt(pl.pos) === here() && free(pl.pos) && pl.pos.distanceTo(player.pos) > pl.R * 2.2) mark(pl.pos, 'place', pl.name, '#8fb6c8', false);
       }
       if (env === 'surface' && player.pos.distanceTo(padPoint) > 120 && !taskMarks(RT.story).length && !taskMarks(RT.contract).length)
         mark(padPoint, 'obj', planetHere.site, '#27f3ff', true);
@@ -218,6 +218,11 @@ function drawRadar() {
   for (const k of [1, .55]) { g.beginPath(); g.arc(0, 0, R * k, 0, TAU); g.stroke(); }
   g.beginPath(); g.moveTo(0, 0); g.lineTo(-R * .7, -R * .72); g.moveTo(0, 0); g.lineTo(R * .7, -R * .72); g.globalAlpha = .35; g.stroke(); g.globalAlpha = 1;
   radarQ.copy(player.q).invert();
+  if (impair.radar) {                                     // capteurs aveugles : de la neige, et rien d'autre
+    g.fillStyle = 'rgba(160,220,255,.5)';
+    for (let i = 0; i < 90; i++) { const a = Math.random() * TAU, d = Math.sqrt(Math.random()) * (R - 6); g.fillRect(Math.cos(a) * d, Math.sin(a) * d, 1 + Math.random() * 5, 1.5); }
+    g.restore(); return;
+  }
   const dot = (p, color, size, clampEdge) => {
     radarV.subVectors(p, player.pos).applyQuaternion(radarQ);
     let x = radarV.x / range * R, y = radarV.z / range * R;
@@ -234,7 +239,7 @@ function drawRadar() {
     for (const m of mines) dot(m.p, '#ffc040', 6);
   } else dot(padPoint, '#27f3ff', 12, true);
   for (const it of items) dot(it.p, '#4dffa6', 10, true);
-  for (const src of ['story', 'contract']) for (const m of taskMarks(RT[src])) dot(m.p, src === 'story' ? '#ffb23e' : '#4dffa6', 11, true);
+  for (const src of ['story', 'contract']) for (const m of localMarks(taskMarks(RT[src]))) dot(m.p, src === 'story' ? '#ffb23e' : '#4dffa6', 11, true);
   if (ally) dot(ally.p, '#4dffa6', 13, true);
   for (const e of enemies) dot(e.p, '#ff3a5e', e.type === 'bomber' ? 13 : 9, true);
   if (boss.active) for (const p of boss.parts) if (p.alive) dot(p.p, '#ff2fc4', 14, true);
@@ -257,10 +262,11 @@ function setAction(label, fn) {
 function doAction() { if (actionFn) { Sound.fx.ui(); actionFn(); } }
 function placeName() {
   if (env === 'surface') return `${planetHere.site} · ${planetHere.name}`.toUpperCase();
+  for (const z of ZONES) if (z.pos.distanceTo(player.pos) < z.r) return z.name.toUpperCase();
   for (const s of stationObjs) if (s.pos.distanceTo(player.pos) < 900) return s.def.name.toUpperCase();
   for (const p of PLANETS) if (p.pos.distanceTo(player.pos) < p.R * 3.2) return ('Orbite de ' + p.name).toUpperCase();
   if (Math.abs(Math.hypot(player.pos.x, player.pos.z) - BELT.r) < 900) return 'LA CEINTURE';
-  return 'ESPACE PROFOND';
+  return here() ? 'ESPACE PROFOND · NADIR' : 'ESPACE PROFOND';
 }
 let hudSlow = 0;
 function updateHud(dt) {
@@ -469,14 +475,16 @@ const mapCanvas = $('mapcanvas'), mapCtx = mapCanvas.getContext('2d');
 let mapFrom = 'flight', mapSel = null, mapPoints = [], pendingDest = null;
 function destinations() {
   const list = [];
-  for (const p of PLANETS) list.push({ type: 'planet', id: p.id, name: p.name, desc: p.desc + ' Site : ' + p.site + '.', p: p.pos, color: p.atmo });
-  for (const s of stationObjs) list.push({ type: 'station', id: s.id, name: s.def.name, desc: s.def.desc + '.', p: s.pos, color: s.def.faction === 'pirates' ? '#ff2fc4' : s.def.faction === 'consortium' ? '#ff3a5e' : '#27f3ff' });
+  for (const p of PLANETS) if (systemAt(p.pos) === here()) list.push({ type: 'planet', id: p.id, name: p.name, desc: p.desc + ' Site : ' + p.site + '.', p: p.pos, color: p.atmo === '#000000' ? '#9a98a8' : p.atmo });
+  list.push({ type: 'gate', name: 'La Porte', desc: gateOpen() ? 'Elle mène à ' + (here() ? 'Orphée' : 'Nadir') + '.' : 'Un anneau mort, plus vieux que la colonie.', p: GATES[here()].pos, color: '#8fd8ff' });
+  for (const z of ZONES) if (systemAt(z.pos) === here()) list.push({ type: 'zone', name: z.name, desc: { hole: 'Trou noir. Sa gravité broie les imprudents ; on dit que des épaves chargées tournent autour.', storm: 'Orage ionique. Éclairs et capteurs brouillés.', fog: 'Nuage brouilleur. Rien n’y apparaît au radar.' }[z.type], p: z.pos, color: { hole: '#ff8a34', storm: '#8a7aff', fog: '#6ac8a0' }[z.type] });
+  for (const s of stationObjs) if (systemAt(s.pos) === here()) list.push({ type: 'station', id: s.id, name: s.def.name, desc: s.def.desc + '.', p: s.pos, color: s.def.faction === 'pirates' ? '#ff2fc4' : s.def.faction === 'consortium' ? '#ff3a5e' : '#27f3ff' });
   const rho = Math.hypot(player.pos.x, player.pos.z) || 1;
-  list.push({ type: 'belt', name: 'La Ceinture', desc: 'Astéroïdes. Ferrite (veines orange) et cristal (veines bleues).', p: new V3(player.pos.x / rho * BELT.r, 0, player.pos.z / rho * BELT.r), color: '#a8743a' });
+  if (!here()) list.push({ type: 'belt', name: 'La Ceinture', desc: 'Astéroïdes. Ferrite (veines orange) et cristal (veines bleues).', p: new V3(player.pos.x / rho * BELT.r, 0, player.pos.z / rho * BELT.r), color: '#a8743a' });
   for (const src of ['story', 'contract']) {
     if (!RT[src] && !taskOf(src)) continue;
     syncTasks();
-    for (const m of taskMarks(RT[src])) {
+    for (const m of localMarks(taskMarks(RT[src]))) {
       const near = list.find(d => d.p.distanceTo(m.p) < 400);
       if (near) near.obj = src;
       else list.push({ type: 'mark', name: m.label, desc: 'Objectif : ' + taskText(src), p: m.p.clone(), color: src === 'story' ? '#ffb23e' : '#4dffa6', obj: src });
@@ -490,6 +498,8 @@ function toDestination(item) {
     return { pos: tmp.subVectors(player.pos, p.pos).normalize().multiplyScalar(p.R * 1.45).add(p.pos).clone(), stop: 40, name: p.name, hold: 0 };
   }
   if (item.type === 'station') { const s = stationObj(item.id); return { pos: s.dock.clone().addScaledVector(s.out, 190), stop: 30, name: s.def.name, hold: 0 }; }
+  if (item.type === 'gate') return { pos: item.p.clone().addScaledVector(GATES[here()].axis, 280), stop: 30, name: item.name, hold: 0 };
+  if (item.type === 'zone') { const z = ZONES.find(z => z.name === item.name); return { pos: tmp.subVectors(player.pos, z.pos).setLength(z.r * .85).add(z.pos).clone(), stop: 40, name: z.name, hold: 0 }; }
   return { pos: item.p.clone(), stop: item.type === 'belt' ? 60 : 320, name: item.name };
 }
 function drawMap() {
@@ -497,14 +507,17 @@ function drawMap() {
   mapCanvas.width = w * dpr; mapCanvas.height = h * dpr;
   const g = mapCtx;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const cx = w / 2, cy = h * (mapSel ? .42 : .5), k = Math.min(w * .46, Math.max((h - 210) * .52, h * .41), h * .42) / 45000;
-  const X = p => cx + p.x * k, Y = p => cy + p.z * k;
+  const sys = here(), sun = SUNS[sys].pos;
+  const cx = w / 2, cy = h * (mapSel ? .42 : .5), k = Math.min(w * .46, Math.max((h - 210) * .52, h * .41), h * .42) / (sys ? 28000 : 45000);
+  const X = p => cx + (p.x - sun.x) * k, Y = p => cy + (p.z - sun.z) * k;
   g.clearRect(0, 0, w, h);
   g.strokeStyle = 'rgba(39,243,255,.13)'; g.lineWidth = 1;
-  for (const p of PLANETS) { g.beginPath(); g.arc(cx, cy, Math.hypot(p.pos.x, p.pos.z) * k, 0, TAU); g.stroke(); }
-  g.strokeStyle = 'rgba(190,140,90,.28)'; g.lineWidth = Math.max(4, BELT.width * k);
-  g.beginPath(); g.arc(cx, cy, BELT.r * k, 0, TAU); g.stroke();
-  g.shadowBlur = 16; g.shadowColor = '#ff8a20'; g.fillStyle = '#ffd080';
+  for (const p of PLANETS) if (systemAt(p.pos) === sys) { g.beginPath(); g.arc(cx, cy, Math.hypot(p.pos.x - sun.x, p.pos.z - sun.z) * k, 0, TAU); g.stroke(); }
+  if (!sys) {
+    g.strokeStyle = 'rgba(190,140,90,.28)'; g.lineWidth = Math.max(4, BELT.width * k);
+    g.beginPath(); g.arc(cx, cy, BELT.r * k, 0, TAU); g.stroke();
+  }
+  g.shadowBlur = 16; g.shadowColor = sys ? '#5aa0ff' : '#ff8a20'; g.fillStyle = sys ? '#cfe4ff' : '#ffd080';
   g.beginPath(); g.arc(cx, cy, 7, 0, TAU); g.fill();
   mapPoints = destinations();
   g.textAlign = 'center';
@@ -516,6 +529,8 @@ function drawMap() {
     g.shadowColor = d.color; g.fillStyle = d.color;
     g.beginPath();
     if (d.type === 'planet') g.arc(x, y, d.id === 'colosse' ? 10 : 6.5, 0, TAU);
+    else if (d.type === 'zone') g.arc(x, y, 5, 0, TAU);
+    else if (d.type === 'gate') { g.arc(x, y, 7, 0, TAU); g.arc(x, y, 3.5, 0, TAU, true); }
     else if (d.type === 'station') g.rect(x - 4, y - 4, 8, 8);
     else { g.moveTo(x, y - 7); g.lineTo(x + 7, y); g.lineTo(x, y + 7); g.lineTo(x - 7, y); g.closePath(); }
     g.fill();
@@ -526,8 +541,11 @@ function drawMap() {
     g.shadowBlur = 16;
   }
   const belt = mapPoints.find(d => d.type === 'belt');
-  belt.x = cx + Math.cos(-.55) * BELT.r * k; belt.y = cy + Math.sin(-.55) * BELT.r * k;
-  g.shadowBlur = 0; g.fillStyle = '#d0a878'; g.fillText('La Ceinture', belt.x, belt.y + 4);
+  g.shadowBlur = 0;
+  if (belt) {
+    belt.x = cx + Math.cos(-.55) * BELT.r * k; belt.y = cy + Math.sin(-.55) * BELT.r * k;
+    g.fillStyle = '#d0a878'; g.fillText('La Ceinture', belt.x, belt.y + 4);
+  }
   forwardOf(player.q, fwdV);
   g.save();
   g.translate(X(player.pos), Y(player.pos)); g.rotate(Math.atan2(fwdV.z, fwdV.x));
