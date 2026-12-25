@@ -332,6 +332,7 @@
   @media (max-height:520px) and (min-width:700px) {
     /* téléphone couché : radar en haut à droite, station à gauche, dialogues à côté */
     #bc { left:auto; transform:none; right:calc(var(--sar) + 12px); top:calc(var(--sat) + 70px); bottom:auto; }
+    #toast, #hud.canout #toast { bottom:calc(var(--sab) + 14px); }
     #radar { width:88px; height:88px; }
     #station { align-items:flex-start; }
     #station .panel { width:min(64vw, 560px); }
@@ -566,7 +567,7 @@
     <button id="btncruise">Croisière</button><button id="btnmissile">Missile</button>
     <button id="btnboost">Boost</button><button id="btnfire">Tir</button>
   </div>
-  <div id="throttle"><span>Gaz</span><i id="thrfill"></i></div>
+  <div id="throttle"><span>Vitesse</span><i id="thrfill"></i></div>
   <div id="abilbar"></div>
   <div id="damagebox"></div>
   <div id="scanbox" class="hidden"><span id="scanname"></span><div><i id="scanfill"></i></div></div>

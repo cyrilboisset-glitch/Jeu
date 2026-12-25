@@ -619,7 +619,7 @@ function buildWreckDeck(w) {
   for (let s = 0; s < (w.small ? 3 : 4 + w.level * 2) && deep.length; s++) { const [i, j] = deep[Math.floor(rnd() * deep.length)]; sentry(place, cx(i) + (rnd() - .5) * 5, cz(j) + (rnd() - .5) * 5, w.level); }
   /* le cœur */
   const core = new THREE.Group(), cp = new V3(cx(far[0]), 0, cz(far[1]));
-  const gem = new THREE.Mesh(new THREE.IcosahedronGeometry(.85, 5), energyMaterial(w.tint.map(v => v * .30), w.tint.map(v => v * .22 + .03)));
+  const gem = new THREE.Mesh(new THREE.IcosahedronGeometry(.85, 5), energyMaterial(new THREE.Color(...w.tint.map(v => v * .34)), new THREE.Color(...w.tint.map(v => v * .30 + .03))));
   const cage = new THREE.MeshStandardMaterial({ color: 0x30343c, metalness: .8, roughness: .35 });
   const ringA = new THREE.Mesh(new THREE.TorusGeometry(1.55, .09, 10, 60), cage), ringB = new THREE.Mesh(new THREE.TorusGeometry(1.80, .06, 10, 60), cage);
   core.add(gem, ringA, ringB); core.position.set(cp.x, 2.6, cp.z); group.add(core);
