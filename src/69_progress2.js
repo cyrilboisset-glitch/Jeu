@@ -254,7 +254,7 @@ function baseHtml() {
     html += `<div class="card active-card"><h3>Production<em>${fmt(Math.floor(b.credits))} CR</em></h3><p>Vivres prêts : ${Math.floor(b.vivres)} · Métaux prêts : ${Math.floor(b.metaux)}</p><div class="foot"><span></span>${btn('base-collect', 'Récupérer', '', b.credits < 1 && b.vivres < 1 && b.metaux < 1)}</div></div>`;
     if (b.mods.entrepot) {
       const goods = [...new Set([...Object.keys(G.cargo), ...Object.keys(b.store)])];
-      html += `<h4 class="sect">Entrepôt · ${stored()}/${STORE_MAX}</h4>` + (goods.length ? goods.map(g => `<div class="card"><h3>${GOODS[g].name}<em>soute ${G.cargo[g] || 0} · stock ${b.store[g] || 0}</em></h3><div class="foot">${btn('base-put', 'Déposer', g, !G.cargo[g] || stored() >= STORE_MAX)}${btn('base-take', 'Reprendre', g, !b.store[g] || !cargoFree())}</div></div>`).join('') : '<p class="note">Rien à stocker pour l’instant.</p>');
+      html += `<h4 class="sect">Entrepôt · ${stored()}/${STORE_MAX}</h4>` + (goods.length ? goods.map(g => `<div class="card"><h3>${GOODS[g].name}<em>soute ${G.cargo[g] || 0} · stock ${b.store[g] || 0}</em></h3><div class="foot">${btn('base-put', 'Déposer', g, !G.cargo[g] || stored() >= STORE_MAX)}${btn('base-take', 'Retirer', g, !b.store[g] || !cargoFree())}</div></div>`).join('') : '<p class="note">Rien à stocker pour l’instant.</p>');
     }
   } else {
     html += `<div class="card"><h3>Le Rocher<em>${fmt(Math.floor(b.credits))} CR en attente</em></h3><p>Vos revenus se récupèrent sur place.</p>` +

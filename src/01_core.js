@@ -15,8 +15,8 @@ const smooth = THREE.MathUtils.smoothstep;
 const V3 = THREE.Vector3;
 const Quat = THREE.Quaternion;
 const $ = id => document.getElementById(id);
-const fmt = n => Math.round(n).toLocaleString('fr-FR');
-const fmtDist = d => d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(d < 10000 ? 1 : 0).replace('.', ',') + ' km';
+const fmt = n => Math.round(n).toLocaleString(LOCALE);
+const fmtDist = d => d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(d < 10000 ? 1 : 0).replace('.', LANG === 'en' ? '.' : ',') + ' km';
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* navigation privée */ } },

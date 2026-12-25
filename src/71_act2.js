@@ -340,6 +340,7 @@ function movePreview(dt) {
 function showShot(i) {
   film.i = i; film.t = 0; film.chars = 0;
   const s = film.shots[i];
+  s.text = T(s.text);
   hidePreview();
   if (s.show) showPreview(s.show);
   $('filmtitle').innerHTML = s.title ? neonText(s.title, '#ffb23e') : '';

@@ -12,6 +12,7 @@ const GLYPHS = {
 };
 const ACCENTS = { É: 'E', È: 'E', Ê: 'E', Ë: 'E', À: 'A', Â: 'A', Ç: 'C', Î: 'I', Ï: 'I', Ô: 'O', Ù: 'U', Û: 'U', œ: 'Œ' };
 function neonText(text, color = '#27f3ff') {
+  text = T(text);
   let x = 0, d = '';
   for (const ch of text) {
     const glyph = GLYPHS[ACCENTS[ch] || ch];

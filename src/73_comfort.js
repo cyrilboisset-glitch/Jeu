@@ -53,8 +53,13 @@ function comfortOption(o) {
   if (o === 'cb') { settings.cb = (settings.cb + 1) % 4; store.set('nd6.cb', settings.cb); applyAccess(); }
   else if (o === 'lefty') { settings.lefty = !settings.lefty; store.set('nd6.lefty', settings.lefty ? '1' : '0'); applyAccess(); }
   else if (o === 'tilt') { if (settings.tilt) tiltOff(); else tiltOn(); }
+  else if (o === 'lang') {                          // la page se recharge dans l'autre langue
+    if (mode === 'pause') saveGame();
+    store.set('nd6.lang', LANG === 'en' ? 'fr' : 'en');
+    location.reload();
+  }
 }
-const comfortButtons = () => `<button data-opt="cb" class="${settings.cb ? 'on' : ''}">${CB_NAMES[settings.cb]}</button>` +
+const comfortButtons = () => `<button data-opt="lang" data-noi18n>${LANG === 'en' ? 'Français' : 'English'}</button><button data-opt="cb" class="${settings.cb ? 'on' : ''}">${CB_NAMES[settings.cb]}</button>` +
   (isTouch ? `<button data-opt="lefty" class="${settings.lefty ? 'on' : ''}">Main gauche</button><button data-opt="tilt" class="${settings.tilt ? 'on' : ''}">Incliner pour piloter</button>` : '');
 
 /* ---------- Tutoriel : les gestes, un par un, avec de vraies cibles ---------- */

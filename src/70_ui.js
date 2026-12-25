@@ -10,13 +10,13 @@ const PORTRAITS = {
 const portrait = who => `<svg viewBox="0 0 52 52" fill="none" stroke="${CHARS[who].color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="color:${CHARS[who].color};filter:drop-shadow(0 0 3px ${CHARS[who].color})">${PORTRAITS[who] || EXTRA_PORTRAITS[who] || face('')}</svg>`;
 
 const comms = { queue: [], cur: null, shown: 0, wait: 0, last: 0 };
-function say(lines) { if (lines) for (const [who, text] of lines) comms.queue.push({ who, text }); }
+function say(lines) { if (lines) for (const [who, text] of lines) comms.queue.push({ who, text: T(text) }); }
 /* les meilleures voix françaises de l'appareil, une par personnage quand il y en a assez */
 const WOMEN = new Set(['mara', 'sacha', 'yuna', 'lina', 'tamsin', 'mira', 'nyx', 'ilse', 'vael', 'vesta', 'echo']);
-const VOICE_F = /am[ée]lie|audrey|aur[ée]lie|virginie|marie|julie|hortense|denise|[ée]lo[ïi]se|c[ée]line|brigitte|female|femme|google fran/i;
-const VOICE_M = /thomas|nicolas|paul|henri|claude|antoine|r[ée]my|jacques|male|homme/i;
+const VOICE_F = /am[ée]lie|audrey|aur[ée]lie|virginie|marie|julie|hortense|denise|[ée]lo[ïi]se|c[ée]line|brigitte|female|femme|google fran|samantha|karen|moira|tessa|victoria|zira|susan|hazel|jenny|aria|sonia/i;
+const VOICE_M = /thomas|nicolas|paul|henri|claude|antoine|r[ée]my|jacques|\bmale\b|homme|daniel|david|\balex\b|fred|george|\bguy\b|\bmark\b|james|ryan/i;
 let voices = [];
-function loadVoices(lang = 'fr') {
+function loadVoices(lang = LANG) {
   const score = v => (/natural|neural|premium|enhanced|am[ée]lior/i.test(v.name) ? 2 : 0) + (/google|siri/i.test(v.name) ? 1 : 0);
   voices = (window.speechSynthesis?.getVoices() || []).filter(v => v.lang.toLowerCase().startsWith(lang)).sort((a, b) => score(b) - score(a));
 }
@@ -30,7 +30,7 @@ function speak(who, text) {
     loadVoices();
     const u = new SpeechSynthesisUtterance(text.replace(/[«»]/g, '')), v = voiceFor(who);
     if (v) u.voice = v;
-    u.lang = v?.lang || 'fr-FR'; u.pitch = CHARS[who].pitch; u.rate = who === 'choir' ? .8 : WOMEN.has(who) ? 1.06 : 1.02;
+    u.lang = v?.lang || LOCALE; u.pitch = CHARS[who].pitch; u.rate = who === 'choir' ? .8 : WOMEN.has(who) ? 1.06 : 1.02;
     u.onstart = () => Sound.setDuck(.4);                    // la musique s'efface pendant qu'on parle
     u.onend = u.onerror = () => Sound.setDuck(mode === 'pause' ? .35 : 1);
     speechSynthesis.cancel(); speechSynthesis.speak(u);
@@ -314,7 +314,7 @@ function updateHud(dt) {
   else if (scan !== null) { setText('allyname', 'RELEVÉ EN COURS'); gauge('allyfill', scan); }
   const rt = RT.contract, time = rt?.entered ? TASKS[rt.task.type].timer?.(rt) : null;
   $('timer').classList.toggle('hidden', time == null);
-  if (time != null) setText('timer', time.toFixed(1).replace('.', ',') + ' s');
+  if (time != null) setText('timer', dec(time, 1) + ' s');
 
   if ((hudSlow -= dt) > 0) return;
   hudSlow = .12;
@@ -406,7 +406,7 @@ function hangarHtml() {
   return '<button data-act="admire">Admirer mon vaisseau</button>' + Object.entries(SHIPS).map(([id, s]) => {
     const st = shipStats(id, G.up), owned = G.owned.includes(id), current = G.ship === id;
     return `<div class="card ${current ? 'active-card' : ''}"><h3>${s.name}<em>${owned ? (current ? 'ÉQUIPÉ' : 'AU HANGAR') : fmt(s.price) + ' CR'}</em></h3><p>${s.desc}</p>` +
-      `<p>Coque ${st.hull} · Bouclier ${st.shield} · Vitesse ${Math.round(st.speed)} · Soute ${st.cargo} · Feu ×${s.dmg.toFixed(2).replace('.', ',')}</p>` +
+      `<p>Coque ${st.hull} · Bouclier ${st.shield} · Vitesse ${Math.round(st.speed)} · Soute ${st.cargo} · Feu ×${dec(s.dmg, 2)}</p>` +
       `<div class="foot"><span>Vos améliorations suivent d’un vaisseau à l’autre</span>${current ? '' : owned ? btn('equip', 'Équiper', id) : btn('ship', 'Acheter', id, G.credits < s.price)}</div></div>`;
   }).join('') + paintsHtml() + customEditorHtml();
 }

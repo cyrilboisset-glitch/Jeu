@@ -136,7 +136,7 @@ const MODULES = {
   plaque:    { name: 'Plaque composite', stat: 'hull', base: .09, text: v => `+${pct(v)} de coque` },
   injecteur: { name: 'Injecteur', stat: 'speed', base: .05, text: v => `+${pct(v)} de vitesse` },
   gyro:      { name: 'Gyroscope', stat: 'dodge', base: .08, text: v => `esquive −${pct(v)} de recharge` },
-  nano:      { name: 'Nanorobots', stat: 'repair', base: .45, text: v => `répare ${v.toFixed(1).replace('.', ',')} point de coque par seconde` },
+  nano:      { name: 'Nanorobots', stat: 'repair', base: .45, text: v => `répare ${dec(v, 1)} point de coque par seconde` },
   aimant:    { name: 'Récupérateur', stat: 'loot', base: .1, text: v => `+${pct(v)} de chances de butin` }
 };
 const pct = v => Math.round(v * 100) + ' %';

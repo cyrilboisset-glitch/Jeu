@@ -498,7 +498,7 @@ function renderMulti() {
   const button = (text, act, arg, cls) => { const b = el('button', cls, text); b.dataset.act = act; if (arg !== undefined) b.dataset.arg = arg; return b; };
   $('multibody').replaceChildren(...model.map(item => {
     if (item.note !== undefined) return el('div', 'note', item.note);
-    if (item.row) { const r = el('div', 'mrow' + (item.me ? ' me' : '')); r.append(...item.row.map(t => el('span', '', t))); return r; }
+    if (item.row) { const r = el('div', 'mrow' + (item.me ? ' me' : '')); r.append(...item.row.map((t, i) => el('span', '', t))); if (net.tab !== 'coop') r.children[1].dataset.noi18n = ''; return r; }
     if (item.join) return button(item.text, 'join', item.join, 'mjoin');
     const row = el('div', 'row');
     row.append(...item.buttons.map(b => button(b.text, b.act, b.arg, (b.primary ? 'primary' : '') + (b.on ? ' on' : ''))));
