@@ -777,7 +777,7 @@ document.addEventListener('visibilitychange', () => {
 /* prépare en arrière-plan les programmes de tout ce qui n'est pas encore à l'image (second système, boss, épaves…) : pas de gel à leur première apparition */
 function warmPrograms() {
   const rt = renderer.getRenderTarget(); renderer.setRenderTarget(composer.renderTarget1);
-  renderer.compileAsync(scene, camera).catch(() => {}); renderer.setRenderTarget(rt);
+  renderer.compile(scene, camera); renderer.setRenderTarget(rt);
 }
 function boot() {
   G = newGame();                          // tous les modules sont chargés : la partie vierge est complète
