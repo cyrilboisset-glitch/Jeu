@@ -303,7 +303,7 @@ function damagePlayer(dmg, from) {
   }
   fx.trauma = Math.min(1, fx.trauma + .12 + dmg / 90);
   runHooks('damage', dmg, rest);
-  if (player.hull <= 0) { player.hull = 0; killPlayer(); }
+  if (player.hull <= 0) { player.hull = 0; if (!coopDown()) killPlayer(); }
 }
 function updateVitals(dt) {
   player.invuln -= dt;

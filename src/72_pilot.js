@@ -67,5 +67,5 @@ $('perklist').addEventListener('click', e => { const b = e.target.closest('butto
 $('arenabtn').addEventListener('click', () => { Sound.init(); startArena(); });
 $('dailybtn').addEventListener('click', () => { Sound.init(); startArena('daily'); });
 $('rushbtn').addEventListener('click', () => { Sound.init(); startArena('rush'); });
-$('overagain').addEventListener('click', () => { show('arenaover', false); startArena(G.arena?.kind); });
+$('overagain').addEventListener('click', () => { show('arenaover', false); if (G.arena?.kind === 'coop') { showTitle(); openMulti('coop'); } else startArena(G.arena?.kind); });
 $('overquit').addEventListener('click', () => { show('arenaover', false); showTitle(); });

@@ -631,11 +631,11 @@ function arenaHud() {
   const A = G.arena, buffs = Object.keys(A.buff).filter(k => A.buff[k] > 0).map(k => `${POWERS[k].name} ${Math.ceil(A.buff[k])} s`);
   setText('credits', `${fmt(A.score)}<small>PTS</small>`);
   setText('cargo', `${A.combo > 1 ? 'COMBO ×' + A.combo + ' · ' : ''}${weaponDef().name.toUpperCase()}${buffs.length ? ' · ' + buffs.join(' · ') : ''}`);
-  setText('place', A.kind === 'rush' ? `BOSS À LA CHAÎNE · ${fmtTime(A.time)}` : A.kind === 'daily' ? `DÉFI DU JOUR · ${A.mods.map(m => m.name.toUpperCase()).join(' + ')}` : `ARÈNE · RECORD ${fmt(arenaBest().score)}`);
+  setText('place', A.kind === 'rush' ? `BOSS À LA CHAÎNE · ${fmtTime(A.time)}` : A.kind === 'daily' ? `DÉFI DU JOUR · ${A.mods.map(m => m.name.toUpperCase()).join(' + ')}` : A.kind === 'coop' ? `COOPÉRATION · ${crewSize()} PILOTE${crewSize() > 1 ? 'S' : ''}` : `ARÈNE · RECORD ${fmt(arenaBest().score)}`);
   const left = enemies.filter(e => e.alive).length;
   $('objective').classList.remove('contract');
   setText('objtitle', A.kind === 'rush' ? `Cuirassé ${A.wave || 1} / ${RUSH.length}` : A.wave ? `Vague ${A.wave}` : 'Arène');
-  setText('objtext', boss.active ? 'Abattez le cuirassé' : A.phase === 'fight' ? `${left} ennemi${left > 1 ? 's' : ''} restant${left > 1 ? 's' : ''}` : A.phase === 'jump' ? 'Saut hyperespace' : 'Préparez-vous');
+  setText('objtext', boss.active ? 'Abattez le cuirassé' : A.phase === 'fight' || (A.phase === 'guest' && left) ? `${left} ennemi${left > 1 ? 's' : ''} restant${left > 1 ? 's' : ''}` : A.phase === 'jump' ? 'Saut hyperespace' : 'Préparez-vous');
 }
 function renderOptions() {
   const html = `<div class="row">${['low', 'medium', 'ultra'].map(q => `<button data-opt="q" data-arg="${q}" class="${settings.quality === q ? 'on' : ''}">${{ low: 'Bas', medium: 'Moyen', ultra: 'Ultra' }[q]}</button>`).join('')}</div>` +

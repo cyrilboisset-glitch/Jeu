@@ -158,6 +158,21 @@
   @media (max-height:520px) { #tuto { top:calc(var(--sat) + 138px); } #tutotext { font-size:12px; margin:2px 0 5px; } }
   body.paused #tuto, body.paused #comms { visibility:hidden !important; }
   #title .opts:not(.open) { display:none; }
+  #multi { background:radial-gradient(circle at 50% 45%, rgba(8,4,28,.975), rgba(0,0,4,.995)); z-index:6; }
+  #multibody { display:flex; flex-direction:column; align-items:center; gap:7px; width:min(94vw, 620px); }
+  .mrow { display:grid; grid-template-columns:34px 1fr auto; gap:10px; width:100%; text-align:left; padding:7px 10px; border-bottom:1px solid rgba(39,243,255,.18); font:600 13px system-ui, sans-serif; color:#dff; }
+  .mrow span:nth-child(2) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .mrow span:last-child { font-family:var(--mono); color:#ffd84a; }
+  .mrow.me { background:rgba(39,243,255,.12); }
+  #perks.live { background:linear-gradient(transparent 55%, rgba(0,0,6,.5)); justify-content:flex-end; pointer-events:none; }
+  #perks.live > :first-child { margin-top:auto; }
+  #perks.live > :last-child { margin-bottom:calc(var(--sab) + 150px); }
+  #perks.live button { pointer-events:auto; padding:9px 10px; }
+  #perks.live h2, #perks.live .tag, #perks.live span { display:none; }
+  #perks.live #perklist { gap:7px; max-width:560px; }
+  @media (orientation:portrait) { #perks.live { justify-content:flex-start; background:none; padding-top:calc(var(--sat) + 150px); } #perks.live > :last-child { margin-bottom:auto; } #perks.live #perklist button { flex-basis:96px; } }
+  #perks.live #perklist button { flex:1 1 110px; max-width:180px; gap:4px; padding:9px 8px; }
+  @media (max-height:520px) { #perks.live > :last-child { margin-bottom:calc(var(--sab) + 6px); } #perks.live #perklist { max-width:46vw; } #perks.live #perklist button { flex-basis:90px; padding:6px; } #perks.live b { font-size:11px; letter-spacing:.06em; } }
   .btnlike { font:700 12px/1.1 system-ui, sans-serif; letter-spacing:.14em; text-transform:uppercase; color:#cff; cursor:pointer; border:1px solid rgba(39,243,255,.4); background:rgba(2,12,24,.66); padding:11px 14px; }
   body.cb { --gr:#3d9bff; --rd:#ffb000; }
   body.lefty #br { right:auto; left:calc(var(--sal) + 62px); }
@@ -471,7 +486,7 @@
     <button class="primary" id="newgame">Nouvelle partie</button>
     <button class="primary" id="arenabtn">Arène (survie)</button>
   </div>
-  <div class="row"><button id="dailybtn">Défi du jour</button><button id="rushbtn">Boss à la chaîne</button></div>
+  <div class="row"><button id="dailybtn">Défi du jour</button><button id="rushbtn">Boss à la chaîne</button><button id="multibtn">À plusieurs</button></div>
   <div class="note" id="saveinfo"></div>
   <div class="opts" id="titleopts"></div>
   <div class="row"><button id="optsbtn">Réglages</button><button id="helpbtn">Commandes</button><button id="keysbtn" class="nottouch">Touches</button><button id="savebtn">Sauvegarde</button></div>
@@ -497,6 +512,13 @@
   <textarea id="savetext" spellcheck="false" placeholder="Collez ici une sauvegarde pour la reprendre" aria-label="Sauvegarde sous forme de texte"></textarea>
   <div class="row"><button id="saveexport">Copier</button><button id="savefile">Fichier</button><label class="btnlike">Ouvrir un fichier<input type="file" id="saveopen" accept=".json,application/json" hidden></label></div>
   <div class="row"><button id="saveimport">Reprendre cette partie</button><button class="primary" id="saveclose">Fermer</button></div>
+</div>
+
+<div id="multi" class="screen hidden">
+  <h2 id="multititle"></h2>
+  <div class="row" id="multitabs"><button data-mtab="board">Classement</button><button data-mtab="live">En direct</button><button data-mtab="coop">Coopération</button></div>
+  <div id="multibody"></div>
+  <div class="row"><button id="multiclose">Fermer</button></div>
 </div>
 
 <div id="tuto" class="hidden"><span id="tutostep"></span><p id="tutotext"></p><button id="tutoskip">Passer le tutoriel</button></div>

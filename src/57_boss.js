@@ -22,7 +22,7 @@ function spawnBoss(kind, pos, onDeath) {
   model.core.visible = true;
   scene.add(model.group);
   Object.assign(boss, { active: true, kind, def, model, K: def.K, shielded: true, phase: 'fight', t: 0, angle: 0, onDeath, name: def.name,
-                        attackT: 4, coreT: 5, pattern: 0, spiral: 0, spiralT: 0, spiralA: 0, volleys: 0, volleyT: 0, rage: false, shieldHit: 0, dieT: 0, dieAcc: 0 });
+                        attackT: 4, coreT: 5, pattern: 0, spiral: 0, spiralT: 0, spiralA: 0, volleys: 0, volleyT: 0, rage: false, shieldHit: 0, dieT: 0, dieAcc: 0, puppet: false });
   boss.pos.copy(pos);
   lookQuat(player.pos, boss.pos, boss.q);
   const hpK = 1 + (G.ng || 0) * .35;
@@ -92,6 +92,7 @@ function hurtBoss(part, dmg, at) {
   if (!boss.active || boss.phase !== 'fight') return;
   if (part.core && boss.shielded) { boss.shieldHit = 1; sparkAt(at, .2, .8, 1, 5, 25); Sound.fx.clink(); return; }
   if (perk('crit') && Math.random() < .12 * perk('crit')) dmg *= 3;
+  if (boss.puppet) return coopHitBoss(part, dmg, at);
   part.hp -= dmg; part.flash = 1;
   hitFeedback(part, dmg, part.hp <= 0);
   sparkAt(at, 1, .6, .25, 3, 26);
@@ -198,7 +199,7 @@ function bossAttacks(dt) {
       Sound.fx.enemyShot();
     }
   }
-  if (boss.def.regrow && !boss.regrown && !boss.shielded && core.hp < core.max * .5) {   // le Chœur reprend son souffle
+  if (boss.def.regrow && !boss.puppet && !boss.regrown && !boss.shielded && core.hp < core.max * .5) {   // le Chœur reprend son souffle
     boss.regrown = true; boss.shielded = true; boss.coreT = 4;
     for (const p of boss.parts.filter(p => !p.core).filter((p, i) => i % 2 === 0)) { p.alive = true; p.hp = p.max * .5; p.fireT = 3 + p.i * .5; p.turret.group.visible = true; }
     banner('LE CHŒUR REPREND', 'Trois masques renaissent', '#c070ff', 2800);
@@ -213,7 +214,7 @@ function bossAttacks(dt) {
     boss.rage = true;
     banner('SURCHARGE', 'Le cœur devient instable', '#ff3050', 2000);
     Sound.fx.siren(); fx.trauma = 1;
-    spawnGroup(['drone', 'drone', 'drone'], boss.def.minions || 'consortium', boss.pos.clone().addScaledVector(bossDir, 60), 60);
+    if (!boss.puppet) spawnGroup(['drone', 'drone', 'drone'], boss.def.minions || 'consortium', boss.pos.clone().addScaledVector(bossDir, 60), 60);
   }
   if (boss.spiral > 0) {
     boss.spiral -= dt;
@@ -279,7 +280,7 @@ function updateBoss(dt, realDt) {
   if (!boss.active) return;
   boss.t += dt;
   boss.shieldHit = Math.max(0, boss.shieldHit - dt * 3);
-  if (boss.phase === 'fight') {
+  if (boss.phase === 'fight' && !boss.puppet) {
     lookQuat(player.pos, boss.pos, tmpQ2);
     boss.q.rotateTowards(tmpQ2, dt * boss.def.turn * (beamState.phase === 'off' ? 1 : .15));
     const d = boss.pos.distanceTo(player.pos);

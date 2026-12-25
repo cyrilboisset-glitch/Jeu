@@ -36,7 +36,7 @@ $('admireclose').addEventListener('click', () => { Sound.fx.ui(); setAdmire(fals
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
   const key = e.key.toLowerCase(), digit = /^(Digit|Numpad)([1-6])$/.exec(e.code);
-  if (mode === 'perk') { if (digit) choosePerk(G.arena.offer[+digit[2] - 1]?.id); return; }
+  if (mode === 'perk' || (digit && G.arena?.kind === 'coop' && !$('perks').classList.contains('hidden'))) { if (digit) choosePerk(G.arena.offer[+digit[2] - 1]?.id); return; }
   if (digit && mode === 'flight' && !WEAPONS[+digit[2] - 1]) return;
   if (digit && mode === 'flight') cycleWeapon(WEAPONS[+digit[2] - 1].id);
   else if (key === 'r') tryDodge(0);

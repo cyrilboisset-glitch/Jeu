@@ -88,6 +88,7 @@ function updateEnemies(dt) {
     e.timer -= dt;
     e.flash = Math.max(0, e.flash - dt * 7);
     e.mat.emissive.setScalar(e.flash * .9);
+    if (e.puppet) { updatePuppet(e, dt); continue; }
     if (e.stun > 0) {                       // sonné par une impulsion : il dérive
       e.stun -= dt; e.charge = 0; e.burst = 0;
       e.v.multiplyScalar(Math.exp(-2.2 * dt)); e.p.addScaledVector(e.v, dt);
@@ -106,7 +107,8 @@ function updateEnemies(dt) {
       continue;
     }
     const prey = e.prey && ally && ally.alive ? ally : null;
-    const tp = prey ? prey.p : player.pos, tv = prey ? prey.v : player.vel;
+    const mate = e.tgt ? net.ghosts.get(e.tgt) : null;             // en coopération, il peut viser un équipier
+    const tp = prey ? prey.p : mate ? mate.pos : player.pos, tv = prey ? prey.v : mate ? mate.vel : player.vel;
     const to = tmp.subVectors(tp, e.p), dist = to.length() || 1;
     const aim = tmp2;
     if (e.state === 'attack') {
@@ -159,6 +161,7 @@ function updateEnemies(dt) {
 function hurtEnemy(e, dmg, at) {
   if (e.passive) runHooks('provoke', e);
   if (!e.alive) return;
+  if (e.puppet) return coopHit(e, dmg, at);
   if (perk('crit') && Math.random() < .12 * perk('crit')) dmg *= 3;
   if (e.guarded > 0) { dmg *= .12; if (at) sparkAt(at, .2, .8, 1, 4, 22); }
   e.hp -= dmg; e.flash = 1;

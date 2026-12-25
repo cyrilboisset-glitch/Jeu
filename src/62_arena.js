@@ -88,6 +88,7 @@ function startArena(kind = 'survie') {
   Sound.fx.drop();
   if (kind === 'daily') banner('DÉFI DU JOUR', G.arena.mods.map(m => `${m.name} : ${m.desc}`).join(' · '), '#ffd84a', 4200);
   else if (kind === 'rush') banner('BOSS À LA CHAÎNE', 'Quatre cuirassés, le plus vite possible', '#ff3a5e', 3200);
+  else if (kind === 'coop') banner('COOPÉRATION', 'Tenez ensemble', '#4dffa6', 2400);
   else banner('ARÈNE', 'Tenez le plus longtemps possible', '#ff2fc4', 2000);
 }
 function arenaWave() {
@@ -151,9 +152,11 @@ function openPerks() {
   const pool = PERKS.filter(p => perk(p.id) < p.max);
   A.offer = [];
   while (A.offer.length < 3 && pool.length) A.offer.push(pool.splice(Math.floor(A.rng() * pool.length), 1)[0]);
-  A.phase = 'perk';
-  if (!A.offer.length) return nextJump();
-  mode = 'perk';
+  const team = A.kind === 'coop';             // à plusieurs, le choix se fait sans figer la partie
+  A.phase = team && coop.role === 'guest' ? 'guest' : 'perk';
+  if (!A.offer.length) return A.phase === 'perk' ? nextJump() : undefined;
+  if (team) { coop.perkT = 10; $('perks').classList.add('live'); }
+  else mode = 'perk';
   A.armed = performance.now() + 450;           // évite un choix involontaire en plein tir
   $('perktitle').innerHTML = neonText(`VAGUE ${A.wave} NETTOYÉE`, '#4dffa6');
   $('perklist').innerHTML = A.offer.map((p, i) =>
@@ -163,18 +166,20 @@ function openPerks() {
 }
 function choosePerk(id) {
   const A = G.arena;
-  if (!A || mode !== 'perk' || performance.now() < A.armed || !A.offer.some(p => p.id === id)) return;
+  const team = A?.kind === 'coop' && !$('perks').classList.contains('hidden');
+  if (!A || (mode !== 'perk' && !team) || performance.now() < A.armed || !A.offer.some(p => p.id === id)) return;
   A.perks[id] = perk(id) + 1;
   G.up.drone = Math.min(3, perk('drone'));
   show('perks', false);
   mode = 'flight';
+  coop.perkT = 0;
   refreshShip();
   if (id === 'shield') player.shield = ST.shield;
   if (id === 'hull') player.hull = ST.hull;
   if (id === 'missiles') player.missiles = ST.missiles;
   player.invuln = 2;
   Sound.fx.level();
-  nextJump();
+  if (!team || coop.role === 'host') nextJump();
 }
 function nextJump() {                        // saut hyperespace vers un autre secteur
   const A = G.arena;
@@ -208,6 +213,11 @@ function saveResult(A) {                     // chaque défi garde son propre re
     store.set(RUSH_KEY, JSON.stringify({ time: record ? A.time : best.time, boss: Math.max(best.boss, A.won ? RUSH.length : A.wave - 1) }));
     return { record, title: A.won ? (record ? 'NOUVEAU RECORD' : 'VICTOIRE') : 'FIN DE PARTIE', score: A.won ? fmtTime(A.time) : `${A.wave - 1} / ${RUSH.length}`,
              text: A.won ? `Les quatre cuirassés sont tombés${best.time && !record ? ` · record : ${fmtTime(best.time)}` : ''}` : 'Cuirassés abattus' };
+  }
+  if (A.kind === 'coop') {
+    const best = readKey(COOP_KEY, { score: 0, wave: 0 }), record = A.wave > best.wave;
+    store.set(COOP_KEY, JSON.stringify({ score: Math.max(best.score, A.score), wave: Math.max(best.wave, A.wave) }));
+    return { record, title: record ? 'NOUVEAU RECORD' : 'FIN DE PARTIE', score: fmt(A.score), text: `Coopération · vague ${A.wave} · record : vague ${Math.max(best.wave, A.wave)}` };
   }
   const daily = A.kind === 'daily', stored = daily ? readKey(DAILY_KEY, { day: '', score: 0, wave: 0 }) : arenaBest();
   const best = daily && stored.day !== A.day ? { score: 0, wave: 0 } : stored, record = A.score > best.score;
