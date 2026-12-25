@@ -1,12 +1,12 @@
 /* ============================================================ Lieux à explorer : hangars de station, villes au sol, épaves géantes */
 Object.assign(CHARS, {
-  bosco: { name: 'BOSCO — contremaître', color: '#ffb04a', pitch: .65 },
-  lina:  { name: 'Dr LINA ORSO', color: '#8fd8ff', pitch: 1.15 },
-  drake: { name: 'OFFICIER DRAKE', color: '#ff6a80', pitch: .8 },
-  yuna:  { name: 'YUNA — l’Arche', color: '#4dffd0', pitch: 1.3 },
-  seth:  { name: 'SETH — astronome', color: '#c89cff', pitch: .9 },
-  colon: { name: 'COLON', color: '#9affb0', pitch: 1.0 },
-  marchand: { name: 'MARCHAND', color: '#ffd070', pitch: .85 }
+  bosco: { name: 'Bosco — contremaître', color: '#ffb04a', pitch: .65 },
+  lina:  { name: 'Dr Lina Orso', color: '#8fd8ff', pitch: 1.15 },
+  drake: { name: 'Officier Drake', color: '#ff6a80', pitch: .8 },
+  yuna:  { name: 'Yuna — l’Arche', color: '#4dffd0', pitch: 1.3 },
+  seth:  { name: 'Seth — astronome', color: '#c89cff', pitch: .9 },
+  colon: { name: 'Colon', color: '#9affb0', pitch: 1.0 },
+  marchand: { name: 'Marchand', color: '#ffd070', pitch: .85 }
 });
 const dim = (c, k) => c.map(v => v * k);
 const boxWall = (x, z, w, d, h) => ({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h });
@@ -134,7 +134,7 @@ function buildStationDeck(stationId) {
   holo.position.set(5, 2.7, 2);
   group.add(holo);
   /* terminaux */
-  const spots = [], tabs = d.tabs || [['missions', 'MISSIONS'], ['atelier', 'ATELIER'], ['marche', 'MARCHÉ'], ['hangar', 'HANGAR'], ['equipage', 'ÉQUIPAGE'], ['base', 'VOTRE BASE']];
+  const spots = [], tabs = d.tabs || [['missions', 'Missions'], ['atelier', 'Atelier'], ['marche', 'Marché'], ['hangar', 'Hangar'], ['equipage', 'Équipage'], ['base', 'Votre base']];
   let openTab = null;
   tabs.forEach(([tab, label], i) => {
     const z = -13 + i * (tabs.length > 5 ? 6.2 : 7.2), x = W - 3.4, col = i % 2 ? d.b : d.a;
@@ -142,7 +142,7 @@ function buildStationDeck(stationId) {
     n.push(paint(box(.04, 1.9, 2.5, x + .34, 2.65, z), dim(col, .12)), paint(box(.06, .08, 2.6, x + .33, 3.75, z), col), paint(box(.06, .08, 2.6, x + .33, 1.55, z), col), paint(box(.9, .05, 1.9, x - .2, 1.34, z), dim(col, .5)));
     for (let k = 0; k < 6; k++) n.push(paint(box(.03, .07, .5 + r() * 1.5, x + .31, 2.05 + k * .26, z - .4 + r() * .8), dim(col, .55)));
     walls.push(boxWall(x + .2, z, 2, 2.9, 3.6));
-    spots.push({ p: new V3(x - 2, 0, z), r: 2.9, label: 'TERMINAL · ' + label, marker: { label, color: i % 2 ? '#ff5ad8' : '#27f3ff', lift: 4.6 }, fn: () => { openTab = tab; exitFoot(); } });
+    spots.push({ p: new V3(x - 2, 0, z), r: 2.9, label: 'Terminal · ' + label, marker: { label, color: i % 2 ? '#ff5ad8' : '#27f3ff', lift: 4.6 }, fn: () => { openTab = tab; exitFoot(); } });
   });
   meshPair(group, h, n, [.01, .015, .02], .62, 0);
   const floor = new THREE.Mesh(mergeGeometries(floorH), hullShader(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .55, roughness: .38, envMapIntensity: 1.2 }), { dens: .34, wear: 1.3 }));
@@ -171,7 +171,7 @@ function buildStationDeck(stationId) {
       if (openTab) { stationTab = openTab; renderStation(); }
     }
   });
-  spots.push({ p: new V3(sx + 6.5, 0, sz), r: 4.2, label: 'REMONTER À BORD', marker: { label: 'Votre vaisseau', color: '#4dffa6', lift: 4.4 }, fn: () => exitFoot() });
+  spots.push({ p: new V3(sx + 6.5, 0, sz), r: 4.2, label: 'Remonter à bord', marker: { label: 'Votre vaisseau', color: '#4dffa6', lift: 4.4 }, fn: () => exitFoot() });
   let talk = 0;
   makeNpc(place, { who: d.who, name: d.name, x: 8, z: -16.6, r: 4.6, face: Math.PI, suit: 0x33384a, trim: d.who === 'rook' ? 0xb02a80 : 0xd8862a, lines: () => d.lines[talk++ % d.lines.length].map(t => [d.who, t]) });
   const colors = [0x6a7488, 0x8a6a5a, 0x50688a, 0x6a8a70, 0x8a5a7a];
@@ -228,29 +228,51 @@ function lightPillar(color, height = 90) {
     new THREE.MeshBasicMaterial({ color: new THREE.Color(...color).multiplyScalar(.22), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
   return m;
 }
+const siteRock = {};
 function siteModel(kind, good, seed) {
   const g = new THREE.Group(), h = [], n = [], r = seeded(seed);
-  if (kind === 'gisement') {
-    const col = good === 'cristal' ? [.2, 2.0, 2.8] : [2.8, 1.0, .1];
-    h.push(paint(new THREE.DodecahedronGeometry(2.4, 0).scale(1, .5, 1).translate(0, .4, 0), C.H3));
-    for (let i = 0; i < 9; i++) { const s = .35 + r() * .9; n.push(paint(new THREE.OctahedronGeometry(s, 0).scale(.55, 1.8, .55).rotateZ((r() - .5) * 1.1).rotateY(r() * 6).translate((r() - .5) * 3.4, .8 + s, (r() - .5) * 3.4), dim(col, .45))); }
-  } else if (kind === 'sonde') {
-    h.push(paint(new THREE.CylinderGeometry(1.1, 1.4, 3.2, 10).rotateZ(.7).translate(0, 1.2, 0), C.H1), paint(box(4.6, .12, 1.7, -2.6, .9, .4, .4), C.H3), paint(box(3.4, .12, 1.6, 2.7, .35, -.8, -.3), C.H3), paint(bar([0, 2, 0], [1.2, 4.6, .6], .08), C.H2));
-    n.push(paint(ball(.22, 1.2, 4.7, .6), C.RD), paint(box(4.2, .03, .1, -2.6, .98, .4, .4), dim(C.CY, .5)), paint(new THREE.TorusGeometry(1.25, .06, 4, 24).rotateX(Math.PI / 2).rotateZ(.7).translate(0, 1.2, 0), C.OR));
-  } else if (kind === 'ruine') {
-    for (let i = 0; i < 5; i++) {
-      const a = i / 5 * TAU, x = Math.cos(a) * 5.5, z = Math.sin(a) * 5.5, hh = 3.5 + r() * 5;
-      h.push(paint(box(1.3, hh, .8, x, hh / 2 - .3, z, -a), C.H2));
-      for (let k = 0; k < 4; k++) n.push(paint(box(.5, .09, .06, Math.cos(a) * 5.06, .9 + k * .7, Math.sin(a) * 5.06, -a + Math.PI / 2), dim([1.2, .5, 3], .7)));
-    }
-    h.push(paint(new THREE.CylinderGeometry(2.2, 2.6, .8, 8).translate(0, .2, 0), C.H1));
-    n.push(paint(new THREE.TorusGeometry(1.5, .09, 6, 40).translate(0, 2.8, 0), [1.4, .5, 3.2]), paint(ball(.32, 0, 2.8, 0), [2, 1.2, 3.4]));
-  } else {
-    const c = crateModel(); c.scale.setScalar(2.2); c.position.y = .9; g.add(c);
-    h.push(paint(box(3.6, .25, 3.6, 0, .05, 0), C.H3));
-    n.push(paint(new THREE.TorusGeometry(2.6, .07, 4, 40).rotateX(Math.PI / 2).translate(0, .3, 0), C.GN));
+  if (kind === 'gisement') {                                           // affleurement : la même roche que les astéroïdes, plantée dans le sol
+    const cristal = good === 'cristal', mat = siteRock[good] ||= cristal ? rockMaterial({ color: 0x4a505c, dust: 0x8a93a2, vein: [.10, .95, 1.35], crystal: true }) : rockMaterial({ color: 0x5e463c, dust: 0x9a6248, vein: [2.6, .85, .10] });
+    const m = new THREE.Mesh(crystalRock(9, cristal ? 6 : 3, cristal ? 34 : 9), mat);
+    m.scale.set(2.5, 2.1, 2.5); m.position.y = .35; m.rotation.y = r() * 6; g.add(m);
+    for (let i = 0; i < 4; i++) { const q = new THREE.Mesh(m.geometry, mat), t = i * 1.7 + r(); q.scale.setScalar(.35 + r() * .5); q.position.set(Math.cos(t) * (2.6 + r()), .1, Math.sin(t) * (2.6 + r())); q.rotation.set(r(), r() * 6, r()); g.add(q); }
+    castAll(g);
+    return g;
   }
-  if (h.length) meshPair(g, h, n.length ? n : [paint(ball(.01, 0, -9, 0), C.CY)], [.04, .05, .08], .7, 0);
+  if (kind === 'sonde') {                                              // sonde tombée : corps couché, ailes tordues, parabole fêlée, sillon de terre
+    const body = [], lean = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(.25, .3, 1.12)).setPosition(0, 1.35, 0);
+    body.push(paint(tubeY([[.35, -1.9], [.85, -1.7], [1.1, -1.35], [1.1, 1.1], [.95, 1.35], [.6, 1.5]], 0, 0, 0, 24), SK.W), paint(tubeY([[1.12, -.35], [1.18, -.3], [1.18, .1], [1.12, .15]], 0, 0, 0, 24), SK.O), paint(tubeY([[1.12, .6], [1.16, .63], [1.16, .8], [1.12, .83]], 0, 0, 0, 24), SK.D), paint(tubeY([[.02, -1.95], [.5, -2.6], [.62, -2.62], [.38, -1.85]].reverse(), 0, 0, 0, 20), SK.D));
+    for (let i = 0; i < 6; i++) { const t = i * TAU / 6; body.push(paint(box(.34, .55, .2, 0, 0, 0).translate(0, .3 - (i % 2) * 1.2, 1.12).rotateY(t), SK.G)); }
+    const bn = [paint(box(.36, .07, .02, 0, 0, 0).translate(0, .95, 1.14), [2.2, .5, .1]), paint(ball(.1, 0, 1.62, 0, 10, 8), C.RD)];
+    putPart(h, n, { h: body, n: bn }, lean);
+    putPart(h, n, dishPart(1.2), mtx(1.75, 2.35, .3, -.4, 0, -1.0));
+    putPart(h, n, solarPart(3.4, 1.7), mtx(-1.1, 1.0, .4, .3, 2.85, .34)); putPart(h, n, solarPart(2.6, 1.7), mtx(1.5, .7, -.9, -.5, .35, -.10));
+    for (let i = 0; i < 9; i++) h.push(paint(plate([[-.35, -.2], [.3, -.28], [.38, .15], [-.2, .3]], .04, .02, .008), i % 3 ? SK.G : SK.W).rotateX(r() * 1.2 - .6).rotateY(r() * 6).translate((r() - .5) * 8, .12 + r() * .1, 2 + r() * 4));
+  } else if (kind === 'ruine') {                                       // cercle de stèles gravées, socle à degrés, anneau suspendu
+    const ST = [.20, .19, .20], SD = [.10, .095, .105], VI = [.95, .42, 2.1];
+    h.push(paint(tubeY([[4.6, -.6], [4.6, .02], [4.4, .10], [3.5, .11], [3.4, .34], [2.6, .36], [2.5, .62], [1.9, .66], [.02, .66]], 0, 0, 0, 40), ST));
+    for (let i = 0; i < 24; i++) h.push(paint(box(.03, .02, .8, 0, 0, 0).translate(0, .112, 3.95).rotateY(i * TAU / 24), SD));
+    n.push(paint(new THREE.TorusGeometry(2.05, .022, 5, 60).rotateX(Math.PI / 2).translate(0, .675, 0), VI));
+    for (let i = 0; i < 6; i++) {
+      const t = i / 6 * TAU, H = 4.2 + r() * 3.6, broke = r() < .35, H2 = broke ? H * .55 : H, tilt = (r() - .5) * .14, M = mtx(Math.cos(t) * 5.9, -.4, Math.sin(t) * 5.9, tilt, -t - Math.PI / 2, tilt * .6), ph = [], pn = [];
+      const shape = broke ? [[-.72, 0], [.72, 0], [.64, H2 * .8], [.30, H2], [.05, H2 * .86], [-.35, H2 * .95], [-.65, H2 * .7]] : [[-.72, 0], [.72, 0], [.60, H2 * .86], [.18, H2], [-.18, H2 * 1.02], [-.60, H2 * .84]];
+      ph.push(paint(plate(shape, .62, 0, .07).rotateX(-Math.PI / 2).translate(0, 0, .1), ST), paint(plate([[-.44, .5], [.44, .5], [.38, H2 * .74], [-.38, H2 * .74]], .05, 0, .02).rotateX(-Math.PI / 2).translate(0, 0, -.27), SD));
+      for (let k = 0; k < Math.floor(H2 * 1.5); k++) {                 // glyphes : un trait, un arc ou un point
+        const y = .85 + k * .42, q = r(); if (y > H2 * .68) break;
+        pn.push(paint(q < .4 ? box(.34, .035, .02, 0, y, -.32) : q < .75 ? new THREE.TorusGeometry(.12, .02, 4, 14, 3.6).rotateZ(r() * 6).translate((r() - .5) * .2, y, -.32) : box(.05, .22, .02, (r() - .5) * .4, y, -.32), VI.map(v => v * (.35 + r() * .8))));
+      }
+      if (!pn.length) pn.push(paint(box(.3, .035, .02, 0, .8, -.32), VI));
+      putPart(h, n, { h: ph, n: pn }, M);
+    }
+    for (let i = 0; i < 12; i++) h.push(paint(new THREE.DodecahedronGeometry(.2 + r() * .45, 0).scale(1, .6, 1.2).rotateY(r() * 6).translate((r() - .5) * 15, .05, (r() - .5) * 15), ST));
+    h.push(paint(new THREE.TorusGeometry(1.55, .13, 8, 48).translate(0, 3.0, 0), SD)); n.push(paint(new THREE.TorusGeometry(1.40, .028, 6, 60).translate(0, 3.0, 0), VI), paint(ball(.16, 0, 3.0, 0, 16, 12), [2.2, 1.3, 3.6]));
+  } else {
+    const c = crateModel(); c.scale.setScalar(2.2); c.position.y = 1.45; g.add(c);
+    h.push(paint(box(3.6, .22, 3.6, 0, .08, 0), SK.D), paint(box(3.3, .06, 3.3, 0, .22, 0), SK.G)); for (const u of [-1, 1]) for (const v of [-1, 1]) h.push(paint(box(.5, .34, .5, u * 1.7, .12, v * 1.7), SK.O));
+    n.push(paint(new THREE.TorusGeometry(1.75, .03, 5, 48).rotateX(Math.PI / 2).translate(0, .27, 0), dim(C.GN, .6)));
+  }
+  if (h.length) meshPair(g, h, n, [.04, .05, .08], .7, 0);
+  castAll(g);
   return g;
 }
 const SITE_KINDS = ['gisement', 'sonde', 'ruine', 'gisement', 'caisse'];
@@ -271,22 +293,30 @@ function buildTown(planet) {
   const solidBox = (x, z, w, hh, d, col) => { h.push(paint(box(w, hh, d, x, gy(x, z) + hh / 2, z), col)); walls.push(boxWall(x, z, w, d, gy(x, z) + hh)); };
   /* étal du marchand */
   { const [x, z] = stall, y = gy(x, z);
-    solidBox(x, z, 6, 1.1, 1.4, C.H2);
-    for (const s of [-3, 3]) for (const t of [-1.8, 1.6]) h.push(paint(bar([x + s, y, z + t], [x + s, y + 3.6, z + t], .12), C.H3));
-    h.push(paint(box(7, .2, 4.6, x, y + 3.7, z - .1), C.HR));
-    n.push(paint(box(7, .08, .08, x, y + 3.62, z + 2.2), C.OR), paint(box(5.8, .05, .05, x, y + 1.15, z + .72), C.CY));
-    for (let i = 0; i < 5; i++) solidBox(x - 2.2 + i * 1.1, z - 2.6, .9, .9 + rnd() * .7, .9, i % 2 ? C.HR : C.H1);
+    solidBox(x, z, 6, 1.0, 1.4, SK.G); h.push(paint(box(6.3, .10, 1.7, x, y + 1.06, z), SK.D));
+    for (let i = 0; i < 6; i++) h.push(paint(box(.9, .8, .05, x - 2.5 + i, y + .5, z + .72), i % 2 ? SK.T : SK.O));
+    for (const s of [-3.2, 3.2]) for (const t of [-1.9, 1.7]) h.push(paint(bar([x + s, y, z + t], [x + s, y + (t > 0 ? 3.3 : 3.9), z + t], .07), SK.D));
+    for (let i = 0; i < 9; i++) {                                      // auvent de toile rayée, creusé entre les mâts
+      const u0 = -3.6 + i * .8; for (let k = 0; k < 6; k++) { const sag = q => Math.sin(q / 6 * Math.PI) * .28, z0 = -2.3 + k * .78, dy = q => 3.95 - q * .11 - sag(q); h.push(paint(box(.8, .035, .80, 0, 0, 0).rotateX(Math.atan2(dy(k) - dy(k + 1), .78)).translate(x + u0 + .4, y + (dy(k) + dy(k + 1)) / 2, z + z0 + .39), i % 2 ? SK.W : SK.R)); }
+    }
+    for (let i = 0; i < 5; i++) { h.push(paint(bar([x - 2.6 + i * 1.3, y + 3.25, z + 1.9], [x - 2.6 + i * 1.3, y + 2.95, z + 1.9], .012), SK.D)); n.push(paint(ball(.085, x - 2.6 + i * 1.3, y + 2.88, z + 1.9, 10, 8), [2.6, 1.5, .55])); }
+    for (let i = 0; i < 4; i++) { h.push(paint(box(.95, .28, .8, x - 2.2 + i * 1.45, y + 1.24, z), SK.D)); for (let k = 0; k < 9; k++) h.push(paint(ball(.13, x - 2.55 + i * 1.45 + (k % 3) * .32, y + 1.42, z - .24 + Math.floor(k / 3) * .24, 8, 6), [[.55, .12, .04], [.12, .32, .08], [.60, .42, .08], [.25, .10, .35]][i])); }
+    for (let i = 0; i < 5; i++) { const s = .95 + rnd() * .35; cargoCrate(h, n, x - 2.6 + i * 1.3, z - 2.9, s, i % 2 ? SK.T : SK.O, [1.6, .8, .2], y); walls.push(boxWall(x - 2.6 + i * 1.3, z - 2.9, s, s, y + s)); }
   }
   /* bureau des colons */
   { const [x, z] = office, y = gy(x, z);
-    solidBox(x + 3.6, z, 3.6, 3.4, 4.4, C.H1); h.push(paint(box(4.2, .3, 5, x + 3.6, y + 3.55, z), C.H2));
-    n.push(paint(box(.05, 1.2, 2.4, x + 1.78, y + 1.9, z), dim(C.CY, .3)), paint(box(.08, .08, 4.4, x + 1.76, y + 3.2, z), C.MG), paint(ball(.3, x + 3.6, y + 4.6, z), C.GN));
+    solidBox(x + 3.6, z, 3.6, 3.1, 4.4, SK.W); h.push(paint(box(4.5, .18, 5.3, x + 3.45, y + 3.2, z), SK.G), paint(box(3.8, .30, 4.6, x + 3.6, y + .12, z), SK.D));
+    for (const t of [-2.2, 2.2]) for (const s of [1.8, 5.4]) h.push(paint(box(.22, 3.2, .22, x + s, y + 1.6, z + t), SK.O));
+    for (let i = 0; i < 6; i++) h.push(paint(box(3.0, 2.3, .06, x + 3.6, y + 1.6, z + (i < 3 ? -1 : 1) * 2.23).translate((i % 3) * .02, 0, 0), SK.G));
+    h.push(paint(box(.10, 2.3, 1.15, x + 1.77, y + 1.35, z - 1.2), SK.D), paint(box(.12, 1.25, 1.95, x + 1.77, y + 1.85, z + .75), SK.D), paint(box(1.1, .5, 1.1, x + 4.4, y + 3.5, z - 1), SK.G), paint(tubeY([[.4, 0], [.42, .02], [.42, .10], [.4, .12]], x + 4.4, y + 3.72, z - 1, 18), SK.D));
+    n.push(paint(box(.03, 1.05, 1.75, x + 1.70, y + 1.85, z + .75), [.95, .62, .28]), paint(box(.03, .05, .9, x + 1.70, y + 2.62, z - 1.2), [.4, 1.2, 1.5]));
+    putPart(h, n, dishPart(.8), mtx(x + 3.2, y + 3.6, z + 1.3, -.6, .5, 0)); putPart(h, n, mastPart(3.2, 4), mtx(x + 4.9, y + 3.3, z + 1.7));
   }
   /* lampadaires */
   for (let i = 0; i < 6; i++) {
     const a = i / 6 * TAU + .5, rr = gas ? 29 : 30.5, x = Math.cos(a) * rr, z = Math.sin(a) * rr, y = gy(x, z);
-    h.push(paint(bar([x, y, z], [x, y + 4.6, z], .13), C.H3));
-    n.push(paint(ball(.34, x, y + 4.85, z), i % 2 ? C.OR : C.CY));
+    h.push(paint(tubeY([[.26, 0], [.24, .3], [.10, .42], [.065, 4.3], [.05, 4.4]], x, y, z, 12), SK.D), paint(bar([x, y + 4.3, z], [x - Math.cos(a) * 1.0, y + 4.72, z - Math.sin(a) * 1.0], .05), SK.D), paint(box(.62, .10, .26, 0, 0, 0).rotateY(-a).translate(x - Math.cos(a) * 1.15, y + 4.72, z - Math.sin(a) * 1.15), SK.G));
+    n.push(paint(box(.52, .03, .19, 0, 0, 0).rotateY(-a).translate(x - Math.cos(a) * 1.15, y + 4.66, z - Math.sin(a) * 1.15), [3.0, 1.9, .85]));
     walls.push(boxWall(x, z, .5, .5));
   }
   meshPair(group, h, n, [.03, .04, .06], .8, 0);
@@ -295,11 +325,11 @@ function buildTown(planet) {
     ground: townGround, passable: townPassable, spawn: new V3(7, 0, 9), yaw: .65, goal: () => quest.on ? (quest.done.every(Boolean) ? 'Retournez voir le colon' : `Relancez les balises (${quest.done.filter(Boolean).length}/3)`) : 'Explorez les environs'
   });
   walls.push(boxWall(0, 0, 8.4, 9.6, PAD_Y + 2.2));
-  spots.push({ p: new V3(0, 0, 0), r: 9, label: 'REMONTER À BORD', marker: { label: 'Votre vaisseau', color: '#4dffa6', lift: 20 }, fn: () => exitFoot() });
+  spots.push({ p: new V3(0, 0, 0), r: 9, label: 'Remonter à bord', marker: { label: 'Votre vaisseau', color: '#4dffa6', lift: 20 }, fn: () => exitFoot() });
   /* le marchand */
   const good = PLANET_GOOD[planet.id], price = Math.round(GOODS[good].base * .55);
   let stock = 10;
-  spots.push({ p: new V3(stall[0], 0, stall[1] + 2.2), r: 3.6, get label() { return stock > 0 ? `ACHETER · ${GOODS[good].name.split(' ')[0].toUpperCase()} ${fmt(price)} CR` : 'ÉTAL VIDE'; }, marker: { label: 'Marchand', color: '#ffd070' },
+  spots.push({ p: new V3(stall[0], 0, stall[1] + 2.2), r: 3.6, get label() { return stock > 0 ? `Acheter · ${GOODS[good].name.split(' ')[0]} ${fmt(price)} CR` : 'Étal vide'; }, marker: { label: 'Marchand', color: '#ffd070' },
     fn: () => {
       if (stock <= 0) return toast('Revenez plus tard : l’étal est vide');
       if (G.credits < price) { Sound.fx.deny(); return toast('Pas assez de crédits'); }
@@ -313,14 +343,14 @@ function buildTown(planet) {
     const a = i / 3 * TAU + rnd() * 1.4 + .4;
     let p = gas ? null : findLand(rnd, 75, 190);
     p ||= new V3(Math.cos(a) * 26, gy(Math.cos(a) * 26, Math.sin(a) * 26), Math.sin(a) * 26);
-    const g = new THREE.Group(), bh = [paint(bar([0, 0, 0], [0, 3.4, 0], .2), C.H2), paint(box(1.4, .5, 1.4, 0, .2, 0), C.H1), paint(bar([-.8, 2.6, 0], [.8, 2.6, 0], .07), C.H3)];
+    const g = new THREE.Group(), bh = [paint(tubeY([[.75, 0], [.70, .35], [.30, .5], [.14, .7], [.10, 3.3], [.24, 3.4], [.26, 3.5]], 0, 0, 0, 18), SK.G), paint(tubeY([[.16, 1.2], [.2, 1.22], [.2, 1.6], [.16, 1.62]], 0, 0, 0, 18), SK.O), paint(bar([-.8, 2.6, 0], [.8, 2.6, 0], .035), SK.D), paint(box(.4, .55, .3, 0, .95, .22), SK.D)];
     meshPair(g, bh, [paint(ball(.12, -.85, 2.6, 0), C.CY), paint(ball(.12, .85, 2.6, 0), C.CY)]);
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(.45, 12, 10), new THREE.MeshBasicMaterial());
+    const lamp = new THREE.Mesh(new THREE.CapsuleGeometry(.20, .22, 6, 16), new THREE.MeshBasicMaterial());
     lamp.position.y = 3.8; g.add(lamp);
     g.position.copy(p); group.add(g);
     const color = () => lamp.material.color.setRGB(...(quest.done[i] ? [.2, 2.4, 1] : [2.8, .2, .15]));
     color();
-    spots.push({ p, r: 3.4, label: 'RELANCER LA BALISE', visible: () => quest.on && !quest.done[i], marker: { label: 'Balise', color: '#ff6a2a', edge: true, lift: 5 },
+    spots.push({ p, r: 3.4, label: 'Relancer la balise', visible: () => quest.on && !quest.done[i], marker: { label: 'Balise', color: '#ff6a2a', edge: true, lift: 5 },
       fn: () => { quest.done[i] = true; color(); Sound.fx.scan(); sparkAt(tmp.copy(p).add(tmp2.set(0, 3.8, 0)), .2, 1, .5, 14, 10); toast(`Balise relancée (${quest.done.filter(Boolean).length}/3)`); saveGame(); } });
     return p;
   });
@@ -352,7 +382,7 @@ function buildTown(planet) {
       beam.visible = !G.zones[key];
       walls.push(boxWall(p.x, p.z, kind === 'ruine' ? 3.4 : 2.6, kind === 'ruine' ? 3.4 : 2.6, p.y + 2));
       const label = { gisement: 'Gisement', sonde: 'Sonde écrasée', ruine: 'Ruines', caisse: 'Cache' }[kind];
-      spots.push({ p, r: 7.5, label: { gisement: 'EXTRAIRE LE MINERAI', sonde: 'FOUILLER LA SONDE', ruine: 'DÉCHIFFRER LES RUINES', caisse: 'OUVRIR LA CACHE' }[kind], visible: () => !G.zones[key],
+      spots.push({ p, r: 7.5, label: { gisement: 'Extraire le minerai', sonde: 'Fouiller la sonde', ruine: 'Déchiffrer les ruines', caisse: 'Ouvrir la cache' }[kind], visible: () => !G.zones[key],
         marker: { label, color: { gisement: '#ffb23e', sonde: '#27f3ff', ruine: '#b88cff', caisse: '#4dffa6' }[kind], lift: 7 },
         fn: () => {
           if (kind === 'gisement') {
@@ -371,7 +401,7 @@ function buildTown(planet) {
     rover.model ||= roverModel();
     if (rover.model.group.parent !== group) group.add(rover.model.group);
     rover.p.set(31, gy(31, -10), -10); rover.heading = -1.2; rover.speed = 0;
-    spots.push({ p: rover.p, r: 4.6, label: 'MONTER DANS LE ROVER', marker: { label: 'Rover', color: '#9fd8ff', lift: 5 }, fn: enterRover });
+    spots.push({ p: rover.p, r: 4.6, label: 'Monter dans le rover', marker: { label: 'Rover', color: '#9fd8ff', lift: 5 }, fn: enterRover });
   }
   let burn = 0;
   place.tick = dt => {
@@ -412,19 +442,29 @@ const WRECKS = [
 ];
 function wreckExterior(w) {
   const g = new THREE.Group(), h = [], n = [], r = seeded(w.seed * 31);
-  const sec = list => loft(list.map(([z, wd, ht]) => ({ z, w: wd, h: ht, y: 0 })));
-  h.push(paint(sec([[-170, 4, 4], [-115, 22, 15], [-40, 26, 18], [12, 15, 11]]), C.H1));
-  h.push(paint(sec([[48, 12, 10], [78, 30, 21], [142, 34, 23], [160, 22, 15]]).translate(18, -12, 0), C.H2));
-  for (let i = 0; i < 8; i++) { const z = 14 + i * 4.6, k = 1 - Math.abs(i - 4) * .06; h.push(paint(new THREE.TorusGeometry(14 * k, 1.1, 5, 20, TAU * (.55 + r() * .4)).rotateZ(r() * 6).translate(i * 2.2, -i * 1.4, z), C.H3)); }
-  for (let i = 0; i < 130; i++) {
-    const z = -125 + r() * 280;
-    if (z > 8 && z < 52) continue;
-    const a = r() * TAU, rad = z < 20 ? 17 : 24, off = z > 40 ? [18, -12] : [0, 0];
-    h.push(paint(box(2 + r() * 8, 1 + r() * 4, 3 + r() * 14, off[0] + Math.cos(a) * rad, off[1] + Math.sin(a) * rad * .7, z, a + Math.PI / 2), r() < .5 ? C.H3 : C.HR));
-    if (i % 3 === 0) n.push(paint(box(.6, .6, 2 + r() * 5, off[0] + Math.cos(a) * (rad + 2.2), off[1] + Math.sin(a) * (rad + 2.2) * .7, z), r() < .6 ? dim(w.tint, .7) : dim(C.OR, .5)));
+  const sec = (list, k = 3) => loft(list.map(([z, wd, ht]) => ({ z, w: wd, h: ht, y: 0 })), k), aft = [18, -12];
+  const A = [.17, .18, .20], B = [.115, .12, .135], RUST = [.17, .085, .05];
+  h.push(paint(sec([[-172, 2.5, 2], [-160, 9, 6.5], [-118, 21, 14], [-60, 26, 18], [-20, 25, 17], [6, 21, 14]]), A));
+  h.push(paint(sec([[52, 22, 15], [80, 30, 21], [140, 33, 23], [158, 25, 17]]).translate(...aft, 0), A));
+  /* carène, dorsale et bandeaux : lignes fortes qui se lisent de loin */
+  h.push(paint(sec([[-140, 3, 3], [-90, 7, 5], [-10, 8, 6]], 2).translate(0, -16, 0), B), paint(sec([[-104, 5, 3], [-80, 9, 7], [-52, 10, 9], [-30, 7, 6]], 2).translate(0, 18, 0), B), paint(sec([[70, 6, 5], [92, 12, 10], [136, 11, 9], [146, 7, 6]], 2).translate(aft[0], aft[1] + 22, 0), B));
+  for (const [z, wd, ht, off] of [[-118, 21.6, 14.6, [0, 0]], [-88, 24.4, 16.7, [0, 0]], [-60, 26.7, 18.6, [0, 0]], [-20, 25.7, 17.6, [0, 0]], [82, 30.9, 21.7, aft], [112, 32.4, 22.7, aft], [140, 33.8, 23.7, aft]]) h.push(paint(sec([[z - 1.4, wd * .985, ht * .985], [z - 1, wd, ht], [z + 1, wd, ht], [z + 1.4, wd * .985, ht * .985]], 1).translate(...off, 0), w.id === 'argo' ? RUST : B));
+  /* la cassure : membrures tordues, planchers sectionnés, câbles */
+  for (let i = 0; i < 13; i++) { const k = i / 12, z = lerp(8, 50, k), x = aft[0] * k + (r() - .5) * 3, y = aft[1] * k + (r() - .5) * 2, R = lerp(1, 1.12, k); h.push(paint(new THREE.TorusGeometry(1, .035, 7, 30, TAU * (.45 + r() * .45)).rotateZ(r() * 6).scale(20 * R, 14 * R, 14).rotateY((r() - .5) * .18).translate(x, y, z), B)); }
+  for (let i = 0; i < 7; i++) { const y = -9 + i * 3; h.push(paint(box(26 + r() * 8, .5, 12 + r() * 12, 2, y, 9 + r() * 5), B)); h.push(paint(box(28 + r() * 8, .5, 10 + r() * 12, aft[0], y + aft[1], 48 - r() * 5), B)); }
+  for (let i = 0; i < 16; i++) { const t = r() * TAU, x = Math.cos(t) * 17, y = Math.sin(t) * 11; let p = [x, y, 6]; for (let k = 1; k < 5; k++) { const q = [x + (r() - .5) * 9 * k * .5, y - k * 1.2 + (r() - .5) * 3, 6 + k * (3 + r() * 4)]; h.push(paint(bar(p, q, .22 + r() * .25), B)); p = q; } }
+  for (let i = 0; i < 46; i++) { const k = 1.5 + r() * 5; h.push(paint(plate([[-k, -k * .5], [k * .6, -k * .7], [k, k * .35], [-k * .35, k * .8]], .3, 0, .06).rotateX(r() * 6).rotateY(r() * 6).translate(9 + (r() - .5) * 70, -6 + (r() - .5) * 52, 28 + (r() - .5) * 52), r() < .4 ? RUST : A)); }
+  /* bordés : machinerie, hublots pour la plupart éteints */
+  for (const s of [-1, 1]) {
+    for (const [z, len, x, hh, off] of [[-92, 44, 23.4, 9, [0, 0]], [-40, 42, 26, 11, [0, 0]], [96, 46, 31, 13, aft], [134, 30, 33, 14, aft]]) greebleFace(h, -len / 2, len / 2, -hh, hh * .4, 80, w.seed + Math.round(z) + s * 7, mtx(off[0] + s * x * .97, off[1], z, 0, s * Math.PI / 2, 0), 2.8);
+    for (const [z0, z1, x, y, off] of [[-112, -24, 25.4, 6, [0, 0]], [74, 144, 32.2, 8, aft]]) for (let z = z0; z < z1; z += 2.6) for (const row of [0, 2.2]) {
+      const q = r(); n.push(paint(box(.3, .7, 1.2, off[0] + s * (x - Math.abs(z - (z0 + z1) / 2) * .02), off[1] + y + row, z), q < .08 ? SK.warm.map(v => v * .8) : q < .13 ? dim(w.tint, .7) : [.008, .010, .014]));
+    }
   }
-  for (const [x, y, z, len] of [[0, 18, -70, 46], [0, 15, -30, 28], [18, 8, 105, 52], [-22, 0, -50, 30], [40, -14, 100, 34]]) { h.push(paint(bar([x, y, z], [x * 1.5, y + len * .7, z + 8], 2.6), C.H2)); n.push(paint(ball(1.3, x * 1.5, y + len * .7 + 1.5, z + 8), C.RD)); }
-  meshPair(g, h, n, [.25, .35, .8], .08, .25);
+  for (const [x, y, z, len] of [[0, 24, -66, 46], [0, 22, -44, 28], [aft[0], 20, 105, 52], [aft[0] + 5, 18, 128, 30]]) { putPart(h, n, mastPart(len, 3 + z), mtx(x, y - 2, z, .06, 0, .05 * Math.sign(x + .1))); }
+  putPart(h, n, dishPart(9), mtx(-9, 25, -78, -.7, .4, .5)); putPart(h, n, radiatorPart(26, 34, [.06, .012, .004]), mtx(aft[0] + 40, aft[1] + 6, 104, 0, .3, .12));
+  for (const [x, y, k] of [[-13, 0, 1], [13, 0, 1], [0, 9, .8], [0, -10, .8]]) h.push(paint(tube([[6, 154], [7, 158], [11, 172], [10.4, 172.2], [6.2, 159], [.1, 157]].map(([a, z]) => [a * k, z]), aft[0] + x, aft[1] + y, 0, 30), B));
+  meshPair(g, h, n, [.05, .07, .14], .08, .02);
   if (w.small) g.scale.setScalar(.01);
   g.position.copy(w.pos);
   g.rotation.set(r() * .5 - .25, r() * 6, r() * .5 - .25);
@@ -541,14 +581,14 @@ function buildWreckDeck(w) {
   n.length = 0;
   const lock = new THREE.Mesh(new THREE.TorusGeometry(2.6, .14, 8, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color(.2, 2.2, 1) }));
   lock.position.set(cx(mid), 2.8, S / 2 - .6); group.add(lock);
-  spots.push({ p: new V3(cx(mid), 0, 3.6), r: 3.4, label: 'REGAGNER LE VAISSEAU', marker: { label: 'Sas', color: '#4dffa6', lift: 4 }, fn: () => exitFoot() });
+  spots.push({ p: new V3(cx(mid), 0, 3.6), r: 3.4, label: 'Regagner le vaisseau', marker: { label: 'Sas', color: '#4dffa6', lift: 4 }, fn: () => exitFoot() });
   /* caisses */
   for (let c = 0; c < (w.small ? 2 : 5); c++) {
     const [i, j] = takeCell(), p = new V3(cx(i) + (rnd() - .5) * 5, 0, cz(j) + (rnd() - .5) * 5), k = `w-${w.id}-c${c}`;
     const box3 = crateModel(); box3.scale.setScalar(1.5); box3.position.set(p.x, .8, p.z); group.add(box3);
     box3.visible = !G.zones[k];
     walls.push({ ...boxWall(p.x, p.z, 1.6, 1.6, 1.4), thin: true });
-    spots.push({ p, r: 2.8, label: 'OUVRIR LA CAISSE', visible: () => !G.zones[k], marker: { label: 'Caisse', color: '#ffd070', lift: 2.4 },
+    spots.push({ p, r: 2.8, label: 'Ouvrir la caisse', visible: () => !G.zones[k], marker: { label: 'Caisse', color: '#ffd070', lift: 2.4 },
       fn: () => {
         G.zones[k] = true; box3.visible = false;
         if (Math.random() < .35) { const kinds = Object.keys(MODULES); takeModule({ t: kinds[Math.floor(Math.random() * kinds.length)], r: w.level > 1 ? 2 : 1 }); Sound.fx.loot(2); }
@@ -562,7 +602,7 @@ function buildWreckDeck(w) {
     const tab = new THREE.Mesh(new THREE.BoxGeometry(.9, .6, .08), new THREE.MeshBasicMaterial({ color: new THREE.Color(1, .5, 2.4) }));
     tab.position.set(p.x, 1.3, p.z); group.add(tab);
     place.tablets ||= []; place.tablets.push(tab);
-    spots.push({ p, r: 2.8, label: 'LIRE LE JOURNAL', marker: { label: 'Journal', color: '#b88cff', lift: 2.4 }, fn: () => { if (comms.cur) return skipLine(); G.zones[`w-${w.id}-l${l}`] = true; Sound.fx.radio(); say(lines.map(t => ['echo', t])); } });
+    spots.push({ p, r: 2.8, label: 'Lire le journal', marker: { label: 'Journal', color: '#b88cff', lift: 2.4 }, fn: () => { if (comms.cur) return skipLine(); G.zones[`w-${w.id}-l${l}`] = true; Sound.fx.radio(); say(lines.map(t => ['echo', t])); } });
   });
   /* câbles sous tension */
   const cables = [];
@@ -579,14 +619,15 @@ function buildWreckDeck(w) {
   for (let s = 0; s < (w.small ? 3 : 4 + w.level * 2) && deep.length; s++) { const [i, j] = deep[Math.floor(rnd() * deep.length)]; sentry(place, cx(i) + (rnd() - .5) * 5, cz(j) + (rnd() - .5) * 5, w.level); }
   /* le cœur */
   const core = new THREE.Group(), cp = new V3(cx(far[0]), 0, cz(far[1]));
-  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(.9, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(...dim(w.tint, .8)) }));
-  const ringA = new THREE.Mesh(new THREE.TorusGeometry(1.7, .06, 6, 40), gem.material), ringB = ringA.clone();
+  const gem = new THREE.Mesh(new THREE.IcosahedronGeometry(.85, 5), energyMaterial(w.tint, w.tint.map(v => v * .35 + .1)));
+  const cage = new THREE.MeshStandardMaterial({ color: 0x30343c, metalness: .8, roughness: .35 });
+  const ringA = new THREE.Mesh(new THREE.TorusGeometry(1.55, .09, 10, 60), cage), ringB = new THREE.Mesh(new THREE.TorusGeometry(1.80, .06, 10, 60), cage);
   core.add(gem, ringA, ringB); core.position.set(cp.x, 2.6, cp.z); group.add(core);
   core.visible = !G.zones['core-' + w.id];
-  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2, .8, 8), new THREE.MeshStandardMaterial({ color: 0x2a2f42, metalness: .8, roughness: .35 }));
+  const plinth = new THREE.Mesh(tubeY([[2.1, -.4], [2.0, -.2], [1.7, -.15], [1.55, .25], [1.35, .4], [.02, .4]], 0, 0, 0, 32), new THREE.MeshStandardMaterial({ color: 0x2a2f42, metalness: .8, roughness: .35 }));
   plinth.position.set(cp.x, .4, cp.z); group.add(plinth);
   walls.push({ ...boxWall(cp.x, cp.z, 3, 3, .9), thin: true });
-  spots.push({ p: cp, r: 3.8, label: 'RÉCUPÉRER LE CŒUR', visible: () => !G.zones['core-' + w.id], marker: { label: 'Signal', color: '#8fd8ff', lift: 4 },
+  spots.push({ p: cp, r: 3.8, label: 'Récupérer le cœur', visible: () => !G.zones['core-' + w.id], marker: { label: 'Signal', color: '#8fd8ff', lift: 4 },
     fn: () => {
       G.zones['core-' + w.id] = true; core.visible = false;
       const pay = Math.round(w.reward * rewardK());
@@ -607,7 +648,7 @@ function buildWreckDeck(w) {
       if (live && Math.random() < dt * 14) sparks.spawn(c.x, H - 3.7, c.z, rand(-3, 3), rand(-7, -1), rand(-3, 3), rand(.2, .5), rand(.2, .5), .5, .8, 1, 2);
       if (live && zap <= 0 && Math.hypot(foot.p.x - c.x, foot.p.z - c.z) < 1.4 && foot.p.y < 2.6) { zap = .7; hurtHero(12); toast('Câble sous tension !'); }
     }
-    core.rotation.y = worldTime; ringA.rotation.x = worldTime * 1.4; ringB.rotation.z = worldTime * 1.1;
+    core.rotation.y = worldTime; ringA.rotation.x = worldTime * 1.4; ringB.rotation.z = worldTime * 1.1; gem.material.uniforms.uT.value = worldTime;
     for (const t of place.tablets || []) { t.rotation.y = worldTime * 1.3; t.position.y = 1.3 + Math.sin(worldTime * 2) * .12; }
   };
   place.exit = () => { deck.remove(group); disposeGroup(group); player.invuln = 2; };
@@ -625,7 +666,7 @@ ACTIONS.push(() => {
   for (const w of WRECKS) {
     if (w.pos.distanceTo(player.pos) > (w.small ? 95 : 360)) continue;
     if (enemies.some(e => !e.passive && e.p.distanceTo(player.pos) < 420) || mines.some(m => m.alive && m.p.distanceTo(player.pos) < 90)) return null;
-    return [`EXPLORER · ${w.name.toUpperCase()}`, () => enterWreck(w)];
+    return [`Explorer · ${w.name}`, () => enterWreck(w)];
   }
   return null;
 });

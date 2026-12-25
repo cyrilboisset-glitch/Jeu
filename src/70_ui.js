@@ -1,14 +1,4 @@
-/* ============================================================ Communications : portraits néon et sous-titres */
-const PORTRAITS = {
-  echo: '<path d="M26 4 45 15v22L26 48 7 37V15z"/><circle cx="26" cy="26" r="13" opacity=".5"/><path d="M11 26h6l3-7 4 15 4-19 4 15 3-4h6"/>',
-  mara: '<path d="M16 23c0-9 4-13 10-13s10 4 10 13c0 10-5 16-10 16s-10-6-10-16z"/><path d="M13 30C9 14 17 5 27 5s16 9 12 25M17 19c6 1 12-2 15-6"/><path d="M20 24h4M29 24h4M23 33c2 1.4 4 1.4 6 0M7 48c2-7 8-9 13-10M45 48c-2-7-8-9-13-10"/>',
-  korda: '<path d="M17 20c1-7 5-10 9-10s9 3 9 10c0 11-4 19-9 19s-9-8-9-19z"/><circle cx="21" cy="23" r="4"/><circle cx="31" cy="23" r="4"/><path d="M25 23h2M23 33h6M21 37c2 5 8 5 10 0M10 48C7 22 14 5 26 5s19 17 16 43"/>',
-  rook: '<path d="M15 22c0-7 5-10 11-10s11 3 11 10c0 11-6 18-11 18s-11-7-11-18z"/><path d="M22 12 24 3l3 7 3-8 2 11M15 18l22 8"/><path d="M28 23l7 2-1 5-6-1z" fill="currentColor"/><path d="M19 23h4M22 33l4-1 5 1M18 40l-9 8M34 40l9 8M33 31l3 3"/>',
-  halden: '<path d="M17 19c0-7 4-10 9-10s9 3 9 10c0 11-4 18-9 18s-9-7-9-18z"/><path d="M17 17c3-10 17-12 19 1-6-6-13-3-19-1zM20 23l5 1M32 23l-5 1M23 32h6"/><path d="M13 48 16 33l10 9 10-9 3 15M26 42v6"/>',
-  sacha: '<path d="M16 22c0-8 4-12 10-12s10 4 10 12c0 10-5 17-10 17s-10-7-10-17z"/><path d="M36 14c9 3 8 18 3 24 1-8-1-13-4-16M16 20c8 1 13-3 16-8"/><path d="M14 24c-4-2-4 8 1 7M15 31c1 4 5 5 8 4M20 23h4M29 23h4M23 32c2 1.6 4 1.6 6 0M9 48c2-6 8-8 12-9M43 48c-2-6-8-8-12-9"/>'
-};
-const portrait = who => `<svg viewBox="0 0 52 52" fill="none" stroke="${CHARS[who].color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="color:${CHARS[who].color};filter:drop-shadow(0 0 3px ${CHARS[who].color})">${PORTRAITS[who] || EXTRA_PORTRAITS[who] || face('')}</svg>`;
-
+/* ============================================================ Communications : portraits et sous-titres */
 const comms = { queue: [], cur: null, shown: 0, wait: 0, last: 0 };
 function say(lines) { if (lines) for (const [who, text] of lines) comms.queue.push({ who, text: T(text) }); }
 /* les meilleures voix françaises de l'appareil, une par personnage quand il y en a assez */
@@ -195,12 +185,12 @@ function drawMarkers() {
       if (boss.active && boss.phase === 'fight') for (const p of boss.parts) if (p.alive && !(p.core && boss.shielded))
         mark(p.p, 'enemy', '', '#ff2fc4', true, false, p.hp / p.max);
       for (const c of crates) if (c.alive) mark(c.p, 'loot', c.item.power ? POWERS[c.item.power].name : MODULES[c.item.t].name, c.item.color || RARITIES[c.item.r].color, !!c.item.power || c.item.r > 1);
-      if (capsule.log) mark(capsule.group.position, 'loot', 'JOURNAL', '#b88cff', true);
+      if (capsule.log) mark(capsule.group.position, 'loot', 'Journal', '#b88cff', true);
       if (env === 'space' && !boss.active && !enemies.length && !G.arena) {
         const busy = [...taskMarks(RT.story), ...taskMarks(RT.contract)];
         const free = p => !busy.some(b => b.p.distanceTo(p) < 1500);
         for (const s of activeStations()) if (!impair.radar && systemAt(s.pos) === here() && free(s.pos) && s.pos.distanceTo(player.pos) > 250) mark(s.pos, 'place', s.def.name, '#27f3ff', false);
-        for (const pl of PLANETS) if (!impair.radar && systemAt(pl.pos) === here() && free(pl.pos) && pl.pos.distanceTo(player.pos) > pl.R * 2.2) mark(pl.pos, 'place', pl.name, '#8fb6c8', false);
+        for (const pl of PLANETS) if (!impair.radar && systemAt(pl.pos) === here() && free(pl.pos) && pl.pos.distanceTo(player.pos) > pl.R * 2.2) mark(pl.pos, 'place', pl.name, '#cfe2ec', false);
       }
       if (env === 'surface' && player.pos.distanceTo(padPoint) > 120 && !taskMarks(RT.story).length && !taskMarks(RT.contract).length)
         mark(padPoint, 'obj', planetHere.site, '#27f3ff', true);
@@ -228,14 +218,25 @@ function drawMarkers() {
 }
 
 const radarCtx = $('radar').getContext('2d'), radarQ = new Quat(), radarV = new V3();
+let radarGlass = null;
 function drawRadar() {
   const g = radarCtx, R = 118, range = 1100;
   g.clearRect(0, 0, 256, 256);
   g.save(); g.translate(128, 128);
-  g.fillStyle = 'rgba(2,14,28,.55)'; g.beginPath(); g.arc(0, 0, R, 0, TAU); g.fill();
-  g.strokeStyle = 'rgba(39,243,255,.35)'; g.lineWidth = 2;
-  for (const k of [1, .55]) { g.beginPath(); g.arc(0, 0, R * k, 0, TAU); g.stroke(); }
-  g.beginPath(); g.moveTo(0, 0); g.lineTo(-R * .7, -R * .72); g.moveTo(0, 0); g.lineTo(R * .7, -R * .72); g.globalAlpha = .35; g.stroke(); g.globalAlpha = 1;
+  radarGlass ||= (() => {                                 // verre bombé, dessiné une seule fois
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const k = c.getContext('2d'); k.translate(128, 128);
+    let f = k.createRadialGradient(0, -30, 10, 0, 0, R); f.addColorStop(0, 'rgba(26,42,56,.62)'); f.addColorStop(.75, 'rgba(10,17,25,.62)'); f.addColorStop(1, 'rgba(5,9,14,.78)');
+    k.fillStyle = f; k.beginPath(); k.arc(0, 0, R, 0, TAU); k.fill();
+    f = k.createLinearGradient(0, -R, 0, 0); f.addColorStop(0, 'rgba(120,225,255,.26)'); f.addColorStop(1, 'rgba(120,225,255,0)');
+    k.fillStyle = f; k.beginPath(); k.moveTo(0, 0); k.arc(0, 0, R, -Math.PI / 2 - .78, -Math.PI / 2 + .78); k.fill();
+    k.lineWidth = 1.5; k.strokeStyle = 'rgba(190,225,240,.17)';
+    for (const q of [.33, .66]) { k.beginPath(); k.arc(0, 0, R * q, 0, TAU); k.stroke(); }
+    k.lineWidth = 2; k.strokeStyle = 'rgba(200,232,245,.42)'; k.beginPath(); k.arc(0, 0, R, 0, TAU); k.stroke();
+    for (let i = 0; i < 36; i++) { const a = i / 36 * TAU, q = i % 9 ? 5 : 11; k.beginPath(); k.moveTo(Math.sin(a) * (R - q), -Math.cos(a) * (R - q)); k.lineTo(Math.sin(a) * (R - 1), -Math.cos(a) * (R - 1)); k.stroke(); }
+    return c;
+  })();
+  g.drawImage(radarGlass, -128, -128);
   radarQ.copy(player.q).invert();
   if (impair.radar) {                                     // capteurs aveugles : de la neige, et rien d'autre
     g.fillStyle = 'rgba(160,220,255,.5)';
@@ -249,12 +250,12 @@ function drawRadar() {
     if (l > R - 6) { if (!clampEdge) return; x *= (R - 6) / l; y *= (R - 6) / l; }
     const h = clamp(-radarV.y / range * R * .6, -26, 26);
     g.fillStyle = g.strokeStyle = color;
-    if (Math.abs(h) > 3) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + h); g.stroke(); }
-    g.fillRect(x - size / 2, y + h - size / 2, size, size);
+    if (Math.abs(h) > 3) { g.globalAlpha = .55; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + h); g.stroke(); g.globalAlpha = 1; }
+    g.beginPath(); g.arc(x, y + h, size * .5, 0, TAU); g.fill();
   };
   if (env === 'space') {
     for (const r of rocks) if (r.ore !== 'plain') dot(r.p, r.ore === 'cristal' ? '#40d8ff' : '#a8641c', 5);
-    for (const s of activeStations()) dot(s.pos, '#27f3ff', 12);
+    for (const s of activeStations()) dot(s.pos, '#7ff3ff', 12);
     for (const m of mines) dot(m.p, '#ffc040', 6);
   } else dot(padPoint, '#27f3ff', 12, true);
   for (const it of items) dot(it.p, '#4dffa6', 10, true);
@@ -262,7 +263,7 @@ function drawRadar() {
   if (ally) dot(ally.p, '#4dffa6', 13, true);
   for (const e of enemies) dot(e.p, '#ff3a5e', e.type === 'bomber' ? 13 : 9, true);
   if (boss.active) for (const p of boss.parts) if (p.alive) dot(p.p, '#ff2fc4', 14, true);
-  g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, -10); g.lineTo(7, 8); g.lineTo(-7, 8); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 8); g.lineTo(0, 4); g.lineTo(-8, 8); g.fill();
   g.restore();
 }
 
@@ -280,12 +281,12 @@ function setAction(label, fn) {
 }
 function doAction() { if (actionFn) { Sound.fx.ui(); actionFn(); } }
 function placeName() {
-  if (env === 'surface') return `${planetHere.site} · ${planetHere.name}`.toUpperCase();
-  for (const z of ZONES) if (z.pos.distanceTo(player.pos) < z.r) return z.name.toUpperCase();
-  for (const s of activeStations()) if (s.pos.distanceTo(player.pos) < 900) return s.def.name.toUpperCase();
-  for (const p of PLANETS) if (p.pos.distanceTo(player.pos) < p.R * 3.2) return ('Orbite de ' + p.name).toUpperCase();
-  if (Math.abs(Math.hypot(player.pos.x, player.pos.z) - BELT.r) < 900) return 'LA CEINTURE';
-  return here() ? 'ESPACE PROFOND · NADIR' : 'ESPACE PROFOND';
+  if (env === 'surface') return `${planetHere.site} · ${planetHere.name}`;
+  for (const z of ZONES) if (z.pos.distanceTo(player.pos) < z.r) return z.name;
+  for (const s of activeStations()) if (s.pos.distanceTo(player.pos) < 900) return s.def.name;
+  for (const p of PLANETS) if (p.pos.distanceTo(player.pos) < p.R * 3.2) return 'Orbite de ' + p.name;
+  if (Math.abs(Math.hypot(player.pos.x, player.pos.z) - BELT.r) < 900) return 'La Ceinture';
+  return here() ? 'Espace profond · Nadir' : 'Espace profond';
 }
 let hudSlow = 0;
 function updateHud(dt) {
@@ -304,14 +305,14 @@ function updateHud(dt) {
   gauge('boostfill', player.boost / ST.boost);
   $('bl').classList.toggle('low', player.hull < ST.hull * .3);
   $('thrfill').style.transform = `scaleY(${player.throttle})`;
-  const state = player.cruise === 'on' ? 'CROISIÈRE' : player.boosting ? 'BOOST' : 'M/S';
+  const state = player.cruise === 'on' ? 'Croisière' : player.boosting ? 'Boost' : 'm/s';
   setText('speed', `${fmt(player.speed)}<small>${state}</small>`);
   $('bossbox').classList.toggle('hidden', !boss.active);
   if (boss.active) { setText('bossname', boss.name); gauge('bossfill', bossHealth()); }
   const scan = RT.story?.task.type === 'scan' && RT.story.progress != null ? RT.story.progress : null;
   $('allybox').classList.toggle('hidden', !ally && scan === null);
   if (ally) { setText('allyname', ally.name); gauge('allyfill', ally.hp / ally.max); }
-  else if (scan !== null) { setText('allyname', 'RELEVÉ EN COURS'); gauge('allyfill', scan); }
+  else if (scan !== null) { setText('allyname', 'Relevé en cours'); gauge('allyfill', scan); }
   const rt = RT.contract, time = rt?.entered ? TASKS[rt.task.type].timer?.(rt) : null;
   $('timer').classList.toggle('hidden', time == null);
   if (time != null) setText('timer', dec(time, 1) + ' s');
@@ -324,10 +325,10 @@ function updateHud(dt) {
   setText('hullnum', String(Math.ceil(player.hull)));
   const goods = Object.entries(G.cargo).map(([k, n]) => `${GOODS[k].name.split(' ')[0]} ${n}`);
   if (G.contract?.hold?.n) goods.push(`contrat ${G.contract.hold.n}`);
-  setText('cargo', `SOUTE ${cargoUsed()}/${ST.cargo}${goods.length ? ' · ' + goods.join(' · ') : ''}`);
+  setText('cargo', `Soute ${cargoUsed()}/${ST.cargo}${goods.length ? ' · ' + goods.join(' · ') : ''}`);
   setText('place', placeName());
-  setText('btnmissile', ST.missiles ? `MISSILE ${player.missiles}` : 'MISSILE');
-  setText('btnweapon', G.weapon === 'eclateur' ? 'ÉCLAT.' : G.weapon === 'ions' ? 'IONS' : weaponDef().short || 'LASER');
+  setText('btnmissile', ST.missiles ? `Missile ${player.missiles}` : 'Missile');
+  setText('btnweapon', G.weapon === 'eclateur' ? 'Éclateur' : G.weapon === 'ions' ? 'Ions' : weaponDef().short || 'Laser');
   $('btnpilot').classList.toggle('alert', G.points > 0 && !G.arena);
   $('btnpilot').classList.toggle('hidden', !!G.arena);
   $('mapbtn').classList.toggle('hidden', !!G.arena);
@@ -352,16 +353,16 @@ const repairCost = () => Math.ceil((ST.hull - player.hull) * 2);
 function missionsHtml() {
   let html = '';
   const c = chapter();
-  if (c && G.active) html += `<div class="card story-card"><h3>Chapitre ${G.story + 1} · ${c.title}<em>${fmt(c.reward)} CR</em></h3><p>${esc(taskText('story'))}</p><div class="foot"><span>HISTOIRE EN COURS</span>${btn('track', 'Suivre', 'story', G.track === 'story')}</div></div>`;
-  else if (c) html += `<div class="card story-card"><h3>Chapitre ${G.story + 1} · ${c.title}<em>${fmt(c.reward)} CR</em></h3><p><b style="color:${CHARS[c.giver].color}">${CHARS[c.giver].name.split(' — ')[0]} :</b> ${esc(c.brief)}</p><div class="foot"><span>HISTOIRE</span>${btn('story', 'Accepter la mission')}</div></div>`;
+  if (c && G.active) html += `<div class="card story-card"><h3>Chapitre ${G.story + 1} · ${c.title}<em>${fmt(c.reward)} CR</em></h3><p>${esc(taskText('story'))}</p><div class="foot"><span>Histoire en cours</span>${btn('track', 'Suivre', 'story', G.track === 'story')}</div></div>`;
+  else if (c) html += `<div class="card story-card"><h3>Chapitre ${G.story + 1} · ${c.title}<em>${fmt(c.reward)} CR</em></h3><p><b style="color:${CHARS[c.giver].color}">${CHARS[c.giver].name.split(' — ')[0]} :</b> ${esc(c.brief)}</p><div class="foot"><span>Histoire</span>${btn('story', 'Accepter la mission')}</div></div>`;
   else html += '<div class="card story-card"><h3>L’héritage de Sacha : terminé</h3><p>L’histoire est finie. Le système reste ouvert : contrats, commerce, vaisseaux et améliorations.</p></div>';
   if (G.contract) {
     const k = G.contract;
-    html += `<div class="card active-card"><h3>${esc(k.title)}<em>${fmt(k.reward)} CR</em></h3><p>${esc(taskText('contract'))}</p><div class="foot"><span>CONTRAT EN COURS</span><span>${btn('track', 'Suivre', 'contract', G.track === 'contract')} ${btn('abandon', 'Abandonner')}</span></div></div>`;
+    html += `<div class="card active-card"><h3>${esc(k.title)}<em>${fmt(k.reward)} CR</em></h3><p>${esc(taskText('contract'))}</p><div class="foot"><span>Contrat en cours</span><span>${btn('track', 'Suivre', 'contract', G.track === 'contract')} ${btn('abandon', 'Abandonner')}</span></div></div>`;
   } else {
-    html += '<div class="label">CONTRATS DISPONIBLES</div>';
+    html += '<div class="label">Contrats disponibles</div>';
     contractOffers(dockedAt).forEach((o, i) => {
-      html += `<div class="card"><h3>${esc(o.title)}<em>${fmt(o.reward)} CR</em></h3><p>${esc(o.desc)}</p><div class="foot"><span>${o.kind === 'livraison' ? o.n + ' PLACES EN SOUTE' : ''}</span>${btn('contract', 'Accepter', i)}</div></div>`;
+      html += `<div class="card"><h3>${esc(o.title)}<em>${fmt(o.reward)} CR</em></h3><p>${esc(o.desc)}</p><div class="foot"><span>${o.kind === 'livraison' ? o.n + ' places en soute' : ''}</span>${btn('contract', 'Accepter', i)}</div></div>`;
     });
   }
   return html;
@@ -371,8 +372,8 @@ function workshopHtml() {
   if (player.hull < ST.hull - .5) html += `<div class="card active-card"><h3>Réparer la coque<em>${fmt(repairCost())} CR</em></h3><p>Coque à ${Math.ceil(player.hull)} / ${ST.hull}.</p><div class="foot"><span></span>${btn('repair', 'Réparer', '', G.credits < 1)}</div></div>`;
   for (const [key, u] of Object.entries(UPGRADES)) {
     const lvl = G.up[key], max = u.costs.length, cost = u.costs[lvl];
-    html += `<div class="card"><h3>${u.name} ${pips(lvl, max)}<em>${lvl < max ? fmt(cost) + ' CR' : 'MAX'}</em></h3><p>${u.desc}</p>` +
-      (lvl < max ? `<div class="foot"><span>NIVEAU ${lvl} → ${lvl + 1}</span>${btn('upgrade', 'Installer', key, G.credits < cost)}</div>` : '') + '</div>';
+    html += `<div class="card"><h3>${u.name} ${pips(lvl, max)}<em>${lvl < max ? fmt(cost) + ' CR' : 'Max'}</em></h3><p>${u.desc}</p>` +
+      (lvl < max ? `<div class="foot"><span>Niveau ${lvl} → ${lvl + 1}</span>${btn('upgrade', 'Installer', key, G.credits < cost)}</div>` : '') + '</div>';
   }
   return html + weaponsHtml();
 }
@@ -383,12 +384,12 @@ function marketHtml() {
     rows += `<tr><td>${GOODS[good].name.split(' ')[0]}</td><td class="num ${factor < .85 ? 'good' : ''}">${mined ? '·' : buy}</td><td class="num ${factor > 1.25 ? 'good' : ''}">${sell}</td><td class="num">${have || ''}</td>` +
       `<td style="text-align:right;white-space:nowrap">${mined ? '' : btn('buy', '+1', good, G.credits < buy || !cargoFree()) + btn('buymax', 'Max', good, G.credits < buy || !cargoFree())}${btn('sell', '−1', good, !have)}${btn('sellall', 'Tout', good, !have)}</td></tr>`;
   }
-  return `<div class="note">Soute ${cargoUsed()} / ${ST.cargo}. Un prix vert est une bonne affaire : achetez ici, revendez là où la station en manque.</div><table class="market"><tr><th>MARCHANDISE</th><th>ACHAT</th><th>VENTE</th><th>SOUTE</th><th></th></tr>${rows}</table>`;
+  return `<div class="note">Soute ${cargoUsed()} / ${ST.cargo}. Un prix vert est une bonne affaire : achetez ici, revendez là où la station en manque.</div><table class="market"><tr><th>Marchandise</th><th>Achat</th><th>Vente</th><th>Soute</th><th></th></tr>${rows}</table>`;
 }
 function weaponsHtml() {
   return '<h4 class="sect">Armes principales</h4>' + WEAPONS.map(w => {
     const owned = G.weapons.includes(w.id), current = G.weapon === w.id;
-    return `<div class="card ${current ? 'active-card' : ''}"><h3>${w.name}<em>${owned ? (current ? 'ÉQUIPÉE' : 'EN SOUTE') : fmt(w.price) + ' CR'}</em></h3><p>${w.desc}</p>` +
+    return `<div class="card ${current ? 'active-card' : ''}"><h3>${w.name}<em>${owned ? (current ? 'Équipée' : 'En soute') : fmt(w.price) + ' CR'}</em></h3><p>${w.desc}</p>` +
       (current ? '' : `<div class="foot"><span>${isTouch ? 'Bouton ARME en vol' : `Touche ${WEAPONS.indexOf(w) + 1} en vol`}</span>${owned ? btn('wuse', 'Équiper', w.id) : btn('wbuy', 'Acheter', w.id, G.credits < w.price)}</div>`) + '</div>';
   }).join('');
 }
@@ -399,13 +400,13 @@ function paintsHtml() {
     const neon = `rgb(${p.neon.map(v => Math.min(255, v * 90)).join(',')})`;
     return `<button data-act="paint" data-arg="${p.id}" class="${current ? 'on' : ''}" ${locked || (!owned && G.credits < p.price) ? 'disabled' : ''}>` +
       `<i style="background:linear-gradient(90deg, ${hex(p.hull)} 0 34%, ${hex(p.armor)} 34% 62%, ${hex(p.accent)} 62% 86%, ${neon} 86%)"></i>${p.name}` +
-      `<small>${current ? 'APPLIQUÉE' : owned ? 'Appliquer' : locked ? p.hint : fmt(p.price) + ' CR'}</small></button>`;
+      `<small>${current ? 'Appliquée' : owned ? 'Appliquer' : locked ? p.hint : fmt(p.price) + ' CR'}</small></button>`;
   }).join('') + '</div>';
 }
 function hangarHtml() {
   return '<button data-act="admire">Admirer mon vaisseau</button>' + Object.entries(SHIPS).map(([id, s]) => {
     const st = shipStats(id, G.up), owned = G.owned.includes(id), current = G.ship === id;
-    return `<div class="card ${current ? 'active-card' : ''}"><h3>${s.name}<em>${owned ? (current ? 'ÉQUIPÉ' : 'AU HANGAR') : fmt(s.price) + ' CR'}</em></h3><p>${s.desc}</p>` +
+    return `<div class="card ${current ? 'active-card' : ''}"><h3>${s.name}<em>${owned ? (current ? 'Équipé' : 'Au hangar') : fmt(s.price) + ' CR'}</em></h3><p>${s.desc}</p>` +
       `<p>Coque ${st.hull} · Bouclier ${st.shield} · Vitesse ${Math.round(st.speed)} · Soute ${st.cargo} · Feu ×${dec(s.dmg, 2)}</p>` +
       `<div class="foot"><span>Vos améliorations suivent d’un vaisseau à l’autre</span>${current ? '' : owned ? btn('equip', 'Équiper', id) : btn('ship', 'Acheter', id, G.credits < s.price)}</div></div>`;
   }).join('') + paintsHtml() + customEditorHtml();
@@ -415,7 +416,7 @@ function renderStation() {
   $('sname').textContent = def.name;
   $('sdesc').textContent = def.desc;
   $('scredits').textContent = fmt(G.credits) + ' CR';
-  $('sstats').innerHTML = `<span>${SHIPS[G.ship].name.toUpperCase()}</span><span>COQUE ${Math.ceil(player.hull)}/${ST.hull}</span><span>SOUTE ${cargoUsed()}/${ST.cargo}</span><span>MISSILES ${player.missiles}</span>`;
+  $('sstats').innerHTML = `<span>${SHIPS[G.ship].name}</span><span>Coque ${Math.ceil(player.hull)}/${ST.hull}</span><span>Soute ${cargoUsed()}/${ST.cargo}</span><span>Missiles ${player.missiles}</span>`;
   for (const b of $('stabs').children) b.classList.toggle('on', b.dataset.tab === stationTab);
   const scroll = $('sbody').scrollTop;
   $('sbody').innerHTML = ({ missions: missionsHtml, atelier: workshopHtml, marche: marketHtml, hangar: hangarHtml }[stationTab] || STATION_TABS[stationTab])();
@@ -464,7 +465,7 @@ function stationAction(act, arg) {
     if (n > 0) { earn(n * sellPrice(dockedAt, arg)); Sound.fx.cash(); }
   } else if (act === 'ship' || act === 'equip') {
     const next = shipStats(arg, G.up);
-    if (cargoUsed() > next.cargo) { toast('Videz la soute avant de changer de vaisseau'); Sound.fx.deny(); $('sstats').innerHTML = '<span class="bad">SOUTE TROP PETITE : VENDEZ DES MARCHANDISES</span>'; return; }
+    if (cargoUsed() > next.cargo) { toast('Videz la soute avant de changer de vaisseau'); Sound.fx.deny(); $('sstats').innerHTML = '<span class="bad">Soute trop petite : vendez des marchandises</span>'; return; }
     if (act === 'ship') {
       if (G.credits < SHIPS[arg].price) return;
       G.credits -= SHIPS[arg].price; G.owned.push(arg); Sound.fx.cash();
@@ -524,6 +525,24 @@ function toDestination(item) {
   if (item.type === 'zone') { const z = ZONES.find(z => z.name === item.name); return { pos: tmp.subVectors(player.pos, z.pos).setLength(z.r * .85).add(z.pos).clone(), stop: 40, name: z.name, hold: 0 }; }
   return { pos: item.p.clone(), stop: item.type === 'belt' ? 60 : 320, name: item.name };
 }
+const mapBack = { key: '' };
+function drawMapBack(g, glowAt, w, h, cx, cy, k, sys, sun) {
+  const rnd = seeded(sys ? 77 : 31);
+  glowAt(w * .22, h * .3, Math.max(w, h) * .5, sys ? '#3a2a90' : '#0c5a78', '30'); glowAt(w * .85, h * .78, Math.max(w, h) * .45, sys ? '#0e6a88' : '#7a1c60', '26');
+  for (let i = 0; i < 260; i++) { const m = rnd(); g.fillStyle = `rgba(205,228,245,${(.06 + m * m * .5).toFixed(2)})`; const q = m > .96 ? 1.7 : .9; g.fillRect(rnd() * w, rnd() * h, q, q); }
+  g.lineWidth = 1;
+  for (const p of PLANETS) if (systemAt(p.pos) === sys) {              // orbite : un trait qui s'éclaire près de la planète
+    const R = Math.hypot(p.pos.x - sun.x, p.pos.z - sun.z) * k, a = Math.atan2(p.pos.z - sun.z, p.pos.x - sun.x);
+    g.strokeStyle = 'rgba(180,215,235,.10)'; g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.stroke();
+    for (let i = 0; i < 14; i++) { g.strokeStyle = `rgba(200,232,248,${(.4 * (1 - i / 14)).toFixed(3)})`; g.beginPath(); g.arc(cx, cy, R, a - (i + 1) * .075, a - i * .075); g.stroke(); }
+  }
+  if (!sys) for (let i = 0; i < 900; i++) {                            // la Ceinture, caillou par caillou
+    const a = rnd() * TAU, r = (BELT.r + (rnd() + rnd() - 1) * BELT.width * 1.15) * k, m = rnd();
+    g.fillStyle = `rgba(${m > .9 ? '255,214,160' : '190,160,130'},${(.16 + m * .5).toFixed(2)})`; const q = m > .92 ? 1.8 : 1; g.fillRect(cx + Math.cos(a) * r, cy + Math.sin(a) * r, q, q);
+  }
+  glowAt(cx, cy, 92, sys ? '#5a90ff' : '#ff8a30', '66'); glowAt(cx, cy, 34, sys ? '#cfe4ff' : '#ffe0a8', 'ee');
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(cx, cy, 7.5, 0, TAU); g.fill();
+}
 function drawMap() {
   const dpr = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight;
   mapCanvas.width = w * dpr; mapCanvas.height = h * dpr;
@@ -533,45 +552,57 @@ function drawMap() {
   const cx = w / 2, cy = h * (mapSel ? .42 : .5), k = Math.min(w * .46, Math.max((h - 210) * .52, h * .41), h * .42) / (sys ? 28000 : 45000);
   const X = p => cx + (p.x - sun.x) * k, Y = p => cy + (p.z - sun.z) * k;
   g.clearRect(0, 0, w, h);
-  g.strokeStyle = 'rgba(39,243,255,.13)'; g.lineWidth = 1;
-  for (const p of PLANETS) if (systemAt(p.pos) === sys) { g.beginPath(); g.arc(cx, cy, Math.hypot(p.pos.x - sun.x, p.pos.z - sun.z) * k, 0, TAU); g.stroke(); }
-  if (!sys) {
-    g.strokeStyle = 'rgba(190,140,90,.28)'; g.lineWidth = Math.max(4, BELT.width * k);
-    g.beginPath(); g.arc(cx, cy, BELT.r * k, 0, TAU); g.stroke();
+  const glowOn = g => (x, y, r, color, a) => { const f = g.createRadialGradient(x, y, 0, x, y, r); f.addColorStop(0, color + a); f.addColorStop(1, color + '00'); g.fillStyle = f; g.fillRect(x - r, y - r, r * 2, r * 2); }, glowAt = glowOn(g);
+  const key = [w, h, dpr, sys, cy].join();
+  if (mapBack.key !== key) {                                           // fond fixe : dessiné une fois, puis recopié
+    mapBack.key = key;
+    const c = mapBack.canvas ||= document.createElement('canvas'), k0 = c.getContext('2d');
+    c.width = w * dpr; c.height = h * dpr; k0.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawMapBack(k0, glowOn(k0), w, h, cx, cy, k, sys, sun);
   }
-  g.shadowBlur = 16; g.shadowColor = sys ? '#5aa0ff' : '#ff8a20'; g.fillStyle = sys ? '#cfe4ff' : '#ffd080';
-  g.beginPath(); g.arc(cx, cy, 7, 0, TAU); g.fill();
+  g.drawImage(mapBack.canvas, 0, 0, w, h);
   mapPoints = destinations();
   g.textAlign = 'center';
-  g.font = '600 11px system-ui, sans-serif';
-  for (const d of mapPoints) {
-    if (d.type === 'belt') continue;
-    const x = X(d.p), y = Y(d.p);
-    d.x = x; d.y = y;
-    g.shadowColor = d.color; g.fillStyle = d.color;
-    g.beginPath();
-    if (d.type === 'planet') g.arc(x, y, d.id === 'colosse' ? 10 : 6.5, 0, TAU);
-    else if (d.type === 'zone') g.arc(x, y, 5, 0, TAU);
-    else if (d.type === 'gate') { g.arc(x, y, 7, 0, TAU); g.arc(x, y, 3.5, 0, TAU, true); }
-    else if (d.type === 'station') g.rect(x - 4, y - 4, 8, 8);
-    else { g.moveTo(x, y - 7); g.lineTo(x + 7, y); g.lineTo(x, y + 7); g.lineTo(x - 7, y); g.closePath(); }
-    g.fill();
-    if (d.obj) { g.strokeStyle = d.obj === 'story' ? '#ffb23e' : '#4dffa6'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 14 + Math.sin(performance.now() / 200) * 2, 0, TAU); g.stroke(); }
-    if (d === mapSel || mapSel && d.name === mapSel.name) { g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, 18, 0, TAU); g.stroke(); }
-    g.shadowBlur = 0; g.fillStyle = '#cfefff';
-    g.fillText(d.name, x, d.type === 'planet' ? y - 13 : y + 19);
-    g.shadowBlur = 16;
+  const boxes = [];
+  const label = (d, x, y, r, strong) => {                              // les noms s'écartent plutôt que de se recouvrir
+    g.font = `${strong ? 600 : 500} 13px system-ui, sans-serif`;
+    const tw = g.measureText(d.name).width;
+    for (const [lx, ly] of [[x, y + r + 15], [x, y - r - 7], [x + r + 7 + tw / 2, y + 4], [x - r - 7 - tw / 2, y + 4], [x, y + r + 30], [x, y - r - 22]]) {
+      const b = [lx - tw / 2 - 3, ly - 12, lx + tw / 2 + 3, ly + 4];
+      if (b[0] < 4 || b[2] > w - 4 || boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) continue;
+      boxes.push(b); g.lineWidth = 3; g.strokeStyle = 'rgba(3,6,11,.85)'; g.strokeText(d.name, lx, ly); g.fillStyle = strong ? '#fff' : '#c2d6e0'; g.fillText(d.name, lx, ly);
+      return;
+    }
+  };
+  const shown = mapPoints.filter(d => d.type !== 'belt').map(d => { d.x = X(d.p); d.y = Y(d.p); return d; });
+  for (const d of shown) boxes.push([d.x - 8, d.y - 8, d.x + 8, d.y + 8]);
+  for (const d of shown) {
+    const { x, y } = d;
+    if (d.type === 'planet') {                                         // petite sphère éclairée par l'étoile
+      const r = d.r2d = d.id === 'colosse' ? 14 : 9, a = Math.atan2(cy - y, cx - x), f = g.createRadialGradient(x + Math.cos(a) * r * .55, y + Math.sin(a) * r * .55, r * .1, x, y, r * 1.05);
+      glowAt(x, y, r * 2.6, d.color.slice(0, 7), '44');
+      f.addColorStop(0, '#ffffff'); f.addColorStop(.35, d.color); f.addColorStop(1, '#04070c');
+      if (d.id === 'colosse') { g.strokeStyle = 'rgba(230,200,160,.75)'; g.lineWidth = 2.2; g.beginPath(); g.ellipse(x, y, r * 1.85, r * .5, -.35, 0, TAU); g.stroke(); }
+      g.fillStyle = f; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+      if (d.id === 'colosse') { g.beginPath(); g.ellipse(x, y, r * 1.85, r * .5, -.35, .1, Math.PI - .1); g.stroke(); }
+    } else {
+      d.r2d = 7; g.strokeStyle = g.fillStyle = d.color; g.lineWidth = 1.6; g.beginPath();
+      if (d.type === 'zone') { glowAt(x, y, 24, d.color.slice(0, 7), '66'); g.arc(x, y, 3.5, 0, TAU); g.fill(); }
+      else if (d.type === 'gate') { g.arc(x, y, 7, 0, TAU); g.stroke(); g.beginPath(); g.arc(x, y, 2.5, 0, TAU); g.fill(); }
+      else if (d.type === 'station') { g.arc(x, y, 3, 0, TAU); g.fill(); g.beginPath(); g.arc(x, y, 6.5, .5, 2.6); g.stroke(); g.beginPath(); g.arc(x, y, 6.5, .5 + Math.PI, 2.6 + Math.PI); g.stroke(); }
+      else { g.moveTo(x, y - 6); g.lineTo(x + 6, y); g.lineTo(x, y + 6); g.lineTo(x - 6, y); g.closePath(); g.fill(); }
+    }
+    if (d.obj) { const q = (performance.now() / 1600) % 1, col = d.obj === 'story' ? '255,178,62' : '77,255,166'; g.lineWidth = 2; g.strokeStyle = `rgba(${col},.95)`; g.beginPath(); g.arc(x, y, d.r2d + 7, 0, TAU); g.stroke(); g.strokeStyle = `rgba(${col},${(1 - q).toFixed(2)})`; g.beginPath(); g.arc(x, y, d.r2d + 7 + q * 16, 0, TAU); g.stroke(); }
+    if (d === mapSel || mapSel && d.name === mapSel.name) { g.strokeStyle = '#fff'; g.lineWidth = 1.8; for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(x, y, d.r2d + 12, i * TAU / 4 + .35, (i + 1) * TAU / 4 - .35); g.stroke(); } }
   }
+  const sel = d => mapSel && d.name === mapSel.name;
+  for (const d of [...shown].sort((a, b) => (sel(b) || b.obj ? 1 : 0) - (sel(a) || a.obj ? 1 : 0) || (b.type === 'planet') - (a.type === 'planet') || (b.type === 'station') - (a.type === 'station'))) label(d, d.x, d.y, d.r2d + (d.obj ? 4 : 0), !!d.obj || sel(d) || d.type === 'planet');
   const belt = mapPoints.find(d => d.type === 'belt');
-  g.shadowBlur = 0;
-  if (belt) {
-    belt.x = cx + Math.cos(-.55) * BELT.r * k; belt.y = cy + Math.sin(-.55) * BELT.r * k;
-    g.fillStyle = '#d0a878'; g.fillText('La Ceinture', belt.x, belt.y + 4);
-  }
+  if (belt) { belt.x = cx + Math.cos(-.55) * BELT.r * k; belt.y = cy + Math.sin(-.55) * BELT.r * k; label(belt, belt.x, belt.y, 2, sel(belt)); }
   forwardOf(player.q, fwdV);
   g.save();
   g.translate(X(player.pos), Y(player.pos)); g.rotate(Math.atan2(fwdV.z, fwdV.x));
-  g.shadowBlur = 14; g.shadowColor = '#fff'; g.fillStyle = '#fff';
+  g.shadowBlur = 12; g.shadowColor = '#7ff3ff'; g.fillStyle = '#fff';
   g.beginPath(); g.moveTo(11, 0); g.lineTo(-7, 6); g.lineTo(-3, 0); g.lineTo(-7, -6); g.fill();
   g.restore();
 }
@@ -615,7 +646,7 @@ function goToSelection() {
 /* ============================================================ Menus et écrans */
 const show = (id, on) => $(id).classList.toggle('hidden', !on);
 const HELP = isTouch
-  ? '<b>Diriger</b> : glissez le doigt. <b>GAZ</b> : curseur à droite.<br><b>TIR</b> (automatique sur les cibles), <b>BOOST</b>, <b>MISSILE</b>, <b>ARME</b> pour changer d’arme.<br><b>ESQUIVE</b> : tonneau qui traverse les tirs. Juste à temps, c’est une esquive parfaite.<br><b>CROIS.</b> : voyage rapide. <b>CARTE</b> : pilote automatique. <b>VUE</b> : poursuite, large ou cockpit.<br><b>PILOTE</b> : compétences, modules, trophées et journaux.<br>Le bouton orange sert à s’amarrer, se poser et repartir.<br><b>IEM</b> : votre pouvoir ; <b>POUV.</b> en change. <b>AILIERS</b> : leurs ordres. <b>À pied</b> : dans les stations, à la base et sur les épaves.'
+  ? '<b>Diriger</b> : glissez le doigt. <b>Gaz</b> : curseur à droite.<br><b>Tir</b> (automatique sur les cibles), <b>Boost</b>, <b>Missile</b>, <b>Arme</b> pour changer d’arme.<br><b>Esquive</b> : tonneau qui traverse les tirs. Juste à temps, c’est une esquive parfaite.<br><b>Croisière</b> : voyage rapide. <b>Carte</b> : pilote automatique. <b>Vue</b> : poursuite, large ou cockpit.<br><b>Pilote</b> : compétences, modules, trophées et journaux.<br>Le bouton orange sert à s’amarrer, se poser et repartir.<br><b>IEM</b> : votre pouvoir ; <b>Suivant</b> en change. <b>Ailiers</b> : leurs ordres. <b>À pied</b> : dans les stations, à la base et sur les épaves.'
   : '<b>Diriger</b> : souris ou flèches. <b>Tirer</b> : clic ou Espace. <b>Missile</b> : clic droit ou F.<br><b>Esquive</b> : deux fois Q ou D (A ou D), ou R. Les tirs passent au travers.<br><b>Armes</b> : 1 à 6 ou T. <b>Vue</b> (poursuite, large, cockpit) : V.<br><b>Gaz</b> : molette, Z / S (W / S). <b>Tonneau lent</b> : Q / D. <b>Postcombustion</b> : Maj. <b>Stop</b> : X.<br><b>Croisière</b> : C. <b>Carte</b> : M. <b>Action</b> : E. <b>Pilote</b> (compétences, butin, trophées) : I.<br><b>Pause</b> : P ou Échap. <b>Son</b> : N. Une manette fonctionne aussi.<br><b>Pouvoirs</b> : G, H, J. <b>Ailiers</b> : O. <b>À pied</b> : dans les stations, à la base et sur les épaves. Les touches se changent dans « Touches ».';
 let helpFrom = 'title';
 function openHelp(from) {
@@ -629,9 +660,9 @@ function closeHelp() { show('help', false); show(helpFrom, true); }
 
 function arenaHud() {
   const A = G.arena, buffs = Object.keys(A.buff).filter(k => A.buff[k] > 0).map(k => `${POWERS[k].name} ${Math.ceil(A.buff[k])} s`);
-  setText('credits', `${fmt(A.score)}<small>PTS</small>`);
-  setText('cargo', `${A.combo > 1 ? 'COMBO ×' + A.combo + ' · ' : ''}${weaponDef().name.toUpperCase()}${buffs.length ? ' · ' + buffs.join(' · ') : ''}`);
-  setText('place', A.kind === 'rush' ? `BOSS À LA CHAÎNE · ${fmtTime(A.time)}` : A.kind === 'daily' ? `DÉFI DU JOUR · ${A.mods.map(m => m.name.toUpperCase()).join(' + ')}` : A.kind === 'coop' ? `COOPÉRATION · ${crewSize()} PILOTE${crewSize() > 1 ? 'S' : ''}` : `ARÈNE · RECORD ${fmt(arenaBest().score)}`);
+  setText('credits', `${fmt(A.score)}<small>pts</small>`);
+  setText('cargo', `${A.combo > 1 ? 'Combo ×' + A.combo + ' · ' : ''}${weaponDef().name}${buffs.length ? ' · ' + buffs.join(' · ') : ''}`);
+  setText('place', A.kind === 'rush' ? `Boss à la chaîne · ${fmtTime(A.time)}` : A.kind === 'daily' ? `Défi du jour · ${A.mods.map(m => m.name).join(' + ')}` : A.kind === 'coop' ? `Coopération · ${crewSize()} pilote${crewSize() > 1 ? 's' : ''}` : `Arène · record ${fmt(arenaBest().score)}`);
   const left = enemies.filter(e => e.alive).length;
   $('objective').classList.remove('contract');
   setText('objtitle', A.kind === 'rush' ? `Cuirassé ${A.wave || 1} / ${RUSH.length}` : A.wave ? `Vague ${A.wave}` : 'Arène');

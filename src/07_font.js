@@ -1,4 +1,4 @@
-/* ============================================================ Typographie néon vectorielle (dessinée en code) */
+/* ============================================================ Typographie vectorielle (dessinée en code) */
 const GLYPHS = {
   A: ['06 02 20 42 46', '04 44'], B: ['00 30 41 42 33 44 45 36 06 00', '03 33'], C: ['41 30 10 01 05 16 36 45'], D: ['00 20 42 44 26 06 00'],
   E: ['40 00 06 46', '03 33'], F: ['40 00 06', '03 33'], G: ['41 30 10 01 05 16 36 45 43 23'], H: ['00 06', '40 46', '03 43'], I: ['10 30', '20 26', '16 36'],
@@ -11,8 +11,9 @@ const GLYPHS = {
   'Œ': ['20 10 01 05 16 26', '40 20 26 46', '23 33']
 };
 const ACCENTS = { É: 'E', È: 'E', Ê: 'E', Ë: 'E', À: 'A', Â: 'A', Ç: 'C', Î: 'I', Ï: 'I', Ô: 'O', Ù: 'U', Û: 'U', œ: 'Œ' };
+let neonIds = 0;
 function neonText(text, color = '#27f3ff') {
-  text = T(text);
+  text = T(text).toUpperCase();
   let x = 0, d = '';
   for (const ch of text) {
     const glyph = GLYPHS[ACCENTS[ch] || ch];
@@ -23,6 +24,8 @@ function neonText(text, color = '#27f3ff') {
     if (ch === 'È' || ch === 'À') d += `M${x + 1.2} -2.1L${x + 2.6} -.9`;
     x += 6;
   }
-  return `<svg viewBox="-1 -2.9 ${x} 9.9" role="img" aria-label="${text}" style="filter:drop-shadow(0 0 7px ${color})"><g fill="none" stroke-linecap="round" stroke-linejoin="round">` +
-    `<path d="${d}" stroke="${color}" stroke-width="1.4" opacity=".28"/><path d="${d}" stroke="${color}" stroke-width=".7"/><path d="${d}" stroke="#fff" stroke-width=".22"/></g></svg>`;
+  const id = 'nt' + (neonIds = (neonIds + 1) % 1e6);                  // tube fin, blanc en haut et teinté vers le bas, halo contenu
+  return `<svg viewBox="-1 -2.9 ${x} 9.9" role="img" aria-label="${text}"><defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="-1" x2="0" y2="7"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#fff" stop-opacity=".96"/><stop offset="1" stop-color="${color}"/></linearGradient>` +
+    `<filter id="${id}b" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation=".75"/></filter></defs><g fill="none" stroke-linecap="square" stroke-linejoin="miter">` +
+    `<path d="${d}" stroke="${color}" stroke-width=".9" opacity=".55" filter="url(#${id}b)"/><path d="${d}" stroke="url(#${id})" stroke-width=".62"/></g></svg>`;
 }

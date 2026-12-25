@@ -1,7 +1,7 @@
 /* ============================================================ Acte II « Le Chœur », nouveaux boss, choix, fins, cinématiques, nouvelle partie+ */
 Object.assign(CHARS, {
-  vael:  { name: 'VAEL — la voix', color: '#c070ff', pitch: 1.45 },
-  choir: { name: 'LE CHŒUR', color: '#a050ff', pitch: .5 }
+  vael:  { name: 'Vael — la voix', color: '#c070ff', pitch: 1.45 },
+  choir: { name: 'Le Chœur', color: '#a050ff', pitch: .5 }
 });
 SITES.hydre = { name: 'L’Hydre', pos: nadirAt(14500, 228, 350) };
 SITES.choeur = { name: 'Le Chœur', pos: nadirAt(13500, 345, 900) };
@@ -185,8 +185,8 @@ Object.assign(WINGMEN, {
   vesta:   { name: 'Commodore Vesta', ship: 'chimere', paint: 'nuit', hp: 900, dmg: .9, rate: .4, speed: 1.1, color: '#ff6a80', hidden: true, hello: 'Sur ordre du directeur : je vous couvre.' },
   corbeau: { name: 'Corbeau Un', ship: 'faucon', paint: 'corsaire', hp: 700, dmg: .8, rate: .3, speed: 1.35, color: '#ff2fc4', hidden: true, hello: 'Rook paie la tournée si on survit. En formation.' }
 });
-CHARS.vesta = { name: 'COMMODORE VESTA', color: '#ff6a80', pitch: .9 };
-CHARS.corbeau = { name: 'CORBEAU UN', color: '#ff2fc4', pitch: 1.1 };
+CHARS.vesta = { name: 'Commodore Vesta', color: '#ff6a80', pitch: .9 };
+CHARS.corbeau = { name: 'Corbeau Un', color: '#ff2fc4', pitch: 1.1 };
 let lastAlly = null;
 storyAllies = () => boss.active && boss.kind === 'choeur' && G.flags.halden ? [G.flags.halden === 'accept' ? 'vesta' : 'corbeau'] : [];
 hook('flight', () => {

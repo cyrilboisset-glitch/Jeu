@@ -172,10 +172,10 @@ const CREW = {
   kael:   { name: 'Kael', role: 'gunner', cost: 15000, at: 'repaire', suit: 0x7a2a3a, desc: 'Artilleur. +15 % de dégâts, lasers comme missiles.' }
 };
 Object.assign(CHARS, {
-  oren:   { name: 'OREN — mécanicien', color: '#ffb04a', pitch: .72 },
-  tamsin: { name: 'TAMSIN — technicienne', color: '#5ad8ff', pitch: 1.35 },
-  mira:   { name: 'MIRA — négociante', color: '#d88cff', pitch: 1.15 },
-  kael:   { name: 'KAEL — artilleur', color: '#ff6a7a', pitch: .68 }
+  oren:   { name: 'Oren — mécanicien', color: '#ffb04a', pitch: .72 },
+  tamsin: { name: 'Tamsin — technicienne', color: '#5ad8ff', pitch: 1.35 },
+  mira:   { name: 'Mira — négociante', color: '#d88cff', pitch: 1.15 },
+  kael:   { name: 'Kael — artilleur', color: '#ff6a7a', pitch: .68 }
 });
 const CHATTER = {
   oren:   ['Ce réacteur gauche fait un bruit. Ne demandez pas lequel des bruits.', 'Votre sœur réparait au ruban adhésif. J’en trouve encore partout.', 'Si la coque grince, c’est bon signe : elle est encore là.', 'J’ai dormi dans la soute. Les caisses sont plus confortables que la couchette.'],
@@ -262,7 +262,7 @@ function baseHtml() {
   }
   return html + '<h4 class="sect">Modules</h4>' + Object.entries(BASE_MODS).map(([id, m]) => {
     const lvl = b.mods[id], cost = m.costs[lvl];
-    return `<div class="card ${lvl ? 'active-card' : ''}"><h3>${m.name}<em>${m.costs.length > 1 ? `NIV. ${lvl}/${m.costs.length}` : lvl ? 'CONSTRUIT' : ''}</em></h3><p>${m.desc}</p>` +
+    return `<div class="card ${lvl ? 'active-card' : ''}"><h3>${m.name}<em>${m.costs.length > 1 ? `Niv. ${lvl}/${m.costs.length}` : lvl ? 'Construit' : ''}</em></h3><p>${m.desc}</p>` +
       `<div class="foot"><span>${cost ? fmt(cost) + ' CR' : 'Terminé'}</span>${cost ? btn('base-build', lvl ? 'Améliorer' : 'Construire', id, G.credits < cost) : ''}</div></div>`;
   }).join('');
 }
@@ -304,7 +304,7 @@ hook('always', () => {                                    // la base grandit à 
   if (G.base) for (const [id, g] of Object.entries(s.model.mods)) g.visible = G.base.mods[id] > 0;
 });
 DECKS.base = {
-  a: C.OR, b: C.CY, who: 'echo', name: 'ÉCHO', sky: '#d88a2a', visitors: 0, tabs: [['base', 'BASE'], ['atelier', 'ATELIER'], ['hangar', 'HANGAR'], ['equipage', 'ÉQUIPAGE']],
+  a: C.OR, b: C.CY, who: 'echo', name: 'Écho', sky: '#d88a2a', visitors: 0, tabs: [['base', 'Base'], ['atelier', 'Atelier'], ['hangar', 'Hangar'], ['equipage', 'Équipage']],
   lines: [['Bienvenue chez vous. J’ai monté le chauffage.', 'Sacha voulait un endroit comme celui-ci. Sans oser le dire.'], ['Les foreuses tournent. Vous gagnez de l’argent en ne faisant rien : savourez.']],
   populate(place) {
     Object.keys(CREW).filter(id => G.crewOwned.includes(id)).forEach((id, i) => {

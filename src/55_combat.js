@@ -449,7 +449,7 @@ function collideSurface(dt) {
   ceilingWarn -= dt;
   if (p.y > 720) {
     p.y = 720; player.vel.y = Math.min(0, player.vel.y);
-    if (ceilingWarn <= 0) { ceilingWarn = 5; toast('Pour quitter la planète : REGAGNER L’ESPACE'); }
+    if (ceilingWarn <= 0) { ceilingWarn = 5; toast('Pour quitter la planète : Regagner l’espace'); }
   }
   if (Math.hypot(p.x, p.z) > 2100) {
     lookQuat(p, apPt.set(0, p.y, 0), tmpQ2);

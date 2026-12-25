@@ -49,7 +49,7 @@ function emit(event, arg) {
 }
 function taskMarks(rt) {
   if (!rt) return [];
-  if (env === 'surface') return rt.task.type === 'land' && planetHere.id === rt.task.planet ? [{ p: padPoint, label: 'PLATEFORME' }] : [];
+  if (env === 'surface') return rt.task.type === 'land' && planetHere.id === rt.task.planet ? [{ p: padPoint, label: 'Plateforme' }] : [];
   return TASKS[rt.task.type].marks?.(rt) || [];
 }
 function taskText(src) {
@@ -133,7 +133,7 @@ const waveTask = {
   },
   kill(rt, e) { if (rt.list?.includes(e)) dataOf(rt).n = (dataOf(rt).n || 0) + 1; },
   exit(rt) { for (const e of rt.list) if (e.alive) removeEnemy(e); },
-  marks: rt => !rt.spawned && rt.task.at ? [{ p: atVec(rt.task.at), label: 'CIBLE' }] : [],
+  marks: rt => !rt.spawned && rt.task.at ? [{ p: atVec(rt.task.at), label: 'Cible' }] : [],
   count: rt => `${dataOf(rt).n || 0}/${(rt.task.enemies || []).length || rt.task.n}`
 };
 
@@ -239,7 +239,7 @@ const TASKS = {
         lookQuat(rt.from, rt.to, group.quaternion);
         scene.add(group);
         rt.ship = group; rt.k = 0; rt.wave = 0; rt.tick = 0;
-        ally = { p: group.position, v: new V3().subVectors(rt.to, rt.from).normalize().multiplyScalar(24), r: 17, hp: 1300, max: 1300, name: 'BELLÉROPHON', alive: true };
+        ally = { p: group.position, v: new V3().subVectors(rt.to, rt.from).normalize().multiplyScalar(24), r: 17, hp: 1300, max: 1300, name: 'Bellérophon', alive: true };
       }
       const len = rt.from.distanceTo(rt.to);
       rt.k = Math.min(1, rt.k + dt * 24 / len);
@@ -354,7 +354,7 @@ const TASKS = {
       if (!rt.started) {
         if (player.pos.distanceTo(s.pos) > 1300) return;
         rt.started = true;
-        ally = { p: s.pos.clone(), v: new V3(), r: s.radius + 16, hp: 3200, max: 3200, name: s.def.name.toUpperCase(), alive: true };
+        ally = { p: s.pos.clone(), v: new V3(), r: s.radius + 16, hp: 3200, max: 3200, name: s.def.name, alive: true };
       }
       if (ally.hp <= 0) {
         explode(s.pos, 8, true); Sound.fx.boom(2.6);

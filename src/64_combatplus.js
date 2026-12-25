@@ -100,8 +100,8 @@ SPECIAL_WEAPONS.essaim = (w, aimFrom) => {
 /* ---------- Pouvoirs ---------- */
 const ABILITIES = {
   iem:     { name: 'IEM', long: 'Impulsion électromagnétique', desc: 'Sonne les vaisseaux proches et efface leurs tirs.', cd: 22, level: 1, color: '#7ad8ff', key: 'G' },
-  ralenti: { name: 'RALENTI', long: 'Ralenti', desc: 'Le temps ralentit pour vos adversaires pendant cinq secondes.', cd: 30, level: 3, color: '#b88cff', key: 'H' },
-  miroir:  { name: 'MIROIR', long: 'Bouclier miroir', desc: 'Renvoie les tirs vers leurs auteurs pendant quatre secondes.', cd: 26, level: 5, color: '#ff5ad8', key: 'J' }
+  ralenti: { name: 'Ralenti', long: 'Ralenti', desc: 'Le temps ralentit pour vos adversaires pendant cinq secondes.', cd: 30, level: 3, color: '#b88cff', key: 'H' },
+  miroir:  { name: 'Miroir', long: 'Bouclier miroir', desc: 'Renvoie les tirs vers leurs auteurs pendant quatre secondes.', cd: 26, level: 5, color: '#ff5ad8', key: 'J' }
 };
 const abil = { cd: { iem: 0, ralenti: 0, miroir: 0 }, slow: 0, mirror: 0, wave: 0 };
 hook('newGame', g => { g.ability = 'iem'; });

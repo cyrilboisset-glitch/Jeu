@@ -34,7 +34,7 @@ function renderPilot() {
     html = `<p class="hint">Modules installés : ${n} / ${MODULE_SLOTS}. Les ennemis en lâchent parfois en explosant.</p>`;
     const list = G.inv.map((m, i) => ({ m, i })).sort((a, b) => (b.m.eq - a.m.eq) || (b.m.r - a.m.r));
     html += list.length ? list.map(({ m, i }) => `<div class="card mod ${m.eq ? 'active-card' : ''}" style="--c:${RARITIES[m.r].color}"><h3>${MODULES[m.t].name}<em>${RARITIES[m.r].name}</em></h3><p>${moduleEffect(m)}</p>` +
-      `<div class="foot"><span>${m.eq ? 'INSTALLÉ' : 'En soute'}</span><span><button data-act="equip" data-arg="${i}">${m.eq ? 'Retirer' : 'Installer'}</button>${m.eq ? '' : ` <button data-act="sell" data-arg="${i}">Vendre ${fmt(RARITIES[m.r].sell)}</button>`}</span></div></div>`).join('')
+      `<div class="foot"><span>${m.eq ? 'Installé' : 'En soute'}</span><span><button data-act="equip" data-arg="${i}">${m.eq ? 'Retirer' : 'Installer'}</button>${m.eq ? '' : ` <button data-act="sell" data-arg="${i}">Vendre ${fmt(RARITIES[m.r].sell)}</button>`}</span></div></div>`).join('')
       : '<div class="card"><p>Aucun module pour le moment. Les canonnières et les as pirates sont les plus généreux.</p></div>';
   } else if (pilotTab === 'trophies') {
     const done = ACHIEVEMENTS.filter(a => G.ach[a.id]).length;

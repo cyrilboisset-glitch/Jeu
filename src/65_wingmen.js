@@ -7,9 +7,9 @@ const WINGMEN = {
   ilse:  { name: 'Ilse', ship: 'pie', paint: 'glacier', cost: 22000, hp: 340, dmg: .65, rate: .3, speed: 1.2, color: '#9fd8ff', desc: 'Pilote d’essai de Korda. Précise comme un scalpel.',
     hello: 'Korda m’envoie. Essayez de ne pas voler comme dans ses récits.' }
 };
-for (const id in WINGMEN) CHARS[id] = { name: WINGMEN[id].name.toUpperCase() + ' — ailier', color: WINGMEN[id].color, pitch: id === 'brann' ? .7 : 1.25 };
+for (const id in WINGMEN) CHARS[id] = { name: WINGMEN[id].name + ' — ailier', color: WINGMEN[id].color, pitch: id === 'brann' ? .7 : 1.25 };
 const WING_MAX = 2;
-const ORDERS = { form: 'FORMATION', attack: 'ATTAQUE', defend: 'DÉFENSE' };
+const ORDERS = { form: 'Formation', attack: 'Attaque', defend: 'Défense' };
 hook('newGame', g => { g.wingmen = []; g.wingOwned = []; g.wingOrder = 'form'; });
 const wings = [];
 function buildWing(id, slot) {
@@ -113,7 +113,7 @@ hook('flight', dt => { syncWings(); for (const w of wings) updateWing(w, dt); })
 hook('always', () => { if (mode !== 'flight' && mode !== 'cine' && mode !== 'pause' && mode !== 'dead') for (const w of wings) w.group.visible = false; });
 hook('reset', removeWings);
 hook('markers', () => { for (const w of wings) if (w.down <= 0 && w.group.visible && w.p.distanceTo(player.pos) > 30) mark(w.p, 'place', w.def.name, w.def.color, false, false, w.hp < w.max ? w.hp / w.max : undefined); });
-hook('hud', () => { const b = $('btnwing'); b.classList.toggle('hidden', !G.wingmen.length || !!G.arena); setText('btnwing', 'AILIERS : ' + ORDERS[G.wingOrder]); });
+hook('hud', () => { const b = $('btnwing'); b.classList.toggle('hidden', !G.wingmen.length || !!G.arena); setText('btnwing', 'Ailiers : ' + ORDERS[G.wingOrder]); });
 $('btnwing').addEventListener('pointerdown', e => { e.preventDefault(); Sound.init(); nextOrder(); });
 
 /* ---------- Recrutement (onglet Équipage des stations) ---------- */
@@ -124,7 +124,7 @@ function wingmenHtml() {
   for (const [id, w] of Object.entries(WINGMEN)) {
     if (w.hidden) continue;
     const owned = G.wingOwned.includes(id), flying = G.wingmen.includes(id);
-    html += `<div class="card ${flying ? 'active-card' : ''}"><h3>${w.name}<em>${owned ? (flying ? 'AVEC VOUS' : 'AU REPOS') : fmt(w.cost) + ' CR'}</em></h3><p>${w.desc}</p><div class="foot"><span>Vole sur ${SHIPS[w.ship].name}</span>` +
+    html += `<div class="card ${flying ? 'active-card' : ''}"><h3>${w.name}<em>${owned ? (flying ? 'Avec vous' : 'Au repos') : fmt(w.cost) + ' CR'}</em></h3><p>${w.desc}</p><div class="foot"><span>Vole sur ${SHIPS[w.ship].name}</span>` +
       (!owned ? btn('wing-hire', 'Recruter', id, G.credits < w.cost) : flying ? btn('wing-rest', 'Mettre au repos', id) : btn('wing-call', 'Appeler', id, G.wingmen.length >= WING_MAX)) + '</div></div>';
   }
   return html;

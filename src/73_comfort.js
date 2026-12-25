@@ -93,7 +93,7 @@ const TUTO = [
 ];
 function renderTuto() {
   const s = TUTO[tuto.i], extra = s.count ? ` (${s.count(tuto)})` : '';
-  setText('tutostep', `TUTORIEL ${tuto.i + 1} / ${TUTO.length}`);
+  setText('tutostep', `Tutoriel ${tuto.i + 1} / ${TUTO.length}`);
   setText('tutotext', s.say[isTouch ? 0 : 1] + extra);
   $('tuto').classList.toggle('ok', tuto.wait > 0);
 }

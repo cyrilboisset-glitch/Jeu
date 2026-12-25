@@ -211,7 +211,7 @@ function makeNpc(place, o) {             // { who, name, x, z, suit, trim, visor
   place.group.add(a.group);
   const npc = { ...o, body: a, p: a.group.position, home: a.group.position.clone(), goal: null, wait: rand(0, 3), talk: 0 };
   place.npcs.push(npc);
-  if (o.lines) place.spots.push({ p: npc.p, r: o.r || 3.4, label: 'PARLER · ' + o.name.toUpperCase(), marker: { label: o.name, color: CHARS[o.who]?.color || '#9fd8ff' },
+  if (o.lines) place.spots.push({ p: npc.p, r: o.r || 3.4, label: 'Parler · ' + o.name, marker: { label: o.name, color: CHARS[o.who]?.color || '#9fd8ff' },
     fn: () => { if (comms.queue.length || comms.cur) return skipLine(); npc.talk = 6; say(o.lines()); o.onTalk?.(); } });
   return npc;
 }
@@ -400,7 +400,7 @@ MODES.foot = dt => {
     const d = Math.hypot(s.p.x - foot.p.x, s.p.z - foot.p.z);
     if (d < (s.r || 3) && d < bd) { bd = d; best = s; }
   }
-  if (foot.rover) setAction('DESCENDRE DU ROVER', leaveRover);
+  if (foot.rover) setAction('Descendre du rover', leaveRover);
   else setAction(best?.label, best?.fn);
 };
 function footMarkers() {

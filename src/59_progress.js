@@ -28,7 +28,7 @@ function gainXP(n) {
   if (!up) return;
   const reward = 150 * G.level;
   earn(reward);
-  banner(`NIVEAU ${G.level}`, `+${up} point${up > 1 ? 's' : ''} de compétence · +${fmt(reward)} CR · ${isTouch ? 'bouton PILOTE' : 'touche I'}`, '#4dffa6', 3000);
+  banner(`Niveau ${G.level}`, `+${up} point${up > 1 ? 's' : ''} de compétence · +${fmt(reward)} CR · ${isTouch ? 'bouton PILOTE' : 'touche I'}`, '#4dffa6', 3000);
   Sound.fx.level();
   saveGame();
 }
@@ -92,7 +92,7 @@ function takeModule(item) {
   const free = equipped().length < MODULE_SLOTS && !equipped().some(x => x.t === m.t);
   if (free) { m.eq = true; refreshShip(); }
   toast(`${moduleName(m)} : ${moduleEffect(m)}${free ? ' · installé' : isTouch ? ' · bouton PILOTE pour l’installer' : ' · touche I pour l’installer'}`);
-  popup(moduleName(m).toUpperCase(), player.pos, rarity.color);
+  popup(moduleName(m), player.pos, rarity.color);
 }
 function toggleModule(i) {
   const m = G.inv[i];
@@ -219,8 +219,8 @@ function onBossKilled(pos) {
 
 /* ---------- Conseils au fil du jeu (chacun une seule fois) ---------- */
 const HINTS = {
-  fight: ['Esquive : touchez deux fois Q ou D, ou la touche R', 'Esquive : bouton ESQUIVE, juste avant que les tirs arrivent'],
-  start: ['Touche V : changer de vue (cockpit) · touche I : pilote, butin et trophées', 'Bouton VUE : cockpit · bouton PILOTE : compétences, butin et trophées']
+  fight: ['Esquive : touchez deux fois Q ou D, ou la touche R', 'Esquive : bouton Esquive, juste avant que les tirs arrivent'],
+  start: ['Touche V : changer de vue (cockpit) · touche I : pilote, butin et trophées', 'Bouton Vue : cockpit · bouton Pilote : compétences, butin et trophées']
 };
 function hint(kind) {
   if (!HINTS[kind]) return;

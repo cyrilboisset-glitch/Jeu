@@ -19,11 +19,11 @@ const PERKS = [
   { id: 'crit', name: 'Coup au but', desc: '12 % de chances de tripler les dégâts', color: '#ff3a5e', max: 3 }
 ];
 const POWERS = {
-  triple:   { name: 'TIR TRIPLE', color: '#ff2fc4' },
-  turbo:    { name: 'TURBO', color: '#ff9a2e' },
-  repair:   { name: 'RÉPARATION', color: '#4dffa6' },
-  shield:   { name: 'BOUCLIER', color: '#27f3ff' },
-  missiles: { name: 'MISSILES', color: '#ffd84a' }
+  triple:   { name: 'Tir triple', color: '#ff2fc4' },
+  turbo:    { name: 'Turbo', color: '#ff9a2e' },
+  repair:   { name: 'Réparation', color: '#4dffa6' },
+  shield:   { name: 'Bouclier', color: '#27f3ff' },
+  missiles: { name: 'Missiles', color: '#ffd84a' }
 };
 /* ---------- Défi du jour (le même pour tout le monde) et boss à la chaîne ---------- */
 const DAILY_KEY = 'nd6.daily', RUSH_KEY = 'nd6.rush';

@@ -125,7 +125,7 @@ ACTIONS.push(() => {
   const gate = GATES[here()], d = player.pos.distanceTo(gate.pos);
   if (d > 420) return null;
   if (!gateOpen()) return ['LA PORTE EST INERTE', () => { toast('Elle attend quelque chose. Terminez l’histoire d’Orphée.'); Sound.fx.deny(); }];
-  return ['TRAVERSER LA PORTE', () => startJump(here())];
+  return ['Traverser la Porte', () => startJump(here())];
 });
 
 /* ---------- Objectifs situés dans l'autre système : on montre la Porte ---------- */
@@ -163,7 +163,7 @@ function factionsHtml() {
   let html = '<h4 class="sect">Réputation</h4>';
   for (const [id, f] of Object.entries(FACTIONS)) {
     const v = Math.round(G.rep[id]);
-    html += `<div class="card"><h3 style="color:${f.color}">${f.name}<em>${standing(v).toUpperCase()} · ${v > 0 ? '+' : ''}${v}</em></h3><p>${f.desc}</p><div class="rep"><i style="left:${50 + Math.min(0, v) / 2}%;width:${Math.abs(v) / 2}%;background:${f.color}"></i></div>` +
+    html += `<div class="card"><h3 style="color:${f.color}">${f.name}<em>${standing(v)} · ${v > 0 ? '+' : ''}${v}</em></h3><p>${f.desc}</p><div class="rep"><i style="left:${50 + Math.min(0, v) / 2}%;width:${Math.abs(v) / 2}%;background:${f.color}"></i></div>` +
       (id === 'consortium' && v <= -15 ? `<div class="foot"><span>Effacer votre ardoise</span>${btn('fine', `Payer ${fmt(-v * 40)} CR`, '', G.credits < -v * 40)}</div>` : '') + '</div>';
   }
   return html;
@@ -213,7 +213,7 @@ function caught() {
 ACTIONS.push(() => {
   if (patrol.scan <= 0 || !smuggled()) return null;
   const cost = bribeCost();
-  return [`SOUDOYER · ${fmt(cost)} CR`, () => {
+  return [`Soudoyer · ${fmt(cost)} CR`, () => {
     if (G.credits < cost) { toast('Pas assez de crédits'); Sound.fx.deny(); return; }
     G.credits -= cost; Sound.fx.cash(); toast('« Nous n’avons rien vu. »'); patrolLeaves(); saveGame();
   }];
@@ -254,7 +254,7 @@ hook('reset', () => { patrol.list = []; patrol.scan = 0; patrol.t = 45; jumping 
 hook('hud', () => {
   const box = $('scanbox'), on = patrol.scan > 0;
   box.classList.toggle('hidden', !on);
-  if (on) { setText('scanname', smuggled() ? 'SCAN DU CONSORTIUM · CONTREBANDE À BORD' : 'CONTRÔLE DU CONSORTIUM'); gauge('scanfill', patrol.scan / (smuggled() ? 7 : 3)); }
+  if (on) { setText('scanname', smuggled() ? 'Scan du Consortium · Contrebande à bord' : 'Contrôle du Consortium'); gauge('scanfill', patrol.scan / (smuggled() ? 7 : 3)); }
 });
 
 /* ============================================================ Dangers : trous noirs, orages, nuages brouilleurs */

@@ -247,7 +247,7 @@ function coopStep(dt) {
     shipRoot.visible = false;
     if (coop.down <= 0) {
       player.hull = ST.hull * .6; player.shield = ST.shield; player.invuln = 2.5; shipRoot.visible = true;
-      banner('RÉPARÉ', 'De retour au combat', '#4dffa6', 1600); Sound.fx.level();
+      banner('Réparé', 'De retour au combat', '#4dffa6', 1600); Sound.fx.level();
     }
   }
   if (coop.perkT > 0) {

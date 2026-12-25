@@ -111,9 +111,9 @@ const WEAPONS = [
   { id: 'laser', name: 'Lasers jumelés', price: 0, rate: 1, dmg: 1, speed: 560, desc: 'Précis et rapides. Bons partout.' },
   { id: 'eclateur', name: 'Éclateur', price: 7000, rate: 2.7, dmg: .6, speed: 500, life: .42, cone: .06, desc: 'Gerbe de plombs à courte portée. Ravage les essaims de drones.' },
   { id: 'ions', name: 'Canon à ions', price: 16000, rate: 3.6, dmg: 3.6, speed: 430, desc: 'Salves lourdes qui traversent les cibles. Fait fondre les canonnières.' },
-  { id: 'mines', name: 'Mines dérivantes', short: 'MINES', price: 9000, rate: 5.2, dmg: 9, speed: 560, desc: 'Larguées derrière vous, elles cueillent les poursuivants.' },
-  { id: 'rayon', name: 'Rayon continu', short: 'RAYON', price: 26000, rate: .55, dmg: 1.05, speed: 6000, desc: 'Un faisceau qui ne lâche pas sa cible. Touche à coup sûr, à moyenne portée.' },
-  { id: 'essaim', name: 'Essaim de missiles', short: 'ESSAIM', price: 30000, rate: 7.2, dmg: 2.3, speed: 420, desc: 'Une volée de micro-missiles qui trouvent seuls leur cible.' }
+  { id: 'mines', name: 'Mines dérivantes', short: 'Mines', price: 9000, rate: 5.2, dmg: 9, speed: 560, desc: 'Larguées derrière vous, elles cueillent les poursuivants.' },
+  { id: 'rayon', name: 'Rayon continu', short: 'Rayon', price: 26000, rate: .55, dmg: 1.05, speed: 6000, desc: 'Un faisceau qui ne lâche pas sa cible. Touche à coup sûr, à moyenne portée.' },
+  { id: 'essaim', name: 'Essaim de missiles', short: 'Essaim', price: 30000, rate: 7.2, dmg: 2.3, speed: 420, desc: 'Une volée de micro-missiles qui trouvent seuls leur cible.' }
 ];
 const SKILL_MAX = 5;
 const SKILLS = [
@@ -170,12 +170,12 @@ const LOGS = [
 ];
 
 const CHARS = {
-  echo:   { name: 'ÉCHO — IA de bord', color: '#27f3ff', pitch: 1.5 },
-  mara:   { name: 'MARA VOSS — Port Ambre', color: '#ff9a2e', pitch: 1.05 },
-  korda:  { name: 'Dr ILAN KORDA', color: '#9fd8ff', pitch: .85 },
-  rook:   { name: 'ROOK — les Corbeaux', color: '#ff2fc4', pitch: .75 },
-  halden: { name: 'DIRECTEUR HALDEN', color: '#ff3a5e', pitch: .6 },
-  sacha:  { name: 'SACHA', color: '#b88cff', pitch: 1.2 }
+  echo:   { name: 'Écho — IA de bord', color: '#27f3ff', pitch: 1.5 },
+  mara:   { name: 'Mara Voss — Port Ambre', color: '#ff9a2e', pitch: 1.05 },
+  korda:  { name: 'Dr Ilan Korda', color: '#9fd8ff', pitch: .85 },
+  rook:   { name: 'Rook — les Corbeaux', color: '#ff2fc4', pitch: .75 },
+  halden: { name: 'Directeur Halden', color: '#ff3a5e', pitch: .6 },
+  sacha:  { name: 'Sacha', color: '#b88cff', pitch: 1.2 }
 };
 
 /* ============================================================ L'histoire : douze chapitres */

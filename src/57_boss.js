@@ -1,7 +1,7 @@
 /* ============================================================ Boss : on tourne autour, on détruit les organes, puis le cœur */
 const BOSSES = {
-  leviathan: { name: 'LÉVIATHAN', K: 10, turretHp: 1300, coreHp: 4200, turretR: 1.55, coreR: 1.75, hull: [7.6, 1.7, 5.6], mouth: [0, 0, 5], turn: .17, color: 2 },
-  oracle:    { name: 'ORACLE', K: 9, turretHp: 1500, coreHp: 6000, turretR: 1.35, coreR: 1.9, hull: [2.7, 2.7, 1.2], mouth: [0, 0, 2.6], turn: .55, color: 1 }
+  leviathan: { name: 'Léviathan', K: 10, turretHp: 1300, coreHp: 4200, turretR: 1.55, coreR: 1.75, hull: [7.6, 1.7, 5.6], mouth: [0, 0, 5], turn: .17, color: 2 },
+  oracle:    { name: 'Oracle', K: 9, turretHp: 1500, coreHp: 6000, turretR: 1.35, coreR: 1.9, hull: [2.7, 2.7, 1.2], mouth: [0, 0, 2.6], turn: .55, color: 1 }
 };
 const bossModels = {};
 const boss = { active: false, parts: [], pos: new V3(), q: new Quat(), K: 9, shielded: true, phase: 'fight' };

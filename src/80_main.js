@@ -408,18 +408,18 @@ function updateTractor(dt) {
 
 /* ============================================================ Action contextuelle */
 function contextAction() {
-  if (mode === 'landed') return loadingCargo ? null : ['DÉCOLLER', takeOff];
+  if (mode === 'landed') return loadingCargo ? null : ['Décoller', takeOff];
   if (mode !== 'flight' || !player.alive || G.arena) return null;
   if (env === 'surface') {
     const dist = Math.hypot(player.pos.x, player.pos.z);
-    if (dist < 140 && player.pos.y < 240) return enemies.some(e => e.guard) ? null : ['SE POSER', startLanding];
-    return player.pos.y > 420 || dist > 650 || visitedPad ? ['REGAGNER L’ESPACE', leaveAtmosphere] : null;
+    if (dist < 140 && player.pos.y < 240) return enemies.some(e => e.guard) ? null : ['Se poser', startLanding];
+    return player.pos.y > 420 || dist > 650 || visitedPad ? ['Regagner l’espace', leaveAtmosphere] : null;
   }
   if (player.cruise === 'on') return null;
   for (const f of ACTIONS) { const a = f(); if (a) return a; }
   for (const s of activeStations()) if (player.pos.distanceTo(s.dock) < 240 && !enemies.some(e => !e.passive && e.p.distanceTo(player.pos) < 350))
-    return dockingRefused(s.def) ? ['AMARRAGE REFUSÉ', () => toast('Payez votre amende au Consortium depuis une autre station')] : [`S’AMARRER · ${s.def.name}`, () => dockAt(s)];
-  for (const p of PLANETS) if (player.pos.distanceTo(p.pos) < p.R * 1.58) return [`ATMOSPHÈRE · ${p.name}`, () => enterAtmosphere(p)];
+    return dockingRefused(s.def) ? ['Amarrage refusé', () => toast('Payez votre amende au Consortium depuis une autre station')] : [`S’amarrer · ${s.def.name}`, () => dockAt(s)];
+  for (const p of PLANETS) if (player.pos.distanceTo(p.pos) < p.R * 1.58) return [`Atmosphère · ${p.name}`, () => enterAtmosphere(p)];
   return null;
 }
 
@@ -792,7 +792,7 @@ if (location.hash.includes('debug')) window.__game = { net, coop, netCfg, hurtEn
   spawnEnemy, spawnBoss, renderer, Sound, get rocks() { return rocks; }, get mines() { return mines; }, get lock() { return lockTarget; }, get ally() { return ally; }, get st() { return ST; },
   camera, shipRoot, shipBody, rig, set camHook(f) { camHook = f; }, applyShip, damagePlayer, startArena, openPilot, closePilot, pilotAction, setAdmire, tryDodge, startEvent, gainXP, spawnLoot, crates, choosePerk, logPos, spawnEnemy, makeAce, step, taskMarks, taskOf, doAction, contextAction, engageAutopilot, toDestination, destinations, stationAction, renderStation, contractOffers,
   undock, closeEnding, respawn, startNewGame, continueGame, showTitle, fireMissile, toggleCruise, syncTasks,
-  get skyRT() { return cubeRT; }, bakeNebula, NURSERIES, leaveShip, enterWreck, goDeck(id) { dockedAt = id; enterFoot(buildStationDeck(id)); }, land() { player.pos.set(0, PAD_Y + 1.1, 0); player.q.identity(); landed(); loadingCargo = null; }, goSurface(id) { const p = planetById(id); clearCombat(); buildSurface(p); setEnv('surface', p); mode = 'flight'; visitedPad = false; },
+  get skyRT() { return cubeRT; }, models: { crateModel, podModel, beaconModel, freighterModel, derelictModel, siteModel }, WRECKS, scene, bakeNebula, NURSERIES, leaveShip, enterWreck, goDeck(id) { dockedAt = id; enterFoot(buildStationDeck(id)); }, land() { player.pos.set(0, PAD_Y + 1.1, 0); player.q.identity(); landed(); loadingCargo = null; }, goSurface(id) { const p = planetById(id); clearCombat(); buildSurface(p); setEnv('surface', p); mode = 'flight'; visitedPad = false; },
   sim(seconds, fn, dt = 1 / 30) { for (let t = 0; t < seconds; t += dt) { if (fn && fn(dt) === false) return false; step(dt); } return true; }
 };
 setTimeout(boot, 30);

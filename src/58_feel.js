@@ -174,68 +174,78 @@ function buildCockpit() {
   const root = new THREE.Group(), frame = new THREE.Group();
   frame.position.z = -3;
   root.add(frame);
-  const dark = addPanelLines(new THREE.MeshStandardMaterial({ color: 0x3b4664, metalness: .45, roughness: .55 }), 9);
-  dark.emissive.set(0x0c1122);
-  const neon = c => new THREE.MeshBasicMaterial({ color: new THREE.Color(...c) });
-  const cyan = neon([.05, .8, 1.1]), magenta = neon([1.1, .08, .7]), amber = neon([1.3, .6, .08]);
-  const slab = (pts, z, mat = dark, depth = .05) => {
-    const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(p => new THREE.Vector2(...p))), { depth, bevelEnabled: false });
-    frame.add(new THREE.Mesh(g.translate(0, 0, z), mat));
+  const satin = hullShader(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .25, roughness: .62, envMapIntensity: .7 }), { wear: .5 });
+  satin.emissive.set(0x05080c);
+  const glowM = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const h = [], n = [], BODY = [.040, .046, .054], PAD = [.012, .0135, .016], TRIM = [.20, .22, .25], KEY = [.022, .025, .030];
+  const slab = (pts, z, depth, color, bevel = .014) => {                 // pièce extrudée vers la verrière : on en voit le dessus
+    const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(p => new THREE.Vector2(...p))), { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3 });
+    h.push(paint(g.translate(0, 0, z), color));
   };
-  const line = (pts, mat, r = .0045, z = .07) => { for (let i = 1; i < pts.length; i++) frame.add(new THREE.Mesh(bar([pts[i - 1][0], pts[i - 1][1], z], [pts[i][0], pts[i][1], z], r), mat)); };
-  const edge = [[-1.16, -.74], [-.72, -.72], [-.46, -.56], [.46, -.56], [.72, -.72], [1.16, -.74]];
-  slab([[-1.16, -1.2], ...edge, [1.16, -1.2]], 0);
-  line(edge, cyan);
+  const add = (g, color, list = h) => list.push(paint(g.index ? g.toNonIndexed() : g, color));
+  const top = [[-1.16, -.73], [-.76, -.70], [-.50, -.55], [.50, -.55], [.76, -.70], [1.16, -.73]];
+  slab([[-1.3, -1.3], [-1.3, -.75], ...top, [1.3, -.75], [1.3, -1.3]], -.42, .36, PAD, .03);                    // casquette rembourrée
+  slab([[-1.3, -1.3], [-1.3, -.80], [-.78, -.775], [-.52, -.62], [.52, -.62], [.78, -.775], [1.3, -.80], [1.3, -1.3]], -.05, .06, BODY);
+  slab([[-.46, -1.2], [-.46, -.665], [.46, -.665], [.46, -1.2]], .02, .03, PAD);                                    // cadre de l'écran central
   for (const s of [-1, 1]) {
-    slab([[s * 1.2, -.78], [s * 1.02, -.74], [s * .8, 1.02], [s * .9, 1.2], [s * 1.2, 1.2]], .001);
-    line([[s * 1.02, -.74], [s * .8, 1.02]], s < 0 ? magenta : cyan);
-    line([[s * .52, -.66], [s * .7, -.8], [s * 1.1, -.84]], magenta, .003);
-    for (let i = 0; i < 6; i++) {                                    // boutons lumineux
-      const b = new THREE.Mesh(new THREE.PlaneGeometry(.022, .018), [cyan, amber, magenta][i % 3]);
-      b.position.set(s * (.52 + i * .075), -.94 - (i % 2) * .05, .06);
-      frame.add(b);
+    slab([[s * 1.3, -.80], [s * 1.04, -.76], [s * .815, 1.0], [s * .92, 1.3], [s * 1.3, 1.3]], -.30, .34, BODY, .022);         // montant
+    slab([[s * 1.05, -.76], [s * 1.028, -.76], [s * .803, 1.0], [s * .825, 1.0]], .05, .012, PAD, .004);                       // joint
+    for (let i = 0; i < 9; i++) { const t = i / 8, x = lerp(1.105, .885, t), y = lerp(-.70, .95, t); add(new THREE.CylinderGeometry(.0085, .0095, .012, 10).rotateX(Math.PI / 2).translate(s * x, y, .066), TRIM); }
+    for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(.035, .20, .02).rotateZ(s * .125).translate(s * (1.05 - i * .061), -.36 + i * .46, .07), KEY);
+    slab([[s * .53, -1.2], [s * .53, -.75], [s * .80, -.845], [s * 1.02, -.86], [s * 1.02, -1.2]], .012, .03, PAD);
+    for (let r = 0; r < 3; r++) for (let i = 0; i < 6; i++) {                // clavier rétroéclairé
+      if (s < 0) continue;
+      const x = s * (.575 + i * .072), y = -.885 - r * .055 - i * .004, on = (r * 7 + i * 5) % 4;
+      add(new THREE.BoxGeometry(.054, .038, .02).translate(x, y, .062), KEY);
+      add(new THREE.PlaneGeometry(.026, .0045).translate(x, y - .008, .0735), on === 0 ? [1.5, .62, .10] : on === 1 ? [.10, .75, .95] : [.13, .18, .22], n);
     }
-    slab([[s * .5, -.78], [s * .96, -.86], [s * .96, -.9], [s * .5, -.82]], .03);
-    line([[s * 1.16, -.86], [s * .74, -.84], [s * .56, -.72]], cyan, .0022, .08);
-    line([[s * 1.12, -.8], [s * .92, 1.08]], cyan, .0016, .06);
-    for (let i = 0; i < 5; i++) line([[s * (.5 + i * .11), -1.04], [s * (.56 + i * .11), -1.12]], i % 2 ? magenta : amber, .0035, .07);
+    add(new THREE.BoxGeometry(.0035, .60, .004).rotateZ(s * .127).translate(s * .955, .30, .062), s < 0 ? [.75, .06, .5] : [.06, .55, .75], n);                 // filet d'ambiance
   }
-  slab([[-.9, 1.2], [-.8, 1.02], [-.42, .95], [.42, .95], [.8, 1.02], [.9, 1.2]], .002);
-  line([[-.8, 1.02], [-.42, .95], [.42, .95], [.8, 1.02]], cyan, .003);
-  const canvas = document.createElement('canvas');
-  canvas.width = 512; canvas.height = 200;
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(.82, .34), new THREE.MeshBasicMaterial({ map: tex }));
+  slab([[-.93, 1.3], [-.82, 1.0], [-.42, .955], [.42, .955], [.82, 1.0], [.93, 1.3]], -.28, .30, BODY, .02);
+  slab([[-.16, 1.2], [-.13, .915], [.13, .915], [.16, 1.2]], .03, .05, PAD);
+  for (let i = 0; i < 4; i++) add(new THREE.CircleGeometry(.008, 12).translate(-.066 + i * .044, .955, .096), i === 1 ? [1.5, .55, .08] : [.08, .8, .5], n);
+  for (let i = 0; i < 11; i++) add(new THREE.BoxGeometry(.045, .012, .02).translate(-.35 + i * .07, -.572, .012), [.012, .014, .017]);                    // ouïes de dégivrage
+  frame.add(new THREE.Mesh(mergeGeometries(h), satin), new THREE.Mesh(mergeGeometries(n), glowM));
+  const sheet = (w2, h2) => {
+    const canvas = document.createElement('canvas'); canvas.width = w2; canvas.height = h2;
+    const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace;
+    return { canvas, tex };
+  };
+  const main = sheet(1100, 200), side = sheet(256, 256);
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(.86, .34), new THREE.MeshBasicMaterial({ map: main.tex }));
   screen.position.set(0, -.79, .085);
-  frame.add(screen);
+  const radarM = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: side.tex, transparent: true }));
+  radarM.position.set(-.775, -.915, .09);
+  frame.add(screen, radarM);
   root.visible = false;
   actors.add(root);
-  cockpit = { root, frame, canvas, tex, screen, t: 0 };
+  cockpit = { root, frame, canvas: main.canvas, tex: main.tex, screen, side, radarM, t: 0 };
 }
 function drawCockpitScreen() {
-  const c = cockpit.canvas.getContext('2d');
-  c.fillStyle = '#021119'; c.fillRect(0, 0, 512, 200);
-  c.strokeStyle = '#1fb9d0'; c.lineWidth = 3; c.strokeRect(3, 3, 506, 194);
-  c.font = '700 18px ui-monospace, monospace'; c.textBaseline = 'middle';
-  const gauge = (label, v, y, color) => {
-    c.fillStyle = '#8fd8e8'; c.fillText(label, 16, y);
-    for (let i = 0; i < 16; i++) { c.fillStyle = i < Math.ceil(v * 16) ? color : '#0c2c38'; c.fillRect(112 + i * 11, y - 8, 8, 16); }
+  const c = cockpit.canvas.getContext('2d'), F = (px, w = 500) => `${w} ${px}px "Segoe UI", system-ui, sans-serif`;
+  const f = c.createLinearGradient(0, 0, 0, 200); f.addColorStop(0, '#07131b'); f.addColorStop(1, '#03080d');
+  c.fillStyle = f; c.fillRect(0, 0, 1100, 200);
+  c.textBaseline = 'middle'; c.textAlign = 'left';
+  const pill = (x, y, w, h, k, fill, back) => { c.fillStyle = back; c.beginPath(); c.roundRect(x, y, w, h, h / 2); c.fill(); if (w * k > h) { c.fillStyle = fill; c.beginPath(); c.roundRect(x, y, w * k, h, h / 2); c.fill(); } };
+  const line = (label, v, y, a, b) => {
+    c.fillStyle = '#8fb0bf'; c.font = F(24); c.fillText(T(label), 28, y);
+    const q = c.createLinearGradient(146, 0, 396, 0); q.addColorStop(0, a); q.addColorStop(1, b);
+    pill(146, y - 6, 250, 13, clamp(v, 0, 1), q, 'rgba(170,210,230,.16)');
   };
-  gauge('BOUCL.', player.shield / ST.shield, 30, '#27f3ff');
-  gauge('COQUE', player.hull / ST.hull, 60, player.hull < ST.hull * .3 ? '#ff3a5e' : '#ff9a2e');
-  gauge('BOOST', player.boost / ST.boost, 90, '#ff2fc4');
-  c.textAlign = 'right';
-  c.fillStyle = '#fff'; c.font = '800 46px ui-monospace, monospace'; c.fillText(Math.round(player.speed), 496, 44);
-  c.font = '700 14px ui-monospace, monospace'; c.fillStyle = '#8fd8e8'; c.fillText('M/S', 496, 80);
-  c.textAlign = 'left';
-  c.fillStyle = '#4dffa6'; c.font = '700 18px ui-monospace, monospace';
-  c.fillText(weaponDef().name.toUpperCase() + (ST.missiles ? `  ·  MISSILES ${player.missiles}` : ''), 16, 130);
-  const t = lockTarget;
-  c.fillStyle = t ? '#ff5a9a' : '#3d6a78';
-  c.fillText(t ? `CIBLE : ${(t.name || (t.ore ? 'Minerai' : t.core !== undefined ? 'Boss' : 'Mine')).toUpperCase()}` : 'AUCUNE CIBLE', 16, 164);
-  if (t && t.max) { c.fillRect(16, 180, 480 * clamp(t.hp / t.max, 0, 1), 7); }
+  line('Bouclier', player.shield / ST.shield, 48, '#128aa8', '#7ff3ff');
+  const low = player.hull < ST.hull * .3, t = lockTarget;
+  line('Coque', player.hull / ST.hull, 100, low ? '#a01020' : '#d8641a', low ? '#ff5a70' : '#ffc46a');
+  line('Boost', player.boost / ST.boost, 152, '#8a1670', '#ff6ad6');
+  c.fillStyle = 'rgba(170,210,230,.18)'; c.fillRect(436, 28, 2, 144); c.fillRect(836, 28, 2, 144);
+  c.fillStyle = '#c9f7de'; c.font = F(28, 600); c.fillText(T(weaponDef().name), 470, 54);
+  c.fillStyle = '#8fb0bf'; c.font = F(24); if (ST.missiles) { c.textAlign = 'right'; c.fillText(`${T('Missiles')} ${player.missiles}`, 806, 54); c.textAlign = 'left'; }
+  c.fillStyle = t ? '#ff8aa8' : '#6a8492'; c.font = F(26);
+  c.fillText(t ? T(t.name || (t.ore ? 'Minerai' : t.core !== undefined ? 'Boss' : 'Mine')) : T('Aucune cible'), 470, 116);
+  if (t && t.max) pill(470, 144, 336, 12, clamp(t.hp / t.max, 0, 1), '#ff5a80', 'rgba(255,120,150,.2)');
+  c.textAlign = 'right'; c.fillStyle = '#f2fbff'; c.font = F(104, 300); c.fillText(Math.round(player.speed), 1072, 84);
+  c.font = F(24); c.fillStyle = '#8fb0bf'; c.fillText('m/s', 1070, 156); c.textAlign = 'left';
   cockpit.tex.needsUpdate = true;
+  const r = cockpit.side.canvas.getContext('2d'); r.clearRect(0, 0, 256, 256); r.drawImage($('radar'), 0, 0); cockpit.side.tex.needsUpdate = true;
 }
 function updateCockpit(dt) {
   const on = settings.view === 'cockpit' && mode === 'flight' && player.alive;
@@ -248,8 +258,9 @@ function updateCockpit(dt) {
   cockpit.frame.scale.set(hw, hh, 1);
   const portrait = camera.aspect < 1;
   cockpit.screen.visible = !portrait;             // en portrait, les jauges restent celles de l'écran
-  const sx = Math.min(1, 1.08 / (.942 * hw / hh)), sy = .942 * sx * hw / hh;
-  cockpit.screen.scale.set(sx, sy, 1);
-  cockpit.screen.position.y = -.97 + .17 * sy;
+  cockpit.screen.scale.set(1, .82, 1);
+  cockpit.screen.position.y = -.822;
+  cockpit.radarM.visible = !portrait && !document.body.classList.contains('touch');
+  cockpit.radarM.scale.set(.30 * hh / hw * 1.02, .30, 1);
   if ((cockpit.t -= dt) <= 0) { cockpit.t = .15; drawCockpitScreen(); }
 }
