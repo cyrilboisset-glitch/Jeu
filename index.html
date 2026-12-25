@@ -138,6 +138,33 @@
   #filmbtns button { min-height:34px; padding:0 14px; font-size:11px; }
   body.filming #station, body.filming #hud, body.filming #comms, body.filming #banner, body.filming #markers,
   body.filming #crosshair, body.filming #lead, body.filming #mouseaim, body.filming #dmgdir, body.filming #toast, body.filming #popups, body.filming #stick { display:none !important; }
+  body.touch .nottouch { display:none !important; }
+  #tuto { position:fixed; z-index:3; left:50%; transform:translateX(-50%); top:calc(var(--sat) + 188px); width:min(88vw, 420px); text-align:center; padding:8px 12px 10px; background:rgba(2,12,24,.82); border:1px solid var(--cy); box-shadow:0 0 18px rgba(39,243,255,.3); pointer-events:none; }
+  #tuto.ok { border-color:var(--gr); box-shadow:0 0 22px rgba(77,255,166,.55); }
+  #tutostep { font:800 10px var(--mono); letter-spacing:.2em; color:var(--cy); }
+  #tuto.ok #tutostep { color:var(--gr); }
+  #tutotext { font-size:13px; line-height:1.4; margin:4px 0 8px; color:#eef8ff; }
+  #tutoskip { pointer-events:auto; padding:5px 10px; font-size:9px; }
+  #photo { position:fixed; z-index:8; left:50%; transform:translateX(-50%); bottom:calc(var(--sab) + 14px); display:flex; gap:8px; }
+  #photo button { white-space:nowrap; min-width:44px; padding:10px 12px; font-size:11px; }
+  body.photo #comms, body.photo #banner, body.photo #markers, body.photo #crosshair, body.photo #lead, body.photo #mouseaim, body.photo #dmgdir, body.photo #hud > *:not(#toast), body.photo #popups, body.photo #stick, body.photo #foothud, body.photo #tuto { display:none !important; }
+  #shotview { position:fixed; inset:0; z-index:9; background:rgba(0,0,0,.94); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:16px; text-align:center; font-size:13px; }
+  #shotimg { max-width:100%; max-height:72vh; -webkit-touch-callout:default; user-select:auto; -webkit-user-select:auto; }
+  #keyslist { display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:6px 18px; width:min(94vw, 860px); }
+  .keyrow { display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:12px; text-align:left; }
+  .keyrow button { min-width:74px; padding:6px 10px; }
+  #savetext { width:min(92vw, 560px); height:110px; flex:none; background:#020c18; color:#bfe; border:1px solid rgba(39,243,255,.4); font:11px var(--mono); padding:8px; user-select:text; -webkit-user-select:text; }
+  @media (max-width:520px) { #tuto { top:calc(var(--sat) + 252px); } }
+  @media (max-height:520px) { #tuto { top:calc(var(--sat) + 138px); } #tutotext { font-size:12px; margin:2px 0 5px; } }
+  body.paused #tuto, body.paused #comms { visibility:hidden !important; }
+  #title .opts:not(.open) { display:none; }
+  .btnlike { font:700 12px/1.1 system-ui, sans-serif; letter-spacing:.14em; text-transform:uppercase; color:#cff; cursor:pointer; border:1px solid rgba(39,243,255,.4); background:rgba(2,12,24,.66); padding:11px 14px; }
+  body.cb { --gr:#3d9bff; --rd:#ffb000; }
+  body.lefty #br { right:auto; left:calc(var(--sal) + 62px); }
+  body.lefty #throttle { right:auto; left:calc(var(--sal) + 10px); }
+  body.lefty #bl { left:auto; right:calc(var(--sar) + 14px); }
+  body.lefty #btnwing { right:auto; left:calc(var(--sar) + 12px); }
+  body.lefty #footbtns { right:auto; left:calc(var(--sal) + 16px); }
   .rep { position:relative; height:6px; background:rgba(255,255,255,.08); margin:7px 0 2px; }
   .rep i { position:absolute; top:0; bottom:0; }
   .rep::after { content:''; position:absolute; left:50%; top:-2px; bottom:-2px; width:1px; background:#cfefff; }
@@ -444,17 +471,38 @@
     <button class="primary" id="newgame">Nouvelle partie</button>
     <button class="primary" id="arenabtn">Arène (survie)</button>
   </div>
+  <div class="row"><button id="dailybtn">Défi du jour</button><button id="rushbtn">Boss à la chaîne</button></div>
   <div class="note" id="saveinfo"></div>
   <div class="opts" id="titleopts"></div>
-  <div class="row"><button id="helpbtn">Commandes</button></div>
+  <div class="row"><button id="optsbtn">Réglages</button><button id="helpbtn">Commandes</button><button id="keysbtn" class="nottouch">Touches</button><button id="savebtn">Sauvegarde</button></div>
 </div>
 
 <div id="pause" class="screen hidden">
   <h2 id="pausetitle"></h2>
   <button class="primary" id="resume">Reprendre</button>
-  <div class="row"><button id="pausehelp">Commandes</button><button id="quit">Menu principal</button></div>
+  <div class="row"><button id="photobtn">Mode photo</button><button id="pausetuto">Tutoriel</button><button id="pausehelp">Commandes</button><button id="pausekeys" class="nottouch">Touches</button><button id="pausesave">Sauvegarde</button><button id="quit">Menu principal</button></div>
   <div class="opts" id="pauseopts"></div>
 </div>
+
+<div id="keys" class="screen hidden">
+  <h2 id="keystitle"></h2>
+  <div class="note">Choisissez une action, puis appuyez sur la nouvelle touche. Échap annule.</div>
+  <div id="keyslist"></div>
+  <div class="row"><button id="keysreset">Touches d’origine</button><button class="primary" id="keysclose">Terminé</button></div>
+</div>
+
+<div id="saves" class="screen hidden">
+  <h2 id="savetitle"></h2>
+  <div class="note" id="savemsg"></div>
+  <textarea id="savetext" spellcheck="false" placeholder="Collez ici une sauvegarde pour la reprendre" aria-label="Sauvegarde sous forme de texte"></textarea>
+  <div class="row"><button id="saveexport">Copier</button><button id="savefile">Fichier</button><label class="btnlike">Ouvrir un fichier<input type="file" id="saveopen" accept=".json,application/json" hidden></label></div>
+  <div class="row"><button id="saveimport">Reprendre cette partie</button><button class="primary" id="saveclose">Fermer</button></div>
+</div>
+
+<div id="tuto" class="hidden"><span id="tutostep"></span><p id="tutotext"></p><button id="tutoskip">Passer le tutoriel</button></div>
+
+<div id="photo" class="hidden"><button id="photofilter">Naturel</button><button id="photoout">−</button><button id="photoin">+</button><button id="photosave" class="on">Enregistrer</button><button id="photoclose">Fermer</button></div>
+<div id="shotview" class="hidden"><img id="shotimg" alt="Votre photo"><p>Appui long (ou clic droit) sur l’image pour l’enregistrer.</p><button id="shotclose">Fermer</button></div>
 
 <div id="help" class="screen hidden">
   <h2 id="helptitle"></h2>
@@ -638,10 +686,10 @@ const fx = { trauma: 0, flash: 0, flashColor: new THREE.Color(1, .6, .3), aberr:
 /* ============================================================ Post-traitement : bloom + étalonnage + tone mapping ACES */
 const finalShader = {
   uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uFlash: { value: 0 }, uFlashColor: { value: new THREE.Color() },
-              uAberr: { value: 0 }, uWarp: { value: 0 }, uSlow: { value: 0 }, uDamage: { value: 0 }, uHeat: { value: 0 }, uFade: { value: 0 } },
+              uAberr: { value: 0 }, uWarp: { value: 0 }, uSlow: { value: 0 }, uDamage: { value: 0 }, uHeat: { value: 0 }, uFade: { value: 0 }, uGrade: { value: 0 }, uCB: { value: 0 } },
   vertexShader: /* glsl */`varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
   fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse; uniform float uTime, uFlash, uAberr, uWarp, uSlow, uDamage, uHeat, uFade; uniform vec3 uFlashColor; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uTime, uFlash, uAberr, uWarp, uSlow, uDamage, uHeat, uFade; uniform int uGrade, uCB; uniform vec3 uFlashColor; varying vec2 vUv;
     float h2(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
     float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
     void main(){
@@ -668,9 +716,26 @@ const finalShader = {
         col += vec3(1.,.4,.12) * uHeat*uHeat * .12;
       }
       col *= 1. - uFade;
+      if (uGrade > 0) {                                   // filtres du mode photo
+        float g = dot(col, vec3(.2126,.7152,.0722));
+        if (uGrade == 1) col *= vec3(1.18, 1.0, .8);
+        else if (uGrade == 2) col *= vec3(.8, 1.0, 1.25);
+        else if (uGrade == 3) col = vec3(g) * 1.05;
+        else if (uGrade == 4) col = mix(vec3(g) * vec3(1.15, .95, .72), col, .3) + vec3(.008, .004, 0.);
+        else col = max(mix(vec3(g), col, 1.45), 0.) * 1.08;
+      }
       gl_FragColor = vec4(col, 1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
+      if (uCB > 0) {                                      // daltonisme : l'écart perdu est reporté sur les couleurs vues
+        vec3 c = gl_FragColor.rgb, s;
+        if (uCB == 1) s = vec3(dot(c, vec3(.567,.433,0.)), dot(c, vec3(.558,.442,0.)), dot(c, vec3(0.,.242,.758)));
+        else if (uCB == 2) s = vec3(dot(c, vec3(.625,.375,0.)), dot(c, vec3(.7,.3,0.)), dot(c, vec3(0.,.3,.7)));
+        else s = vec3(dot(c, vec3(.95,.05,0.)), dot(c, vec3(0.,.433,.567)), dot(c, vec3(0.,.475,.525)));
+        vec3 e = c - s;
+        c += uCB == 3 ? vec3(e.r + .7*e.b, e.g + .7*e.b, 0.) : vec3(0., .7*e.r + e.g, .7*e.r + e.b);
+        gl_FragColor.rgb = clamp(c, 0., 1.);
+      }
       gl_FragColor.rgb += (fract(sin(dot(gl_FragCoord.xy + uTime, vec2(12.9898,78.233)))*43758.5453) - .5) / 160.;  // anti-banding
     }`
 };
@@ -691,7 +756,7 @@ function buildComposer() {
 }
 
 /* ============================================================ Points d'accroche des extensions */
-const HOOKS = { flight: [], always: [], markers: [], reset: [], apply: [], newGame: [], enemyKilled: [], damage: [], hud: [], station: [], provoke: [], contractDone: [] };
+const HOOKS = { arenaOver: [], map: [], flight: [], always: [], markers: [], reset: [], apply: [], newGame: [], enemyKilled: [], damage: [], hud: [], station: [], provoke: [], contractDone: [] };
 const hook = (name, fn) => HOOKS[name].push(fn);
 const runHooks = (name, a, b) => { for (const f of HOOKS[name]) f(a, b); };
 const MODES = {};                                   // modes ajoutés par les extensions : nom -> fonction(dt)
@@ -791,7 +856,7 @@ const Sound = (() => {
   const BPM = 112, STEP = 60 / BPM / 4;
   let ctx = null, master, sfxBus, musicBus, noiseBuf, reverb, echo, engine = null;
   let sfxOn = store.get('nd.sfx') !== '0', musicOn = store.get('nd.music') !== '0';
-  let nextT = 0, stepIdx = 0, level = 0, duck = 1;
+  let nextT = 0, stepIdx = 0, level = 0, duck = 1, mood = {};
   const lastPlayed = {};
   const mtof = n => 440 * Math.pow(2, (n - 69) / 12);
 
@@ -942,6 +1007,12 @@ const Sound = (() => {
     deny() { if (ready('deny', .2)) tone({ type: 'square', f: 180, f1: 120, dur: .18, vol: .09, lp: 900 }); },
     ui() { if (ready('ui', .04)) tone({ type: 'triangle', f: 660, f1: 1320, dur: .09, vol: .09 }); },
     clear() { if (ready('clear', 1)) arpeggio([64, 69, 72, 76, 81], .09, .1); },
+    victory() {                                            // fin de chapitre : une courte fanfare
+      if (!ready('victory', 3)) return;
+      for (const [n, when, dur] of [[57, 0, .3], [64, .16, .3], [69, .32, .3], [72, .48, .9], [76, .48, .9], [81, .48, 1.4]])
+        for (const det of [-.05, .05]) tone({ type: 'sawtooth', f: mtof(n + det), dur, vol: .045, when, lp: 2600, send: .7 });
+      tone({ f: mtof(33), dur: 1.6, vol: .3, when: .48, send: .4 });
+    },
     over() { if (ready('over', 1)) { arpeggio([69, 65, 62, 57, 50], .2, .13, 'sawtooth'); tone({ f: 80, f1: 26, dur: 2, vol: .4, send: .7 }); } }
   };
 
@@ -949,9 +1020,19 @@ const Sound = (() => {
   const PROG = [[33, [57, 60, 64]], [29, [57, 60, 65]], [36, [55, 60, 64]], [31, [55, 59, 62]]];       // la mineur
   const BOSS = [[26, [50, 53, 57]], [27, [51, 55, 58]], [26, [50, 53, 57]], [24, [48, 51, 55]]];       // ré phrygien
   const CALM = [[33, [57, 60, 64, 71]], [36, [55, 60, 64, 71]], [29, [57, 60, 65, 72]], [31, [55, 59, 62, 69]]];
+  const NADIR = [[28, [52, 55, 59, 66]], [30, [54, 57, 61, 64]], [26, [50, 54, 57, 64]], [23, [47, 54, 59, 62]]];      // plus étrange
+  const LAND = [[31, [55, 59, 62, 66]], [36, [55, 60, 64, 67]], [33, [57, 60, 64, 67]], [38, [54, 57, 62, 66]]];       // plus ouvert, au sol
   function playStep(i, when) {
+    if (mood.danger && i % 16 < 4 && i % 2 === 0) tone({ f: 68, f1: 38, dur: .16, vol: i % 16 === 0 ? .42 : .26, when, bus: musicBus });   // le cœur qui bat
+    if (level === 4) {                          // épaves : bourdon, gouttes et silences
+      const s = i % 32;
+      if (s === 0) for (const n of [33, 34, 45]) tone({ type: 'sawtooth', f: mtof(n), dur: STEP * 34, vol: .03, when, attack: 2.5, lp: 260, bus: musicBus });
+      if (s % 8 === 3 && Math.random() < .5) tone({ type: 'sine', f: mtof([69, 70, 76, 63][Math.floor(Math.random() * 4)]), dur: 1.4, vol: .018, when, bus: musicBus, send: 1, sendTo: echo });
+      if (s % 16 === 9 && Math.random() < .4) burst({ type: 'bandpass', f: 300 + Math.random() * 900, q: 12, dur: .5, vol: .07, when, bus: musicBus });
+      return;
+    }
     if (level === 0 || level === 3) {           // exploration et stations : nappes lentes
-      const s = i % 32, [root, chord] = CALM[Math.floor(i / 32) % 4];
+      const s = i % 32, [root, chord] = (mood.surface ? LAND : mood.nadir ? NADIR : CALM)[Math.floor(i / 32) % 4];
       if (s === 0) {
         for (const n of chord) for (const det of [-.07, .07]) tone({ type: level === 3 ? 'triangle' : 'sawtooth', f: mtof(n + det), dur: STEP * 33, vol: level === 3 ? .022 : .012, when, attack: 1.6, lp: 900, bus: musicBus, send: .5 });
         tone({ type: 'sine', f: mtof(root), dur: STEP * 30, vol: .1, when, attack: .8, bus: musicBus });
@@ -973,6 +1054,11 @@ const Sound = (() => {
     if (s % 4 === 2) burst({ type: 'highpass', f: 8000, dur: .05, vol: .07, when, bus: musicBus });
     if (s % 8 === 4) { burst({ type: 'bandpass', f: 1800, q: .8, dur: .16, vol: .17, when, bus: musicBus }); tone({ type: 'triangle', f: 210, f1: 120, dur: .1, vol: .1, when, bus: musicBus }); }
     if (level === 2 && s % 2 === 1) burst({ type: 'highpass', f: 9500, dur: .03, vol: .045, when, bus: musicBus });
+    if (mood.crowd) {                           // mêlée : une seconde voix et une batterie plus serrée
+      if (s % 2 === 1) tone({ type: 'square', f: mtof(chord[(s >> 1) % 3] + 24), dur: .09, vol: .012, when, bus: musicBus, send: .5, sendTo: echo });
+      if (s % 4 === 3) burst({ type: 'highpass', f: 10000, dur: .025, vol: .05, when, bus: musicBus });
+      if (s === 14) for (let k = 0; k < 4; k++) burst({ type: 'bandpass', f: 1600 - k * 200, q: 1, dur: .07, vol: .1, when: when + k * STEP / 2, bus: musicBus });
+    }
   }
   function schedule() {
     if (!ctx || ctx.state !== 'running' || !musicOn) return;
@@ -986,7 +1072,7 @@ const Sound = (() => {
     get musicOn() { return musicOn; },
     setSfx(on) { sfxOn = on; store.set('nd.sfx', on ? '1' : '0'); if (ctx) sfxBus.gain.setTargetAtTime(on ? 1 : 0, ctx.currentTime, .03); },
     setMusic(on) { musicOn = on; store.set('nd.music', on ? '1' : '0'); if (ctx) musicBus.gain.setTargetAtTime(on ? .5 * duck : 0, ctx.currentTime, .05); },
-    setLevel(l) { level = l; },
+    setLevel(l, m) { level = l; mood = m || {}; },
     setDuck(k) { duck = k; if (ctx && musicOn) musicBus.gain.setTargetAtTime(.5 * k, ctx.currentTime, .15); },
     engine(intensity, on) {
       if (!engine || ctx.state !== 'running') return;
@@ -4133,6 +4219,7 @@ function steering() {
     const l = Math.hypot(mx, my), dead = .07;
     if (l > dead) { const k = Math.pow(Math.min(1, (l - dead) / (1 - dead)), 1.3) / l; x = mx * k; y = my * k; }
   }
+  if (tilt.on && tilt.got && !input.stick) { x = tilt.x; y = tilt.y; }
   if (pad.x || pad.y) { x = pad.x; y = pad.y; }
   return {
     x, y,
@@ -5750,7 +5837,7 @@ function completeTask(rt) {
 function completeChapter() {
   const c = chapter(), pay = Math.round(c.reward * rewardK());
   earn(pay);
-  Sound.fx.cash();
+  Sound.fx.victory();
   banner('MISSION ACCOMPLIE', `${c.title} : + ${fmt(pay)} CR`, '#ffb23e', 4200);
   gainXP(260);
   say(c.outro);
@@ -6245,6 +6332,28 @@ const POWERS = {
   shield:   { name: 'BOUCLIER', color: '#27f3ff' },
   missiles: { name: 'MISSILES', color: '#ffd84a' }
 };
+/* ---------- Défi du jour (le même pour tout le monde) et boss à la chaîne ---------- */
+const DAILY_KEY = 'nd6.daily', RUSH_KEY = 'nd6.rush';
+const readKey = (k, def) => { try { return Object.assign(def, JSON.parse(store.get(k))); } catch { return def; } };
+const today = () => new Date().toISOString().slice(0, 10);          // jour universel (UTC)
+const daySeed = day => [...day].reduce((a, c) => Math.imul(a ^ c.charCodeAt(0), 2654435761) >>> 0, 97);
+const DAILY_MODS = [
+  { name: 'Canon de verre', desc: 'dégâts +60 %, coque divisée par deux', score: 1.2, apply: () => { ST.dmg *= 1.6; ST.hull = Math.round(ST.hull * .5); } },
+  { name: 'Essaim', desc: 'moitié plus d’ennemis', score: 1.3, count: 1.5 },
+  { name: 'Sans filet', desc: 'bouclier réduit, cadence +40 %', score: 1.2, apply: () => { ST.shield = Math.round(ST.shield * .35); ST.fireInterval /= 1.4; } },
+  { name: 'Fureur', desc: 'les tirs ennemis font plus mal', score: 1.5, dmg: 1.35 },
+  { name: 'Arsenal', desc: 'dix missiles de plus', score: 1, apply: () => { ST.missiles += 10; } },
+  { name: 'Réacteurs dopés', desc: 'vitesse et boost +30 %', score: 1.1, apply: () => { ST.speed *= 1.3; ST.boost *= 1.3; } },
+  { name: 'Blindés', desc: 'ennemis deux fois plus solides', score: 1.6, hp: 2 }
+];
+function dailyMods(day = today()) {
+  const r = seeded(daySeed(day)), pool = [...DAILY_MODS], out = [];
+  while (out.length < 2) out.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
+  return out;
+}
+const RUSH = ['leviathan', 'oracle', 'hydre', 'choeur'];
+const modK = (key, def = 1) => (G.arena?.mods || []).reduce((k, m) => k * (m[key] || 1), def);
+const fmtTime = s => `${Math.floor(s / 60)} min ${String(Math.floor(s % 60)).padStart(2, '0')} s`;
 const perk = id => (G && G.arena && G.arena.perks[id]) || 0;
 const buffed = id => !!(G.arena && G.arena.buff[id] > 0);
 
@@ -6256,6 +6365,7 @@ function applyArena() {
   ST.repair += 1.6 * perk('repair');
   ST.missiles += 4 * perk('missiles');
   ST.speed *= 1 + .12 * perk('speed'); ST.boost *= 1 + .3 * perk('speed');
+  for (const m of G.arena?.mods || []) m.apply?.();
 }
 function arenaSpot() {                     // un coin de la Ceinture, au hasard, le soleil dans le dos
   const deg = rand(30, 170);
@@ -6265,7 +6375,7 @@ function arenaSpot() {                     // un coin de la Ceinture, au hasard,
   player.vel.copy(forwardOf(player.q, fwdV)).multiplyScalar(ST.speed * .5);
   resetTrails();
 }
-function startArena() {
+function startArena(kind = 'survie') {
   const save = loadSave();
   resetWorld();
   G = newGame();
@@ -6274,18 +6384,27 @@ function startArena() {
   G.paint = save?.paint || 'origine'; G.paints = save?.paints || ['origine'];
   Object.assign(G.up, { canons: 2, bouclier: 2, coque: 2, moteurs: 2, missiles: 2, tracteur: 1 });
   G.weapons = WEAPONS.map(w => w.id);
-  G.arena = { wave: 0, score: 0, kills: 0, combo: 1, comboT: 0, perks: {}, buff: { triple: 0, turbo: 0 }, phase: 'intro', t: 2.2, warp: 0, jumped: true, offer: [] };
+  G.arena = { kind, wave: 0, score: 0, kills: 0, combo: 1, comboT: 0, perks: {}, buff: { triple: 0, turbo: 0 }, phase: 'intro', t: 2.2, warp: 0, jumped: true, offer: [], time: 0,
+              mods: kind === 'daily' ? dailyMods() : [], rng: kind === 'daily' ? seeded(daySeed(today())) : Math.random, day: today() };
+  if (kind === 'rush') { Object.assign(G.up, { canons: 4, bouclier: 4, coque: 4, missiles: 3 }); G.arena.perks = { drone: 1, repair: 1 }; G.up.drone = 1; }
   applyShip(); player.hull = ST.hull; restoreShip();
   arenaSpot();
   player.throttle = .6;
   mode = 'flight';
   fx.fade = 1;
   Sound.fx.drop();
-  banner('ARÈNE', 'Tenez le plus longtemps possible', '#ff2fc4', 2000);
+  if (kind === 'daily') banner('DÉFI DU JOUR', G.arena.mods.map(m => `${m.name} : ${m.desc}`).join(' · '), '#ffd84a', 4200);
+  else if (kind === 'rush') banner('BOSS À LA CHAÎNE', 'Quatre cuirassés, le plus vite possible', '#ff3a5e', 3200);
+  else banner('ARÈNE', 'Tenez le plus longtemps possible', '#ff2fc4', 2000);
 }
 function arenaWave() {
   const A = G.arena;
   A.wave++; A.phase = 'fight';
+  if (A.kind === 'rush') {
+    spawnBoss(RUSH[A.wave - 1], pointAhead(850));
+    for (const p of boss.parts) p.hp = p.max = p.max * .45;
+    return;
+  }
   if (A.wave % 5 === 0) {
     const kind = ['leviathan', 'oracle', 'hydre', 'choeur'][(A.wave / 5 - 1) % 4];
     spawnBoss(kind, pointAhead(850));
@@ -6293,20 +6412,20 @@ function arenaWave() {
     for (const p of boss.parts) p.hp = p.max = p.max * k;
     return;
   }
-  const n = Math.min(2 + A.wave + Math.floor(A.wave / 4), 13);
+  const n = Math.round(Math.min(2 + A.wave + Math.floor(A.wave / 4), 13) * modK('count'));
   const types = Array.from({ length: n }, (_, i) => A.wave >= 3 && i % 5 === 4 ? 'bomber' : A.wave >= 2 && i % 3 === 2 ? 'fighter' : 'drone');
   if (A.wave >= 4 && n > 2) types[1] = 'sniper';
   if (A.wave >= 6 && n > 3) types[3] = 'shielder';
   if (A.wave >= 7 && A.wave % 2 && n > 6) types[6] = 'carrier';
   const list = spawnGroup(types, A.wave % 10 > 5 ? 'consortium' : 'pirates', pointAhead(430), 130, { noBounty: true });
-  for (const e of list) { e.hp = e.max = e.max * (1 + A.wave * .08); e.dmgK = .65 + A.wave * .045; }
+  for (const e of list) { e.hp = e.max = e.max * (1 + A.wave * .08) * modK('hp'); e.dmgK = (.65 + A.wave * .045) * modK('dmg'); }
   if (A.wave % 3 === 0) makeAce(list[0]);
   Sound.fx.alarm();
   banner(`VAGUE ${A.wave}`, `${n} contacts${A.wave % 3 === 0 ? ' · un as parmi eux' : ''}`, '#ff9a2e', 1700);
 }
 function arenaKill(e) {
   const A = G.arena;
-  const pts = Math.round(e.t.bounty * A.combo * (e.ace ? 5 : 1));
+  const pts = Math.round(e.t.bounty * A.combo * (e.ace ? 5 : 1) * modK('score'));
   A.kills++; A.score += pts;
   popup(`+${fmt(pts)}${A.combo > 1 ? '  ×' + A.combo : ''}`, e.p, '#ffd84a');
   A.combo = Math.min(8, A.combo + 1); A.comboT = 4;
@@ -6329,7 +6448,7 @@ function applyPower(id) {
   banner(POWERS[id].name, '', POWERS[id].color, 900);
 }
 function arenaBossDown() {
-  const A = G.arena, pts = 6000 * (A.wave / 5);
+  const A = G.arena, pts = Math.round(6000 * (A.kind === 'rush' ? A.wave : A.wave / 5) * modK('score'));
   A.score += pts;
   popup(`+${fmt(pts)}`, boss.pos, '#ffd84a');
   for (let i = 0; i < 4; i++) dropPower(tmp.copy(player.pos).add(tmp2.randomDirection().multiplyScalar(60)));
@@ -6338,7 +6457,7 @@ function openPerks() {
   const A = G.arena;
   const pool = PERKS.filter(p => perk(p.id) < p.max);
   A.offer = [];
-  while (A.offer.length < 3 && pool.length) A.offer.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  while (A.offer.length < 3 && pool.length) A.offer.push(pool.splice(Math.floor(A.rng() * pool.length), 1)[0]);
   A.phase = 'perk';
   if (!A.offer.length) return nextJump();
   mode = 'perk';
@@ -6376,7 +6495,9 @@ function updateArena(dt) {
   for (const k in A.buff) A.buff[k] = Math.max(0, A.buff[k] - dt);
   if (A.phase === 'intro') { if ((A.t -= dt) <= 0) arenaWave(); }
   else if (A.phase === 'fight') {
+    if (A.kind === 'rush') A.time += dt;
     if (!boss.active && !enemies.some(e => e.alive)) {
+      if (A.kind === 'rush' && A.wave >= RUSH.length) { A.won = true; return arenaOver(); }
       A.phase = 'clear'; A.t = 2.2;
       A.score += 400 * A.wave;
       popup(`Vague nettoyée +${fmt(400 * A.wave)}`, pointAhead(30, 5), '#4dffa6');
@@ -6388,13 +6509,27 @@ function updateArena(dt) {
     if (A.warp <= 0) { A.phase = 'intro'; A.t = .5; }
   }
 }
+function saveResult(A) {                     // chaque défi garde son propre record
+  if (A.kind === 'rush') {
+    const best = readKey(RUSH_KEY, { time: 0, boss: 0 }), record = !!A.won && (!best.time || A.time < best.time);
+    store.set(RUSH_KEY, JSON.stringify({ time: record ? A.time : best.time, boss: Math.max(best.boss, A.won ? RUSH.length : A.wave - 1) }));
+    return { record, title: A.won ? (record ? 'NOUVEAU RECORD' : 'VICTOIRE') : 'FIN DE PARTIE', score: A.won ? fmtTime(A.time) : `${A.wave - 1} / ${RUSH.length}`,
+             text: A.won ? `Les quatre cuirassés sont tombés${best.time && !record ? ` · record : ${fmtTime(best.time)}` : ''}` : 'Cuirassés abattus' };
+  }
+  const daily = A.kind === 'daily', stored = daily ? readKey(DAILY_KEY, { day: '', score: 0, wave: 0 }) : arenaBest();
+  const best = daily && stored.day !== A.day ? { score: 0, wave: 0 } : stored, record = A.score > best.score;
+  store.set(daily ? DAILY_KEY : ARENA_KEY, JSON.stringify({ ...(daily ? { day: A.day } : {}), score: Math.max(best.score, A.score), wave: Math.max(best.wave, A.wave) }));
+  return { record, title: record ? 'NOUVEAU RECORD' : 'FIN DE PARTIE', score: fmt(A.score),
+           text: `${daily ? `Défi du ${A.day.split('-').reverse().join('/')} · ` : ''}Vague ${A.wave} · ${A.kills} ennemis abattus · record : ${fmt(Math.max(best.score, A.score))}` };
+}
 function arenaOver() {
-  const A = G.arena, best = arenaBest(), record = A.score > best.score;
-  store.set(ARENA_KEY, JSON.stringify({ score: Math.max(best.score, A.score), wave: Math.max(best.wave, A.wave) }));
+  const A = G.arena, result = saveResult(A);
   mode = 'arenaover';
-  $('overtitle').innerHTML = neonText(record ? 'NOUVEAU RECORD' : 'FIN DE PARTIE', record ? '#4dffa6' : '#ff3a5e');
-  $('overscore').textContent = fmt(A.score);
-  $('overtext').textContent = `Vague ${A.wave} · ${A.kills} ennemis abattus · record : ${fmt(Math.max(best.score, A.score))}`;
+  clearComms();
+  $('overtitle').innerHTML = neonText(result.title, result.record || A.won ? '#4dffa6' : '#ff3a5e');
+  $('overscore').textContent = result.score;
+  $('overtext').textContent = result.text;
+  runHooks('arenaOver', A);
   $('overperks').textContent = PERKS.filter(p => perk(p.id)).map(p => `${p.name} ${perk(p.id)}`).join(' · ');
   show('arenaover', true);
 }
@@ -7918,7 +8053,7 @@ function footHud() {
 renderer.domElement.addEventListener('pointerdown', e => {
   if (mode !== 'foot') return;
   e.preventDefault(); Sound.init();
-  if (e.pointerType !== 'mouse' && e.clientX < innerWidth * .46 && footStick.id === null) {
+  if (e.pointerType !== 'mouse' && (settings.lefty ? e.clientX > innerWidth * .54 : e.clientX < innerWidth * .46) && footStick.id === null) {
     Object.assign(footStick, { id: e.pointerId, x: e.clientX, y: e.clientY, sx: 0, sy: 0 });
     const el = $('footstick');
     el.style.left = e.clientX + 'px'; el.style.top = e.clientY + 'px';
@@ -8872,11 +9007,28 @@ const portrait = who => `<svg viewBox="0 0 52 52" fill="none" stroke="${CHARS[wh
 
 const comms = { queue: [], cur: null, shown: 0, wait: 0, last: 0 };
 function say(lines) { if (lines) for (const [who, text] of lines) comms.queue.push({ who, text }); }
+/* les meilleures voix françaises de l'appareil, une par personnage quand il y en a assez */
+const WOMEN = new Set(['mara', 'sacha', 'yuna', 'lina', 'tamsin', 'mira', 'nyx', 'ilse', 'vael', 'vesta', 'echo']);
+const VOICE_F = /am[ée]lie|audrey|aur[ée]lie|virginie|marie|julie|hortense|denise|[ée]lo[ïi]se|c[ée]line|brigitte|female|femme|google fran/i;
+const VOICE_M = /thomas|nicolas|paul|henri|claude|antoine|r[ée]my|jacques|male|homme/i;
+let voices = [];
+function loadVoices(lang = 'fr') {
+  const score = v => (/natural|neural|premium|enhanced|am[ée]lior/i.test(v.name) ? 2 : 0) + (/google|siri/i.test(v.name) ? 1 : 0);
+  voices = (window.speechSynthesis?.getVoices() || []).filter(v => v.lang.toLowerCase().startsWith(lang)).sort((a, b) => score(b) - score(a));
+}
+function voiceFor(who) {
+  const pool = voices.filter(v => (WOMEN.has(who) ? VOICE_F : VOICE_M).test(v.name)), all = pool.length ? pool : voices;
+  return all.length ? all[[...who].reduce((a, c) => a + c.charCodeAt(0), 0) % Math.min(3, all.length)] : null;
+}
 function speak(who, text) {
   if (!settings.voice || !window.speechSynthesis) return;
   try {
-    const u = new SpeechSynthesisUtterance(text.replace(/[«»]/g, ''));
-    u.lang = 'fr-FR'; u.pitch = CHARS[who].pitch; u.rate = 1.08;
+    loadVoices();
+    const u = new SpeechSynthesisUtterance(text.replace(/[«»]/g, '')), v = voiceFor(who);
+    if (v) u.voice = v;
+    u.lang = v?.lang || 'fr-FR'; u.pitch = CHARS[who].pitch; u.rate = who === 'choir' ? .8 : WOMEN.has(who) ? 1.06 : 1.02;
+    u.onstart = () => Sound.setDuck(.4);                    // la musique s'efface pendant qu'on parle
+    u.onend = u.onerror = () => Sound.setDuck(mode === 'pause' ? .35 : 1);
     speechSynthesis.cancel(); speechSynthesis.speak(u);
   } catch { /* synthèse vocale indisponible */ }
 }
@@ -8982,6 +9134,7 @@ function updatePopups(dt) {
 const markPool = [];
 let markCount = 0;
 function mark(p, cls, label, color, edge, withDist = true, hp) {
+  if (settings.cb) color = CB_MARKS[color] || color;
   let m = markPool[markCount];
   if (!m) {
     const el = document.createElement('div');
@@ -9420,6 +9573,7 @@ function drawMap() {
 }
 function openMap() {
   if (mode !== 'flight' && mode !== 'station') return;
+  runHooks('map');
   if (G.arena) { toast('Pas de carte dans l’arène'); Sound.fx.deny(); return; }
   if (env !== 'space') { toast('Regagnez l’espace pour consulter la carte'); Sound.fx.deny(); return; }
   mapFrom = mode; mode = 'map'; mapSel = null;
@@ -9473,10 +9627,10 @@ function arenaHud() {
   const A = G.arena, buffs = Object.keys(A.buff).filter(k => A.buff[k] > 0).map(k => `${POWERS[k].name} ${Math.ceil(A.buff[k])} s`);
   setText('credits', `${fmt(A.score)}<small>PTS</small>`);
   setText('cargo', `${A.combo > 1 ? 'COMBO ×' + A.combo + ' · ' : ''}${weaponDef().name.toUpperCase()}${buffs.length ? ' · ' + buffs.join(' · ') : ''}`);
-  setText('place', `ARÈNE · RECORD ${fmt(arenaBest().score)}`);
+  setText('place', A.kind === 'rush' ? `BOSS À LA CHAÎNE · ${fmtTime(A.time)}` : A.kind === 'daily' ? `DÉFI DU JOUR · ${A.mods.map(m => m.name.toUpperCase()).join(' + ')}` : `ARÈNE · RECORD ${fmt(arenaBest().score)}`);
   const left = enemies.filter(e => e.alive).length;
   $('objective').classList.remove('contract');
-  setText('objtitle', A.wave ? `Vague ${A.wave}` : 'Arène');
+  setText('objtitle', A.kind === 'rush' ? `Cuirassé ${A.wave || 1} / ${RUSH.length}` : A.wave ? `Vague ${A.wave}` : 'Arène');
   setText('objtext', boss.active ? 'Abattez le cuirassé' : A.phase === 'fight' ? `${left} ennemi${left > 1 ? 's' : ''} restant${left > 1 ? 's' : ''}` : A.phase === 'jump' ? 'Saut hyperespace' : 'Préparez-vous');
 }
 function renderOptions() {
@@ -9484,7 +9638,7 @@ function renderOptions() {
     `<div class="row">${[['easy', 'Facile'], ['normal', 'Normal'], ['hard', 'Difficile']].map(([k, n]) => `<button data-opt="diff" data-arg="${k}" class="${settings.difficulty === k ? 'on' : ''}">${n}</button>`).join('')}</div>` +
     `<div class="row"><button data-opt="sfx" class="${Sound.sfxOn ? '' : 'off'}">Son</button><button data-opt="music" class="${Sound.musicOn ? '' : 'off'}">Musique</button><button data-opt="voice" class="${settings.voice ? 'on' : ''}">Voix</button></div>` +
     `<div class="row"><button data-opt="autofire" class="${settings.autofire ? 'on' : ''}">Tir auto</button><button data-opt="invert" class="${settings.invertY ? 'on' : ''}">Inverser Y</button>` +
-    `<button data-opt="sens">Sensibilité ${settings.sens < .9 ? 'douce' : settings.sens > 1.1 ? 'vive' : 'normale'}</button><button data-opt="dmgnum" class="${settings.damageNumbers ? 'on' : ''}">Dégâts chiffrés</button>${document.fullscreenEnabled ? '<button data-opt="full">Plein écran</button>' : ''}</div>`;
+    `<button data-opt="sens">Sensibilité ${settings.sens < .9 ? 'douce' : settings.sens > 1.1 ? 'vive' : 'normale'}</button><button data-opt="dmgnum" class="${settings.damageNumbers ? 'on' : ''}">Dégâts chiffrés</button>${document.fullscreenEnabled ? '<button data-opt="full">Plein écran</button>' : ''}${comfortButtons()}</div>`;
   $('titleopts').innerHTML = html;
   $('pauseopts').innerHTML = html;
 }
@@ -9503,6 +9657,7 @@ function optionClick(e) {
   else if (o === 'sens') { settings.sens = settings.sens < .9 ? 1 : settings.sens > 1.1 ? .7 : 1.35; store.set('nd3.sens', settings.sens); }
   else if (o === 'dmgnum') { settings.damageNumbers = !settings.damageNumbers; store.set('nd3.dmgnum', settings.damageNumbers ? '1' : '0'); }
   else if (o === 'full') { if (document.fullscreenElement) document.exitFullscreen?.(); else document.documentElement.requestFullscreen?.().catch(() => {}); }
+  else comfortOption(o);
   renderOptions();
 }
 
@@ -9514,6 +9669,9 @@ function renderTitle() {
   show('continue', !!s);
   const best = arenaBest();
   $('arenabtn').textContent = best.score ? `Arène · record ${fmt(best.score)}` : 'Arène (survie)';
+  const daily = readKey(DAILY_KEY, { day: '', score: 0 }), rush = readKey(RUSH_KEY, { time: 0 });
+  $('dailybtn').textContent = daily.day === today() ? `Défi du jour · ${fmt(daily.score)}` : 'Défi du jour';
+  $('rushbtn').textContent = rush.time ? `Boss à la chaîne · ${fmtTime(rush.time)}` : 'Boss à la chaîne';
   $('newgame').textContent = 'Nouvelle partie';
   $('saveinfo').innerHTML = s
     ? `Sauvegarde : ${s.story >= STORY.length ? 'histoire terminée' : 'chapitre ' + (s.story + 1)} · ${fmt(s.credits)} CR · ${SHIPS[s.ship].name}`
@@ -9527,13 +9685,16 @@ function openPause() {
   $('pausetitle').innerHTML = neonText('PAUSE', '#27f3ff');
   renderOptions();
   show('pause', true);
+  document.body.classList.add('paused');
   Sound.setDuck(.35);
   window.speechSynthesis?.cancel();
 }
 function closePause() {
   if (mode !== 'pause') return;
   mode = pauseFrom;
+  tilt.pitch0 = null;                                             // on reprend : la position actuelle devient le neutre
   show('pause', false); show('help', false);
+  document.body.classList.remove('paused');
   Sound.setDuck(1);
 }
 
@@ -10074,8 +10235,355 @@ $('ptabs').addEventListener('click', e => { const b = e.target.closest('button[d
 $('pclose').addEventListener('click', closePilot);
 $('perklist').addEventListener('click', e => { const b = e.target.closest('button[data-perk]'); if (b) choosePerk(b.dataset.perk); });
 $('arenabtn').addEventListener('click', () => { Sound.init(); startArena(); });
-$('overagain').addEventListener('click', () => { show('arenaover', false); startArena(); });
+$('dailybtn').addEventListener('click', () => { Sound.init(); startArena('daily'); });
+$('rushbtn').addEventListener('click', () => { Sound.init(); startArena('rush'); });
+$('overagain').addEventListener('click', () => { show('arenaover', false); startArena(G.arena?.kind); });
 $('overquit').addEventListener('click', () => { show('arenaover', false); showTitle(); });
+
+/* ============================================================ Confort : accessibilité, tutoriel, mode photo, touches, sauvegarde, inclinaison */
+Object.assign(settings, { cb: +(store.get('nd6.cb') || 0), lefty: store.get('nd6.lefty') === '1', tilt: store.get('nd6.tilt') === '1' });
+const CB_NAMES = ['Couleurs normales', 'Daltonien : rouge', 'Daltonien : vert', 'Daltonien : bleu'];
+const CB_MARKS = { '#4dffa6': '#3d9bff', '#ff6a2a': '#ffe14d', '#ff5a78': '#ffe14d', '#c070ff': '#ffe14d', '#ff3a5e': '#ffb000' };
+function applyAccess() {
+  document.body.classList.toggle('lefty', settings.lefty);
+  document.body.classList.toggle('cb', settings.cb > 0);
+}
+applyAccess();
+
+/* Capacités de la page publiée (absentes en local) : on les demande une fois, sans jamais attendre longtemps */
+const capCache = {};
+const claudeCap = name => capCache[name] ||= Promise.resolve(window.claude?.use?.(name)).catch(() => null);
+const capSoon = (name, ms = 2500) => Promise.race([claudeCap(name), new Promise(r => setTimeout(() => r(null), ms))]);
+
+/* ---------- Inclinaison du téléphone ---------- */
+const tilt = { on: false, got: false, x: 0, y: 0, pitch0: null, roll0: null };
+function onTilt(e) {
+  if (e.beta == null || e.gamma == null) return;
+  tilt.got = true;
+  const a = ((screen.orientation?.angle ?? window.orientation ?? 0) + 360) % 360;
+  const [roll, pitch] = a === 90 ? [e.beta, -e.gamma] : a === 270 ? [-e.beta, e.gamma] : a === 180 ? [-e.gamma, -e.beta] : [e.gamma, e.beta];
+  if (tilt.pitch0 === null) { tilt.pitch0 = pitch; tilt.roll0 = roll; }
+  const curve = v => Math.abs(v) < .08 ? 0 : clamp((v - Math.sign(v) * .08) / .92, -1, 1);
+  tilt.x = curve((roll - tilt.roll0) / 24);
+  tilt.y = curve(-(pitch - tilt.pitch0) / 20);
+}
+function tiltOff(msg) {
+  tilt.on = false; settings.tilt = false; store.set('nd6.tilt', '0');
+  removeEventListener('deviceorientation', onTilt);
+  if (msg) toast(msg);
+  renderOptions();
+}
+async function tiltOn(fromTap = true) {
+  settings.tilt = true; store.set('nd6.tilt', '1');
+  let ios = null;
+  try { if (fromTap) ios = window.DeviceOrientationEvent?.requestPermission?.(); } catch { ios = Promise.reject(); }
+  try {
+    const perms = await capSoon('permissions', 1500);
+    if (perms?.request) await perms.request(['motion']);           // accepter recharge la page : le réglage est déjà mémorisé
+    if (ios && await ios === 'denied') throw new Error('refus');      // sinon, le silence du capteur tranchera
+  } catch { return tiltOff('Inclinaison indisponible ici'); }
+  Object.assign(tilt, { on: true, got: false, pitch0: null, roll0: null });
+  addEventListener('deviceorientation', onTilt);
+  if (fromTap) setTimeout(() => { if (tilt.on && !tilt.got) tiltOff('Inclinaison indisponible ici. Essayez dans le navigateur du téléphone.'); }, 1800);
+  renderOptions();
+}
+if (settings.tilt && isTouch) {                                   // iPhone : l'autorisation doit suivre un geste
+  if (window.DeviceOrientationEvent?.requestPermission) addEventListener('pointerdown', () => tiltOn(), { once: true });
+  else setTimeout(() => tiltOn(false), 100);
+}
+function comfortOption(o) {
+  if (o === 'cb') { settings.cb = (settings.cb + 1) % 4; store.set('nd6.cb', settings.cb); applyAccess(); }
+  else if (o === 'lefty') { settings.lefty = !settings.lefty; store.set('nd6.lefty', settings.lefty ? '1' : '0'); applyAccess(); }
+  else if (o === 'tilt') { if (settings.tilt) tiltOff(); else tiltOn(); }
+}
+const comfortButtons = () => `<button data-opt="cb" class="${settings.cb ? 'on' : ''}">${CB_NAMES[settings.cb]}</button>` +
+  (isTouch ? `<button data-opt="lefty" class="${settings.lefty ? 'on' : ''}">Main gauche</button><button data-opt="tilt" class="${settings.tilt ? 'on' : ''}">Incliner pour piloter</button>` : '');
+
+/* ---------- Tutoriel : les gestes, un par un, avec de vraies cibles ---------- */
+const tutoAuto = () => store.get('nd6.tuto') !== 'done' && (!location.hash.includes('debug') || location.hash.includes('tuto'));
+let tuto = null;
+const buoyGeo = new THREE.TorusGeometry(4.6, .35, 8, 40), buoyCoreGeo = new THREE.IcosahedronGeometry(1.7, 0);
+const buoyRing = new THREE.MeshBasicMaterial({ color: new THREE.Color(.1, 2, 2.6) }), buoyCore = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.8, .9, .1) });
+function makeBuoy(p) {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(buoyGeo, buoyRing), new THREE.Mesh(buoyCoreGeo, buoyCore));
+  g.position.copy(p); g.lookAt(player.pos);
+  scene.add(g);
+  const t = { p: g.position, r: 6, hp: 30, alive: true, mesh: g,
+    hurt(dmg) { this.hp -= dmg; if (this.hp <= 0 && this.alive) { this.alive = false; scene.remove(g); explode(this.p, 1.6, false); Sound.fx.boom(.9); } } };
+  return t;
+}
+const TUTO = [
+  { id: 'steer', say: ['Glissez le doigt sur l’écran pour diriger le vaisseau.', 'Bougez la souris, ou les flèches, pour diriger le vaisseau.'],
+    enter: t => { t.q = player.q.clone(); t.turn = 0; }, done: t => { t.turn += t.q.angleTo(player.q); t.q.copy(player.q); return t.turn > 1.6; } },
+  { id: 'throttle', say: ['Réglez votre vitesse avec le curseur GAZ, à droite.', 'Réglez les gaz : molette, ou Z et S (W et S).'],
+    enter: t => { t.v = player.throttle; }, done: t => Math.abs(player.throttle - t.v) > .2 },
+  { id: 'targets', say: ['Détruisez les trois balises : visez-les et maintenez TIR.', 'Détruisez les trois balises : visez-les et tirez (clic ou Espace).'],
+    enter: t => { t.list = [-1, 0, 1].map(i => makeBuoy(pointAhead(170 + Math.abs(i) * 30, 0).add(new V3(i * 36, Math.abs(i) * 8, 0).applyQuaternion(player.q)))); },
+    done: t => t.list.every(b => !b.alive), count: t => `${t.list.filter(b => !b.alive).length} / 3` },
+  { id: 'dodge', say: ['Bouton ESQUIVE : un tonneau qui traverse les tirs ennemis.', 'Touche R (ou deux fois Q / D) : un tonneau qui traverse les tirs.'], done: () => dodge.t > 0 },
+  { id: 'missile', skip: () => !ST.missiles, say: ['Bouton MISSILE : il suit sa cible tout seul.', 'Clic droit ou F : un missile qui suit sa cible.'],
+    enter: t => { t.n = player.missiles; }, done: t => player.missiles < t.n || player.missiles <= 0 },
+  { id: 'map', say: ['Ouvrez la CARTE, en haut : le pilote automatique vous emmène où vous voulez.', 'Touche M : la carte et son pilote automatique.'],
+    enter: t => { t.map = false; }, done: t => t.map },
+  { id: 'end', say: ['Parfait. Amarrez-vous à Port Ambre avec le bouton orange. Bon vol !', 'Parfait. Amarrez-vous à Port Ambre (touche E près du port). Bon vol !'], done: (t, dt) => (t.time += dt) > 9 }
+];
+function renderTuto() {
+  const s = TUTO[tuto.i], extra = s.count ? ` (${s.count(tuto)})` : '';
+  setText('tutostep', `TUTORIEL ${tuto.i + 1} / ${TUTO.length}`);
+  setText('tutotext', s.say[isTouch ? 0 : 1] + extra);
+  $('tuto').classList.toggle('ok', tuto.wait > 0);
+}
+function enterStep(i) {
+  while (TUTO[i]?.skip?.()) i++;
+  if (!TUTO[i]) return endTuto(true);
+  tuto.i = i; tuto.wait = 0; tuto.time = 0;
+  TUTO[i].enter?.(tuto);
+  renderTuto();
+}
+function startTuto() {
+  if (G.arena || env !== 'space') return;
+  endTuto(false);
+  tuto = { i: 0, wait: 0, time: 0 };
+  $('tuto').classList.remove('hidden');
+  enterStep(0);
+}
+function endTuto(done) {
+  if (!tuto) return;
+  for (const b of tuto.list || []) if (b.alive) { b.alive = false; scene.remove(b.mesh); }
+  tuto = null;
+  $('tuto').classList.add('hidden');
+  if (done) store.set('nd6.tuto', 'done');
+}
+TARGETS.push(() => tuto?.list || []);
+hook('flight', dt => {
+  if (!tuto) return;
+  for (const b of tuto.list || []) if (b.alive) b.mesh.rotateZ(dt * .8);
+  if (tuto.wait > 0) { if ((tuto.wait -= dt) <= 0) enterStep(tuto.i + 1); return; }
+  if (TUTO[tuto.i].done(tuto, dt)) { tuto.wait = .9; Sound.fx.pickup(); }
+  renderTuto();
+});
+hook('map', () => { if (tuto) tuto.map = true; });
+hook('reset', () => endTuto(false));
+hook('always', () => { if (tuto) { $('tuto').classList.toggle('hidden', mode !== 'flight'); if (mode === 'station') endTuto(true); } });
+$('tutoskip').addEventListener('click', () => { Sound.fx.ui(); endTuto(true); });
+
+/* ---------- Mode photo : la partie se fige, la caméra tourne librement ---------- */
+let photo = null, snapWanted = false;
+const PHOTO_FILTERS = ['Naturel', 'Chaud', 'Froid', 'Noir et blanc', 'Argentique', 'Éclatant'];
+function openPhoto() {
+  if (mode === 'pause') closePause();
+  if (mode !== 'flight' && mode !== 'landed' && mode !== 'foot') { toast('Mode photo : en vol, posé ou à pied'); return; }
+  clearComms(); setAction(null);
+  const target = mode === 'foot' ? foot.p.clone().add(new V3(0, 1.2, 0)) : player.pos.clone();
+  const off = camera.position.clone().sub(target), l = off.length() || 10;
+  photo = { from: mode, target, dist: clamp(l, 5, 60), yaw: Math.atan2(off.x, off.z), pitch: clamp(Math.asin(clamp(off.y / l, -1, 1)), -1.35, 1.35), filter: 0, drag: null, shown: shipRoot.visible };
+  if (mode !== 'foot') shipRoot.visible = true;
+  mode = 'photo';
+  input.keys.clear(); input.stick = null; input.fire = input.boost = input.mouseFire = false;
+  document.body.classList.add('photo');
+  $('photo').classList.remove('hidden');
+  $('photofilter').textContent = PHOTO_FILTERS[0];
+}
+function closePhoto() {
+  if (!photo) return;
+  mode = photo.from;
+  shipRoot.visible = photo.shown;
+  camera.up.set(0, 1, 0);
+  photo = null;
+  document.body.classList.remove('photo');
+  $('photo').classList.add('hidden');
+  $('shotview').classList.add('hidden');
+}
+MODES.photo = () => {
+  const d = photo.dist, c = Math.cos(photo.pitch);
+  camera.position.set(photo.target.x + Math.sin(photo.yaw) * c * d, photo.target.y + Math.sin(photo.pitch) * d, photo.target.z + Math.cos(photo.yaw) * c * d);
+  camera.up.set(0, 1, 0);
+  camera.lookAt(photo.target);
+};
+const zoomPhoto = k => { if (photo) photo.dist = clamp(photo.dist * k, 3.5, 140); };
+const pinch = new Map();
+renderer.domElement.addEventListener('pointerdown', e => { if (photo) pinch.set(e.pointerId, [e.clientX, e.clientY]); });
+addEventListener('pointermove', e => {
+  if (!photo || !pinch.has(e.pointerId)) return;
+  const prev = pinch.get(e.pointerId), now = [e.clientX, e.clientY];
+  if (pinch.size === 1) {
+    photo.yaw -= (now[0] - prev[0]) * .007;
+    photo.pitch = clamp(photo.pitch + (now[1] - prev[1]) * .006, -1.35, 1.35);
+  } else {
+    const other = [...pinch.entries()].find(([id]) => id !== e.pointerId)[1];
+    const a = Math.hypot(prev[0] - other[0], prev[1] - other[1]), b = Math.hypot(now[0] - other[0], now[1] - other[1]);
+    if (b > 10) zoomPhoto(a / b);
+  }
+  pinch.set(e.pointerId, now);
+});
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => pinch.delete(e.pointerId));
+addEventListener('wheel', e => zoomPhoto(1 + clamp(e.deltaY, -100, 100) * .0018), { passive: true });
+addEventListener('keydown', e => { if (mode === 'photo' && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closePhoto(); } }, true);
+function showShotPreview(blob) {
+  const img = $('shotimg');
+  if (img.src) URL.revokeObjectURL(img.src);
+  img.src = URL.createObjectURL(blob);
+  $('shotview').classList.remove('hidden');
+}
+async function savePhoto(blob) {
+  if (!blob) { toast('Image impossible sur cet appareil'); return; }
+  const name = `neon-derive-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
+  const downloads = await capSoon('downloads');
+  if (downloads) {
+    try { await downloads.save({ filename: name, data: blob }); toast('Image enregistrée'); }
+    catch (e) { if (e?.code !== 'declined') showShotPreview(blob); }
+  } else showShotPreview(blob);                                   // sinon : appui long ou clic droit sur l'image
+}
+function takeSnapshot() {                                          // appelé juste après le rendu, tant que l'image est là
+  if (!snapWanted) return;
+  snapWanted = false;
+  renderer.domElement.toBlob(savePhoto, 'image/png');
+}
+$('photosave').addEventListener('click', () => { Sound.fx.ui(); snapWanted = true; });
+$('photoclose').addEventListener('click', () => { Sound.fx.ui(); closePhoto(); });
+$('photoin').addEventListener('click', () => zoomPhoto(.82));
+$('photoout').addEventListener('click', () => zoomPhoto(1.22));
+$('photofilter').addEventListener('click', () => { if (!photo) return; photo.filter = (photo.filter + 1) % PHOTO_FILTERS.length; $('photofilter').textContent = PHOTO_FILTERS[photo.filter]; });
+$('shotclose').addEventListener('click', () => $('shotview').classList.add('hidden'));
+
+/* ---------- Touches au choix (clavier) ---------- */
+const KEY_ACTIONS = [
+  ['fire', 'Tirer', ' ', 'Space'], ['up', 'Piquer ou cabrer : haut', 'ArrowUp', 'ArrowUp'], ['down', 'Piquer ou cabrer : bas', 'ArrowDown', 'ArrowDown'],
+  ['left', 'Virer à gauche', 'ArrowLeft', 'ArrowLeft'], ['right', 'Virer à droite', 'ArrowRight', 'ArrowRight'],
+  ['gas', 'Accélérer', 'z', 'KeyW', 1], ['brake', 'Ralentir', 's', 'KeyS', 1], ['rolll', 'Tonneau à gauche', 'q', 'KeyA', 1], ['rollr', 'Tonneau à droite', 'd', 'KeyD', 1],
+  ['boost', 'Postcombustion', 'Shift', 'ShiftLeft'], ['stop', 'Stop', 'x', 'KeyX'], ['dodge', 'Esquive', 'r', 'KeyR'], ['missile', 'Missile', 'f', 'KeyF'],
+  ['weapon', 'Changer d’arme', 't', 'KeyT'], ['view', 'Changer de vue', 'v', 'KeyV'], ['action', 'Action', 'e', 'KeyE'], ['map', 'Carte', 'm', 'KeyM'],
+  ['pilot', 'Fiche pilote', 'i', 'KeyI'], ['cruise', 'Croisière', 'c', 'KeyC'], ['iem', 'Impulsion', 'g', 'KeyG'], ['slow', 'Ralenti', 'h', 'KeyH'],
+  ['mirror', 'Miroir', 'j', 'KeyJ'], ['wing', 'Ordre aux ailiers', 'o', 'KeyO'], ['pause', 'Pause', 'p', 'KeyP'], ['sound', 'Son', 'n', 'KeyN']
+].map(([id, name, key, code, physical]) => ({ id, name, key, code, byCode: !!physical || key.length > 1 || key === ' ' }));
+let binds = {}, rebinding = null, keysFrom = 'title';
+try { binds = JSON.parse(store.get('nd6.keys')) || {}; } catch { binds = {}; }
+const keyLabel = (code, key) => code === 'Space' ? 'Espace' : code.startsWith('Arrow') ? '←↑→↓'[['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown'].indexOf(code)] : code.startsWith('Shift') ? 'Maj' : key.length === 1 ? key.toUpperCase() : key;
+const bindOf = a => binds[a.id] || { code: a.code, label: keyLabel(a.code, a.key) };
+const matchesDefault = (a, e) => a.byCode ? e.code === a.code || a.id === 'boost' && e.code === 'ShiftRight' : e.key.toLowerCase() === a.key;
+function remapKey(e) {
+  if (!e.isTrusted) return;
+  if (rebinding) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.type === 'keydown') assignKey(e);
+    return;
+  }
+  if (mode === 'title' || e.ctrlKey || e.metaKey || e.altKey) return;
+  const to = KEY_ACTIONS.find(a => binds[a.id]?.code === e.code);
+  if (!to) {                                                      // la touche d'origine d'une action déplacée ne fait plus rien
+    if (KEY_ACTIONS.some(a => binds[a.id] && matchesDefault(a, e))) { e.preventDefault(); e.stopImmediatePropagation(); }
+    return;
+  }
+  e.preventDefault(); e.stopImmediatePropagation();
+  (e.target || document.body).dispatchEvent(new KeyboardEvent(e.type, { key: to.key, code: to.code, bubbles: true, cancelable: true, repeat: e.repeat }));
+}
+addEventListener('keydown', remapKey, true);
+addEventListener('keyup', remapKey, true);
+function assignKey(e) {
+  const action = KEY_ACTIONS.find(a => a.id === rebinding);
+  rebinding = null;
+  if (e.code !== 'Escape') {
+    const old = bindOf(action);
+    const other = KEY_ACTIONS.find(a => a !== action && (binds[a.id] ? binds[a.id].code === e.code : matchesDefault(a, e)));
+    binds[action.id] = { code: e.code, label: keyLabel(e.code, e.key) };
+    if (other) binds[other.id] = old;                             // on échange : aucune action ne reste sans touche
+    store.set('nd6.keys', JSON.stringify(binds));
+  }
+  renderKeys();
+}
+function renderKeys() {
+  $('keyslist').innerHTML = KEY_ACTIONS.map(a => `<div class="keyrow"><span>${a.name}</span><button data-key="${a.id}" class="${rebinding === a.id ? 'on' : ''}">${rebinding === a.id ? 'Appuyez…' : bindOf(a).label.replace(/[<&]/g, '')}</button></div>`).join('');
+}
+function openScreen(id, from) { show(from, false); show(id, true); }
+function openKeys(from) {
+  keysFrom = from; rebinding = null;
+  $('keystitle').innerHTML = neonText('TOUCHES', '#27f3ff');
+  renderKeys();
+  openScreen('keys', from);
+}
+$('keyslist').addEventListener('click', e => { const b = e.target.closest('button[data-key]'); if (!b) return; rebinding = b.dataset.key; b.blur(); renderKeys(); });
+$('keysreset').addEventListener('click', () => { Sound.fx.ui(); binds = {}; rebinding = null; store.del('nd6.keys'); renderKeys(); });
+$('keysclose').addEventListener('click', () => { Sound.fx.ui(); rebinding = null; show('keys', false); show(keysFrom, true); });
+
+/* ---------- Exporter et reprendre sa sauvegarde ---------- */
+const SAVE_SLOTS = () => [SAVE_KEY, ARENA_KEY, DAILY_KEY, RUSH_KEY, 'nd6.keys', 'nd6.tuto'];
+function exportData() {
+  const out = { game: 'neon-derive', v: 1, data: {} };
+  for (const k of SAVE_SLOTS()) { const v = store.get(k); if (v != null) out.data[k] = v; }
+  return JSON.stringify(out);
+}
+function cleanSave(raw) {                                          // un texte collé n'est jamais cru sur parole
+  const s = JSON.parse(raw);
+  if (!s || s.v !== 2 || !SHIPS[s.ship] || typeof s.story !== 'number' || typeof s.credits !== 'number') throw new Error('save');
+  const strip = v => typeof v === 'string' ? v.replace(/[<>"'`]/g, '') : Array.isArray(v) ? v.map(strip) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [strip(k), strip(x)])) : v;
+  return JSON.stringify(strip(s));
+}
+function importData(text) {
+  let d;
+  try { d = JSON.parse(text.trim()); } catch { return 'Texte illisible : collez la sauvegarde entière.'; }
+  if (d?.game !== 'neon-derive' || !d.data || typeof d.data !== 'object') return 'Ce n’est pas une sauvegarde de NÉON DÉRIVE.';
+  const data = {};
+  for (const k of SAVE_SLOTS()) if (typeof d.data[k] === 'string') data[k] = d.data[k];
+  if (data[SAVE_KEY]) try { data[SAVE_KEY] = cleanSave(data[SAVE_KEY]); } catch { return 'La partie contenue dans ce texte est abîmée.'; }
+  for (const [k, v] of Object.entries(data)) store.set(k, v);
+  try { binds = JSON.parse(store.get('nd6.keys')) || {}; } catch { binds = {}; }
+  return null;
+}
+let saveFrom = 'title';
+function openSaves(from) {
+  saveFrom = from;
+  if (from === 'pause') { const m = mode; mode = pauseFrom; saveGame(); mode = m; }
+  $('savetitle').innerHTML = neonText('SAUVEGARDE', '#27f3ff');
+  $('savetext').value = '';
+  $('savemsg').textContent = 'La partie reste dans ce navigateur. Copiez-la pour la reprendre sur un autre appareil, ou gardez-la en secours.';
+  openScreen('saves', from);
+}
+$('saveexport').addEventListener('click', async () => {
+  Sound.fx.ui();
+  const text = exportData(), box = $('savetext');
+  box.value = text; box.focus(); box.select();
+  let copied = false;
+  try { await navigator.clipboard.writeText(text); copied = true; } catch { /* presse-papiers fermé : le texte est sélectionné */ }
+  $('savemsg').textContent = copied ? 'Copié. Collez ce texte où vous voulez le garder.' : 'Le texte est sélectionné : copiez-le.';
+});
+$('savefile').addEventListener('click', async () => {
+  Sound.fx.ui();
+  const downloads = await capSoon('downloads'), data = exportData();
+  if (downloads) {
+    try { await downloads.save({ filename: 'neon-derive-sauvegarde.json', data }); $('savemsg').textContent = 'Fichier enregistré.'; }
+    catch (e) { $('savemsg').textContent = e?.code === 'declined' ? 'Enregistrement annulé.' : 'Fichier impossible ici : utilisez « Copier ».'; }
+    return;
+  }
+  $('savemsg').textContent = 'Fichier impossible ici : utilisez « Copier ».';
+});
+$('saveimport').addEventListener('click', () => {
+  Sound.fx.ui();
+  const error = importData($('savetext').value);
+  if (error) { $('savemsg').textContent = error; return; }
+  G.flags.practice = true;                                         // la partie en cours ne doit pas écraser celle qu'on reprend
+  show('saves', false);
+  showTitle();
+  toast('Sauvegarde reprise');
+});
+$('saveopen').addEventListener('change', async e => {
+  const file = e.target.files?.[0];
+  if (file && file.size < 2e6) $('savetext').value = await file.text();
+  $('savemsg').textContent = file ? 'Fichier lu. Appuyez sur « Reprendre cette partie ».' : $('savemsg').textContent;
+  e.target.value = '';
+});
+$('saveclose').addEventListener('click', () => { Sound.fx.ui(); show('saves', false); show(saveFrom, true); });
+
+/* ---------- Boutons des menus ---------- */
+const tap = (id, fn) => $(id).addEventListener('click', e => { Sound.init(); Sound.fx.ui(); fn(); e.currentTarget.blur?.(); });
+tap('optsbtn', () => { $('optsbtn').classList.toggle('on', $('titleopts').classList.toggle('open')); $('titleopts').scrollIntoView?.({ block: 'nearest' }); });
+tap('keysbtn', () => openKeys('title'));
+tap('pausekeys', () => openKeys('pause'));
+tap('savebtn', () => openSaves('title'));
+tap('pausesave', () => openSaves('pause'));
+tap('photobtn', openPhoto);
+tap('pausetuto', () => { closePause(); if (mode !== 'flight') return toast('Le tutoriel se suit en vol'); startTuto(); });
+claudeCap('downloads');
 
 /* ============================================================ Scènes et cinématiques */
 function setEnv(next, planet = null) {
@@ -10618,7 +11126,9 @@ function updateScreenFx(dt) {
   sunLight.position.copy(sunOf(player.pos).pos).sub(player.pos).normalize();
 
   const fighting = enemies.some(e => !e.passive && e.p.distanceToSquared(player.pos) < 810000);
-  Sound.setLevel(mode === 'station' || mode === 'landed' ? 3 : boss.active ? 2 : fighting && mode === 'flight' ? 1 : 0);
+  const wreck = mode === 'foot' && foot.place?.armed;
+  Sound.setLevel(wreck ? 4 : mode === 'station' || mode === 'landed' || mode === 'foot' ? 3 : boss.active ? 2 : fighting && mode === 'flight' ? 1 : 0,
+                 { nadir: env === 'space' && here() === 1, surface: env === 'surface', crowd: fighting && enemies.length >= 4, danger: mode === 'flight' && player.alive && player.hull < ST.hull * .3 });
   Sound.engine(clamp(player.throttle * .35 + (player.boosting ? .45 : 0) + fx.warp * .7, 0, 1), (mode === 'flight' || mode === 'cine') && player.alive);
 }
 
@@ -10662,7 +11172,9 @@ function render() {
   u.uFlash.value = fx.flash; u.uFlashColor.value.copy(fx.flashColor);
   u.uAberr.value = fx.aberr; u.uWarp.value = fx.warp; u.uSlow.value = clamp(fx.slow, 0, 1);
   u.uDamage.value = fx.damage; u.uHeat.value = fx.heat; u.uFade.value = fx.fade;
+  u.uGrade.value = photo ? photo.filter : 0; u.uCB.value = settings.cb;
   composer.render();
+  takeSnapshot();
 }
 let camHook = null;
 let last = performance.now(), fpsAcc = 0, fpsN = 0, warm = 0;
@@ -10784,7 +11296,7 @@ click('newgame', () => {
   if (loadSave() && !newArmed) { newArmed = true; $('newgame').textContent = 'Effacer la sauvegarde ?'; return; }
   store.del(SAVE_KEY);
   startNewGame();
-  playFilm(FILMS.intro());
+  playFilm(FILMS.intro(), () => { if (tutoAuto()) startTuto(); });
 });
 click('helpbtn', () => openHelp('title'));
 click('pausehelp', () => openHelp('pause'));
@@ -10792,7 +11304,7 @@ click('helpclose', closeHelp);
 click('titleopts', optionClick);
 click('pauseopts', optionClick);
 click('resume', closePause);
-click('quit', () => { mode = pauseFrom; if (mode === 'station') saveGame(); showTitle(); });
+click('quit', () => { document.body.classList.remove('paused'); mode = pauseFrom; if (mode === 'station') saveGame(); showTitle(); });
 click('pausebtn', openPause);
 click('mapbtn', openMap);
 click('action', doAction);
@@ -10829,7 +11341,7 @@ function boot() {
   last = performance.now();
   requestAnimationFrame(frame);
 }
-if (location.hash.includes('debug')) window.__game = { hurtBoss, killEnemy, SITES, GATES, film, FILMS, playFilm, STORY, startAct2, startNewGamePlus, showEnding, foot, hero, rover, WRECKS, DECKS, ZONES, GATES, WHALES, jellies, patrol, spawnPatrol, repAdd, useAbility, breakSystem, wings,
+if (location.hash.includes('debug')) window.__game = { get tuto() { return tuto; }, get photo() { return photo; }, tilt, startTuto, openPhoto, closePhoto, dodge, steering, dailyMods, exportData, hurtBoss, killEnemy, SITES, GATES, film, FILMS, playFilm, STORY, startAct2, startNewGamePlus, showEnding, foot, hero, rover, WRECKS, DECKS, ZONES, GATES, WHALES, jellies, patrol, spawnPatrol, repAdd, useAbility, breakSystem, wings,
   get G() { return G; }, get mode() { return mode; }, get env() { return env; }, get planet() { return planetHere; },
   player, input, RT, enemies, boss, comms, items, chunks, fx, settings, stations: stationObjs, planets: PLANETS,
   spawnEnemy, spawnBoss, renderer, Sound, get rocks() { return rocks; }, get mines() { return mines; }, get lock() { return lockTarget; }, get ally() { return ally; }, get st() { return ST; },

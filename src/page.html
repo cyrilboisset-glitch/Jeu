@@ -138,6 +138,33 @@
   #filmbtns button { min-height:34px; padding:0 14px; font-size:11px; }
   body.filming #station, body.filming #hud, body.filming #comms, body.filming #banner, body.filming #markers,
   body.filming #crosshair, body.filming #lead, body.filming #mouseaim, body.filming #dmgdir, body.filming #toast, body.filming #popups, body.filming #stick { display:none !important; }
+  body.touch .nottouch { display:none !important; }
+  #tuto { position:fixed; z-index:3; left:50%; transform:translateX(-50%); top:calc(var(--sat) + 188px); width:min(88vw, 420px); text-align:center; padding:8px 12px 10px; background:rgba(2,12,24,.82); border:1px solid var(--cy); box-shadow:0 0 18px rgba(39,243,255,.3); pointer-events:none; }
+  #tuto.ok { border-color:var(--gr); box-shadow:0 0 22px rgba(77,255,166,.55); }
+  #tutostep { font:800 10px var(--mono); letter-spacing:.2em; color:var(--cy); }
+  #tuto.ok #tutostep { color:var(--gr); }
+  #tutotext { font-size:13px; line-height:1.4; margin:4px 0 8px; color:#eef8ff; }
+  #tutoskip { pointer-events:auto; padding:5px 10px; font-size:9px; }
+  #photo { position:fixed; z-index:8; left:50%; transform:translateX(-50%); bottom:calc(var(--sab) + 14px); display:flex; gap:8px; }
+  #photo button { white-space:nowrap; min-width:44px; padding:10px 12px; font-size:11px; }
+  body.photo #comms, body.photo #banner, body.photo #markers, body.photo #crosshair, body.photo #lead, body.photo #mouseaim, body.photo #dmgdir, body.photo #hud > *:not(#toast), body.photo #popups, body.photo #stick, body.photo #foothud, body.photo #tuto { display:none !important; }
+  #shotview { position:fixed; inset:0; z-index:9; background:rgba(0,0,0,.94); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:16px; text-align:center; font-size:13px; }
+  #shotimg { max-width:100%; max-height:72vh; -webkit-touch-callout:default; user-select:auto; -webkit-user-select:auto; }
+  #keyslist { display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:6px 18px; width:min(94vw, 860px); }
+  .keyrow { display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:12px; text-align:left; }
+  .keyrow button { min-width:74px; padding:6px 10px; }
+  #savetext { width:min(92vw, 560px); height:110px; flex:none; background:#020c18; color:#bfe; border:1px solid rgba(39,243,255,.4); font:11px var(--mono); padding:8px; user-select:text; -webkit-user-select:text; }
+  @media (max-width:520px) { #tuto { top:calc(var(--sat) + 252px); } }
+  @media (max-height:520px) { #tuto { top:calc(var(--sat) + 138px); } #tutotext { font-size:12px; margin:2px 0 5px; } }
+  body.paused #tuto, body.paused #comms { visibility:hidden !important; }
+  #title .opts:not(.open) { display:none; }
+  .btnlike { font:700 12px/1.1 system-ui, sans-serif; letter-spacing:.14em; text-transform:uppercase; color:#cff; cursor:pointer; border:1px solid rgba(39,243,255,.4); background:rgba(2,12,24,.66); padding:11px 14px; }
+  body.cb { --gr:#3d9bff; --rd:#ffb000; }
+  body.lefty #br { right:auto; left:calc(var(--sal) + 62px); }
+  body.lefty #throttle { right:auto; left:calc(var(--sal) + 10px); }
+  body.lefty #bl { left:auto; right:calc(var(--sar) + 14px); }
+  body.lefty #btnwing { right:auto; left:calc(var(--sar) + 12px); }
+  body.lefty #footbtns { right:auto; left:calc(var(--sal) + 16px); }
   .rep { position:relative; height:6px; background:rgba(255,255,255,.08); margin:7px 0 2px; }
   .rep i { position:absolute; top:0; bottom:0; }
   .rep::after { content:''; position:absolute; left:50%; top:-2px; bottom:-2px; width:1px; background:#cfefff; }
@@ -444,17 +471,38 @@
     <button class="primary" id="newgame">Nouvelle partie</button>
     <button class="primary" id="arenabtn">Arène (survie)</button>
   </div>
+  <div class="row"><button id="dailybtn">Défi du jour</button><button id="rushbtn">Boss à la chaîne</button></div>
   <div class="note" id="saveinfo"></div>
   <div class="opts" id="titleopts"></div>
-  <div class="row"><button id="helpbtn">Commandes</button></div>
+  <div class="row"><button id="optsbtn">Réglages</button><button id="helpbtn">Commandes</button><button id="keysbtn" class="nottouch">Touches</button><button id="savebtn">Sauvegarde</button></div>
 </div>
 
 <div id="pause" class="screen hidden">
   <h2 id="pausetitle"></h2>
   <button class="primary" id="resume">Reprendre</button>
-  <div class="row"><button id="pausehelp">Commandes</button><button id="quit">Menu principal</button></div>
+  <div class="row"><button id="photobtn">Mode photo</button><button id="pausetuto">Tutoriel</button><button id="pausehelp">Commandes</button><button id="pausekeys" class="nottouch">Touches</button><button id="pausesave">Sauvegarde</button><button id="quit">Menu principal</button></div>
   <div class="opts" id="pauseopts"></div>
 </div>
+
+<div id="keys" class="screen hidden">
+  <h2 id="keystitle"></h2>
+  <div class="note">Choisissez une action, puis appuyez sur la nouvelle touche. Échap annule.</div>
+  <div id="keyslist"></div>
+  <div class="row"><button id="keysreset">Touches d’origine</button><button class="primary" id="keysclose">Terminé</button></div>
+</div>
+
+<div id="saves" class="screen hidden">
+  <h2 id="savetitle"></h2>
+  <div class="note" id="savemsg"></div>
+  <textarea id="savetext" spellcheck="false" placeholder="Collez ici une sauvegarde pour la reprendre" aria-label="Sauvegarde sous forme de texte"></textarea>
+  <div class="row"><button id="saveexport">Copier</button><button id="savefile">Fichier</button><label class="btnlike">Ouvrir un fichier<input type="file" id="saveopen" accept=".json,application/json" hidden></label></div>
+  <div class="row"><button id="saveimport">Reprendre cette partie</button><button class="primary" id="saveclose">Fermer</button></div>
+</div>
+
+<div id="tuto" class="hidden"><span id="tutostep"></span><p id="tutotext"></p><button id="tutoskip">Passer le tutoriel</button></div>
+
+<div id="photo" class="hidden"><button id="photofilter">Naturel</button><button id="photoout">−</button><button id="photoin">+</button><button id="photosave" class="on">Enregistrer</button><button id="photoclose">Fermer</button></div>
+<div id="shotview" class="hidden"><img id="shotimg" alt="Votre photo"><p>Appui long (ou clic droit) sur l’image pour l’enregistrer.</p><button id="shotclose">Fermer</button></div>
 
 <div id="help" class="screen hidden">
   <h2 id="helptitle"></h2>

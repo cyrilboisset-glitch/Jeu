@@ -65,5 +65,7 @@ $('ptabs').addEventListener('click', e => { const b = e.target.closest('button[d
 $('pclose').addEventListener('click', closePilot);
 $('perklist').addEventListener('click', e => { const b = e.target.closest('button[data-perk]'); if (b) choosePerk(b.dataset.perk); });
 $('arenabtn').addEventListener('click', () => { Sound.init(); startArena(); });
-$('overagain').addEventListener('click', () => { show('arenaover', false); startArena(); });
+$('dailybtn').addEventListener('click', () => { Sound.init(); startArena('daily'); });
+$('rushbtn').addEventListener('click', () => { Sound.init(); startArena('rush'); });
+$('overagain').addEventListener('click', () => { show('arenaover', false); startArena(G.arena?.kind); });
 $('overquit').addEventListener('click', () => { show('arenaover', false); showTitle(); });

@@ -25,6 +25,28 @@ const POWERS = {
   shield:   { name: 'BOUCLIER', color: '#27f3ff' },
   missiles: { name: 'MISSILES', color: '#ffd84a' }
 };
+/* ---------- Défi du jour (le même pour tout le monde) et boss à la chaîne ---------- */
+const DAILY_KEY = 'nd6.daily', RUSH_KEY = 'nd6.rush';
+const readKey = (k, def) => { try { return Object.assign(def, JSON.parse(store.get(k))); } catch { return def; } };
+const today = () => new Date().toISOString().slice(0, 10);          // jour universel (UTC)
+const daySeed = day => [...day].reduce((a, c) => Math.imul(a ^ c.charCodeAt(0), 2654435761) >>> 0, 97);
+const DAILY_MODS = [
+  { name: 'Canon de verre', desc: 'dégâts +60 %, coque divisée par deux', score: 1.2, apply: () => { ST.dmg *= 1.6; ST.hull = Math.round(ST.hull * .5); } },
+  { name: 'Essaim', desc: 'moitié plus d’ennemis', score: 1.3, count: 1.5 },
+  { name: 'Sans filet', desc: 'bouclier réduit, cadence +40 %', score: 1.2, apply: () => { ST.shield = Math.round(ST.shield * .35); ST.fireInterval /= 1.4; } },
+  { name: 'Fureur', desc: 'les tirs ennemis font plus mal', score: 1.5, dmg: 1.35 },
+  { name: 'Arsenal', desc: 'dix missiles de plus', score: 1, apply: () => { ST.missiles += 10; } },
+  { name: 'Réacteurs dopés', desc: 'vitesse et boost +30 %', score: 1.1, apply: () => { ST.speed *= 1.3; ST.boost *= 1.3; } },
+  { name: 'Blindés', desc: 'ennemis deux fois plus solides', score: 1.6, hp: 2 }
+];
+function dailyMods(day = today()) {
+  const r = seeded(daySeed(day)), pool = [...DAILY_MODS], out = [];
+  while (out.length < 2) out.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
+  return out;
+}
+const RUSH = ['leviathan', 'oracle', 'hydre', 'choeur'];
+const modK = (key, def = 1) => (G.arena?.mods || []).reduce((k, m) => k * (m[key] || 1), def);
+const fmtTime = s => `${Math.floor(s / 60)} min ${String(Math.floor(s % 60)).padStart(2, '0')} s`;
 const perk = id => (G && G.arena && G.arena.perks[id]) || 0;
 const buffed = id => !!(G.arena && G.arena.buff[id] > 0);
 
@@ -36,6 +58,7 @@ function applyArena() {
   ST.repair += 1.6 * perk('repair');
   ST.missiles += 4 * perk('missiles');
   ST.speed *= 1 + .12 * perk('speed'); ST.boost *= 1 + .3 * perk('speed');
+  for (const m of G.arena?.mods || []) m.apply?.();
 }
 function arenaSpot() {                     // un coin de la Ceinture, au hasard, le soleil dans le dos
   const deg = rand(30, 170);
@@ -45,7 +68,7 @@ function arenaSpot() {                     // un coin de la Ceinture, au hasard,
   player.vel.copy(forwardOf(player.q, fwdV)).multiplyScalar(ST.speed * .5);
   resetTrails();
 }
-function startArena() {
+function startArena(kind = 'survie') {
   const save = loadSave();
   resetWorld();
   G = newGame();
@@ -54,18 +77,27 @@ function startArena() {
   G.paint = save?.paint || 'origine'; G.paints = save?.paints || ['origine'];
   Object.assign(G.up, { canons: 2, bouclier: 2, coque: 2, moteurs: 2, missiles: 2, tracteur: 1 });
   G.weapons = WEAPONS.map(w => w.id);
-  G.arena = { wave: 0, score: 0, kills: 0, combo: 1, comboT: 0, perks: {}, buff: { triple: 0, turbo: 0 }, phase: 'intro', t: 2.2, warp: 0, jumped: true, offer: [] };
+  G.arena = { kind, wave: 0, score: 0, kills: 0, combo: 1, comboT: 0, perks: {}, buff: { triple: 0, turbo: 0 }, phase: 'intro', t: 2.2, warp: 0, jumped: true, offer: [], time: 0,
+              mods: kind === 'daily' ? dailyMods() : [], rng: kind === 'daily' ? seeded(daySeed(today())) : Math.random, day: today() };
+  if (kind === 'rush') { Object.assign(G.up, { canons: 4, bouclier: 4, coque: 4, missiles: 3 }); G.arena.perks = { drone: 1, repair: 1 }; G.up.drone = 1; }
   applyShip(); player.hull = ST.hull; restoreShip();
   arenaSpot();
   player.throttle = .6;
   mode = 'flight';
   fx.fade = 1;
   Sound.fx.drop();
-  banner('ARÈNE', 'Tenez le plus longtemps possible', '#ff2fc4', 2000);
+  if (kind === 'daily') banner('DÉFI DU JOUR', G.arena.mods.map(m => `${m.name} : ${m.desc}`).join(' · '), '#ffd84a', 4200);
+  else if (kind === 'rush') banner('BOSS À LA CHAÎNE', 'Quatre cuirassés, le plus vite possible', '#ff3a5e', 3200);
+  else banner('ARÈNE', 'Tenez le plus longtemps possible', '#ff2fc4', 2000);
 }
 function arenaWave() {
   const A = G.arena;
   A.wave++; A.phase = 'fight';
+  if (A.kind === 'rush') {
+    spawnBoss(RUSH[A.wave - 1], pointAhead(850));
+    for (const p of boss.parts) p.hp = p.max = p.max * .45;
+    return;
+  }
   if (A.wave % 5 === 0) {
     const kind = ['leviathan', 'oracle', 'hydre', 'choeur'][(A.wave / 5 - 1) % 4];
     spawnBoss(kind, pointAhead(850));
@@ -73,20 +105,20 @@ function arenaWave() {
     for (const p of boss.parts) p.hp = p.max = p.max * k;
     return;
   }
-  const n = Math.min(2 + A.wave + Math.floor(A.wave / 4), 13);
+  const n = Math.round(Math.min(2 + A.wave + Math.floor(A.wave / 4), 13) * modK('count'));
   const types = Array.from({ length: n }, (_, i) => A.wave >= 3 && i % 5 === 4 ? 'bomber' : A.wave >= 2 && i % 3 === 2 ? 'fighter' : 'drone');
   if (A.wave >= 4 && n > 2) types[1] = 'sniper';
   if (A.wave >= 6 && n > 3) types[3] = 'shielder';
   if (A.wave >= 7 && A.wave % 2 && n > 6) types[6] = 'carrier';
   const list = spawnGroup(types, A.wave % 10 > 5 ? 'consortium' : 'pirates', pointAhead(430), 130, { noBounty: true });
-  for (const e of list) { e.hp = e.max = e.max * (1 + A.wave * .08); e.dmgK = .65 + A.wave * .045; }
+  for (const e of list) { e.hp = e.max = e.max * (1 + A.wave * .08) * modK('hp'); e.dmgK = (.65 + A.wave * .045) * modK('dmg'); }
   if (A.wave % 3 === 0) makeAce(list[0]);
   Sound.fx.alarm();
   banner(`VAGUE ${A.wave}`, `${n} contacts${A.wave % 3 === 0 ? ' · un as parmi eux' : ''}`, '#ff9a2e', 1700);
 }
 function arenaKill(e) {
   const A = G.arena;
-  const pts = Math.round(e.t.bounty * A.combo * (e.ace ? 5 : 1));
+  const pts = Math.round(e.t.bounty * A.combo * (e.ace ? 5 : 1) * modK('score'));
   A.kills++; A.score += pts;
   popup(`+${fmt(pts)}${A.combo > 1 ? '  ×' + A.combo : ''}`, e.p, '#ffd84a');
   A.combo = Math.min(8, A.combo + 1); A.comboT = 4;
@@ -109,7 +141,7 @@ function applyPower(id) {
   banner(POWERS[id].name, '', POWERS[id].color, 900);
 }
 function arenaBossDown() {
-  const A = G.arena, pts = 6000 * (A.wave / 5);
+  const A = G.arena, pts = Math.round(6000 * (A.kind === 'rush' ? A.wave : A.wave / 5) * modK('score'));
   A.score += pts;
   popup(`+${fmt(pts)}`, boss.pos, '#ffd84a');
   for (let i = 0; i < 4; i++) dropPower(tmp.copy(player.pos).add(tmp2.randomDirection().multiplyScalar(60)));
@@ -118,7 +150,7 @@ function openPerks() {
   const A = G.arena;
   const pool = PERKS.filter(p => perk(p.id) < p.max);
   A.offer = [];
-  while (A.offer.length < 3 && pool.length) A.offer.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  while (A.offer.length < 3 && pool.length) A.offer.push(pool.splice(Math.floor(A.rng() * pool.length), 1)[0]);
   A.phase = 'perk';
   if (!A.offer.length) return nextJump();
   mode = 'perk';
@@ -156,7 +188,9 @@ function updateArena(dt) {
   for (const k in A.buff) A.buff[k] = Math.max(0, A.buff[k] - dt);
   if (A.phase === 'intro') { if ((A.t -= dt) <= 0) arenaWave(); }
   else if (A.phase === 'fight') {
+    if (A.kind === 'rush') A.time += dt;
     if (!boss.active && !enemies.some(e => e.alive)) {
+      if (A.kind === 'rush' && A.wave >= RUSH.length) { A.won = true; return arenaOver(); }
       A.phase = 'clear'; A.t = 2.2;
       A.score += 400 * A.wave;
       popup(`Vague nettoyée +${fmt(400 * A.wave)}`, pointAhead(30, 5), '#4dffa6');
@@ -168,13 +202,27 @@ function updateArena(dt) {
     if (A.warp <= 0) { A.phase = 'intro'; A.t = .5; }
   }
 }
+function saveResult(A) {                     // chaque défi garde son propre record
+  if (A.kind === 'rush') {
+    const best = readKey(RUSH_KEY, { time: 0, boss: 0 }), record = !!A.won && (!best.time || A.time < best.time);
+    store.set(RUSH_KEY, JSON.stringify({ time: record ? A.time : best.time, boss: Math.max(best.boss, A.won ? RUSH.length : A.wave - 1) }));
+    return { record, title: A.won ? (record ? 'NOUVEAU RECORD' : 'VICTOIRE') : 'FIN DE PARTIE', score: A.won ? fmtTime(A.time) : `${A.wave - 1} / ${RUSH.length}`,
+             text: A.won ? `Les quatre cuirassés sont tombés${best.time && !record ? ` · record : ${fmtTime(best.time)}` : ''}` : 'Cuirassés abattus' };
+  }
+  const daily = A.kind === 'daily', stored = daily ? readKey(DAILY_KEY, { day: '', score: 0, wave: 0 }) : arenaBest();
+  const best = daily && stored.day !== A.day ? { score: 0, wave: 0 } : stored, record = A.score > best.score;
+  store.set(daily ? DAILY_KEY : ARENA_KEY, JSON.stringify({ ...(daily ? { day: A.day } : {}), score: Math.max(best.score, A.score), wave: Math.max(best.wave, A.wave) }));
+  return { record, title: record ? 'NOUVEAU RECORD' : 'FIN DE PARTIE', score: fmt(A.score),
+           text: `${daily ? `Défi du ${A.day.split('-').reverse().join('/')} · ` : ''}Vague ${A.wave} · ${A.kills} ennemis abattus · record : ${fmt(Math.max(best.score, A.score))}` };
+}
 function arenaOver() {
-  const A = G.arena, best = arenaBest(), record = A.score > best.score;
-  store.set(ARENA_KEY, JSON.stringify({ score: Math.max(best.score, A.score), wave: Math.max(best.wave, A.wave) }));
+  const A = G.arena, result = saveResult(A);
   mode = 'arenaover';
-  $('overtitle').innerHTML = neonText(record ? 'NOUVEAU RECORD' : 'FIN DE PARTIE', record ? '#4dffa6' : '#ff3a5e');
-  $('overscore').textContent = fmt(A.score);
-  $('overtext').textContent = `Vague ${A.wave} · ${A.kills} ennemis abattus · record : ${fmt(Math.max(best.score, A.score))}`;
+  clearComms();
+  $('overtitle').innerHTML = neonText(result.title, result.record || A.won ? '#4dffa6' : '#ff3a5e');
+  $('overscore').textContent = result.score;
+  $('overtext').textContent = result.text;
+  runHooks('arenaOver', A);
   $('overperks').textContent = PERKS.filter(p => perk(p.id)).map(p => `${p.name} ${perk(p.id)}`).join(' · ');
   show('arenaover', true);
 }

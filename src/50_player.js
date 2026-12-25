@@ -85,6 +85,7 @@ function steering() {
     const l = Math.hypot(mx, my), dead = .07;
     if (l > dead) { const k = Math.pow(Math.min(1, (l - dead) / (1 - dead)), 1.3) / l; x = mx * k; y = my * k; }
   }
+  if (tilt.on && tilt.got && !input.stick) { x = tilt.x; y = tilt.y; }
   if (pad.x || pad.y) { x = pad.x; y = pad.y; }
   return {
     x, y,

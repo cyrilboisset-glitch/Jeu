@@ -98,10 +98,10 @@ const fx = { trauma: 0, flash: 0, flashColor: new THREE.Color(1, .6, .3), aberr:
 /* ============================================================ Post-traitement : bloom + étalonnage + tone mapping ACES */
 const finalShader = {
   uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uFlash: { value: 0 }, uFlashColor: { value: new THREE.Color() },
-              uAberr: { value: 0 }, uWarp: { value: 0 }, uSlow: { value: 0 }, uDamage: { value: 0 }, uHeat: { value: 0 }, uFade: { value: 0 } },
+              uAberr: { value: 0 }, uWarp: { value: 0 }, uSlow: { value: 0 }, uDamage: { value: 0 }, uHeat: { value: 0 }, uFade: { value: 0 }, uGrade: { value: 0 }, uCB: { value: 0 } },
   vertexShader: /* glsl */`varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
   fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse; uniform float uTime, uFlash, uAberr, uWarp, uSlow, uDamage, uHeat, uFade; uniform vec3 uFlashColor; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uTime, uFlash, uAberr, uWarp, uSlow, uDamage, uHeat, uFade; uniform int uGrade, uCB; uniform vec3 uFlashColor; varying vec2 vUv;
     float h2(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
     float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
     void main(){
@@ -128,9 +128,26 @@ const finalShader = {
         col += vec3(1.,.4,.12) * uHeat*uHeat * .12;
       }
       col *= 1. - uFade;
+      if (uGrade > 0) {                                   // filtres du mode photo
+        float g = dot(col, vec3(.2126,.7152,.0722));
+        if (uGrade == 1) col *= vec3(1.18, 1.0, .8);
+        else if (uGrade == 2) col *= vec3(.8, 1.0, 1.25);
+        else if (uGrade == 3) col = vec3(g) * 1.05;
+        else if (uGrade == 4) col = mix(vec3(g) * vec3(1.15, .95, .72), col, .3) + vec3(.008, .004, 0.);
+        else col = max(mix(vec3(g), col, 1.45), 0.) * 1.08;
+      }
       gl_FragColor = vec4(col, 1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
+      if (uCB > 0) {                                      // daltonisme : l'écart perdu est reporté sur les couleurs vues
+        vec3 c = gl_FragColor.rgb, s;
+        if (uCB == 1) s = vec3(dot(c, vec3(.567,.433,0.)), dot(c, vec3(.558,.442,0.)), dot(c, vec3(0.,.242,.758)));
+        else if (uCB == 2) s = vec3(dot(c, vec3(.625,.375,0.)), dot(c, vec3(.7,.3,0.)), dot(c, vec3(0.,.3,.7)));
+        else s = vec3(dot(c, vec3(.95,.05,0.)), dot(c, vec3(0.,.433,.567)), dot(c, vec3(0.,.475,.525)));
+        vec3 e = c - s;
+        c += uCB == 3 ? vec3(e.r + .7*e.b, e.g + .7*e.b, 0.) : vec3(0., .7*e.r + e.g, .7*e.r + e.b);
+        gl_FragColor.rgb = clamp(c, 0., 1.);
+      }
       gl_FragColor.rgb += (fract(sin(dot(gl_FragCoord.xy + uTime, vec2(12.9898,78.233)))*43758.5453) - .5) / 160.;  // anti-banding
     }`
 };

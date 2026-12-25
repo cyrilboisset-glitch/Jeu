@@ -401,7 +401,7 @@ function footHud() {
 renderer.domElement.addEventListener('pointerdown', e => {
   if (mode !== 'foot') return;
   e.preventDefault(); Sound.init();
-  if (e.pointerType !== 'mouse' && e.clientX < innerWidth * .46 && footStick.id === null) {
+  if (e.pointerType !== 'mouse' && (settings.lefty ? e.clientX > innerWidth * .54 : e.clientX < innerWidth * .46) && footStick.id === null) {
     Object.assign(footStick, { id: e.pointerId, x: e.clientX, y: e.clientY, sx: 0, sy: 0 });
     const el = $('footstick');
     el.style.left = e.clientX + 'px'; el.style.top = e.clientY + 'px';

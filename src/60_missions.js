@@ -84,7 +84,7 @@ function completeTask(rt) {
 function completeChapter() {
   const c = chapter(), pay = Math.round(c.reward * rewardK());
   earn(pay);
-  Sound.fx.cash();
+  Sound.fx.victory();
   banner('MISSION ACCOMPLIE', `${c.title} : + ${fmt(pay)} CR`, '#ffb23e', 4200);
   gainXP(260);
   say(c.outro);

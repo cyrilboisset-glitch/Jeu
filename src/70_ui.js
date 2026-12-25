@@ -11,11 +11,28 @@ const portrait = who => `<svg viewBox="0 0 52 52" fill="none" stroke="${CHARS[wh
 
 const comms = { queue: [], cur: null, shown: 0, wait: 0, last: 0 };
 function say(lines) { if (lines) for (const [who, text] of lines) comms.queue.push({ who, text }); }
+/* les meilleures voix françaises de l'appareil, une par personnage quand il y en a assez */
+const WOMEN = new Set(['mara', 'sacha', 'yuna', 'lina', 'tamsin', 'mira', 'nyx', 'ilse', 'vael', 'vesta', 'echo']);
+const VOICE_F = /am[ée]lie|audrey|aur[ée]lie|virginie|marie|julie|hortense|denise|[ée]lo[ïi]se|c[ée]line|brigitte|female|femme|google fran/i;
+const VOICE_M = /thomas|nicolas|paul|henri|claude|antoine|r[ée]my|jacques|male|homme/i;
+let voices = [];
+function loadVoices(lang = 'fr') {
+  const score = v => (/natural|neural|premium|enhanced|am[ée]lior/i.test(v.name) ? 2 : 0) + (/google|siri/i.test(v.name) ? 1 : 0);
+  voices = (window.speechSynthesis?.getVoices() || []).filter(v => v.lang.toLowerCase().startsWith(lang)).sort((a, b) => score(b) - score(a));
+}
+function voiceFor(who) {
+  const pool = voices.filter(v => (WOMEN.has(who) ? VOICE_F : VOICE_M).test(v.name)), all = pool.length ? pool : voices;
+  return all.length ? all[[...who].reduce((a, c) => a + c.charCodeAt(0), 0) % Math.min(3, all.length)] : null;
+}
 function speak(who, text) {
   if (!settings.voice || !window.speechSynthesis) return;
   try {
-    const u = new SpeechSynthesisUtterance(text.replace(/[«»]/g, ''));
-    u.lang = 'fr-FR'; u.pitch = CHARS[who].pitch; u.rate = 1.08;
+    loadVoices();
+    const u = new SpeechSynthesisUtterance(text.replace(/[«»]/g, '')), v = voiceFor(who);
+    if (v) u.voice = v;
+    u.lang = v?.lang || 'fr-FR'; u.pitch = CHARS[who].pitch; u.rate = who === 'choir' ? .8 : WOMEN.has(who) ? 1.06 : 1.02;
+    u.onstart = () => Sound.setDuck(.4);                    // la musique s'efface pendant qu'on parle
+    u.onend = u.onerror = () => Sound.setDuck(mode === 'pause' ? .35 : 1);
     speechSynthesis.cancel(); speechSynthesis.speak(u);
   } catch { /* synthèse vocale indisponible */ }
 }
@@ -121,6 +138,7 @@ function updatePopups(dt) {
 const markPool = [];
 let markCount = 0;
 function mark(p, cls, label, color, edge, withDist = true, hp) {
+  if (settings.cb) color = CB_MARKS[color] || color;
   let m = markPool[markCount];
   if (!m) {
     const el = document.createElement('div');
@@ -559,6 +577,7 @@ function drawMap() {
 }
 function openMap() {
   if (mode !== 'flight' && mode !== 'station') return;
+  runHooks('map');
   if (G.arena) { toast('Pas de carte dans l’arène'); Sound.fx.deny(); return; }
   if (env !== 'space') { toast('Regagnez l’espace pour consulter la carte'); Sound.fx.deny(); return; }
   mapFrom = mode; mode = 'map'; mapSel = null;
@@ -612,10 +631,10 @@ function arenaHud() {
   const A = G.arena, buffs = Object.keys(A.buff).filter(k => A.buff[k] > 0).map(k => `${POWERS[k].name} ${Math.ceil(A.buff[k])} s`);
   setText('credits', `${fmt(A.score)}<small>PTS</small>`);
   setText('cargo', `${A.combo > 1 ? 'COMBO ×' + A.combo + ' · ' : ''}${weaponDef().name.toUpperCase()}${buffs.length ? ' · ' + buffs.join(' · ') : ''}`);
-  setText('place', `ARÈNE · RECORD ${fmt(arenaBest().score)}`);
+  setText('place', A.kind === 'rush' ? `BOSS À LA CHAÎNE · ${fmtTime(A.time)}` : A.kind === 'daily' ? `DÉFI DU JOUR · ${A.mods.map(m => m.name.toUpperCase()).join(' + ')}` : `ARÈNE · RECORD ${fmt(arenaBest().score)}`);
   const left = enemies.filter(e => e.alive).length;
   $('objective').classList.remove('contract');
-  setText('objtitle', A.wave ? `Vague ${A.wave}` : 'Arène');
+  setText('objtitle', A.kind === 'rush' ? `Cuirassé ${A.wave || 1} / ${RUSH.length}` : A.wave ? `Vague ${A.wave}` : 'Arène');
   setText('objtext', boss.active ? 'Abattez le cuirassé' : A.phase === 'fight' ? `${left} ennemi${left > 1 ? 's' : ''} restant${left > 1 ? 's' : ''}` : A.phase === 'jump' ? 'Saut hyperespace' : 'Préparez-vous');
 }
 function renderOptions() {
@@ -623,7 +642,7 @@ function renderOptions() {
     `<div class="row">${[['easy', 'Facile'], ['normal', 'Normal'], ['hard', 'Difficile']].map(([k, n]) => `<button data-opt="diff" data-arg="${k}" class="${settings.difficulty === k ? 'on' : ''}">${n}</button>`).join('')}</div>` +
     `<div class="row"><button data-opt="sfx" class="${Sound.sfxOn ? '' : 'off'}">Son</button><button data-opt="music" class="${Sound.musicOn ? '' : 'off'}">Musique</button><button data-opt="voice" class="${settings.voice ? 'on' : ''}">Voix</button></div>` +
     `<div class="row"><button data-opt="autofire" class="${settings.autofire ? 'on' : ''}">Tir auto</button><button data-opt="invert" class="${settings.invertY ? 'on' : ''}">Inverser Y</button>` +
-    `<button data-opt="sens">Sensibilité ${settings.sens < .9 ? 'douce' : settings.sens > 1.1 ? 'vive' : 'normale'}</button><button data-opt="dmgnum" class="${settings.damageNumbers ? 'on' : ''}">Dégâts chiffrés</button>${document.fullscreenEnabled ? '<button data-opt="full">Plein écran</button>' : ''}</div>`;
+    `<button data-opt="sens">Sensibilité ${settings.sens < .9 ? 'douce' : settings.sens > 1.1 ? 'vive' : 'normale'}</button><button data-opt="dmgnum" class="${settings.damageNumbers ? 'on' : ''}">Dégâts chiffrés</button>${document.fullscreenEnabled ? '<button data-opt="full">Plein écran</button>' : ''}${comfortButtons()}</div>`;
   $('titleopts').innerHTML = html;
   $('pauseopts').innerHTML = html;
 }
@@ -642,6 +661,7 @@ function optionClick(e) {
   else if (o === 'sens') { settings.sens = settings.sens < .9 ? 1 : settings.sens > 1.1 ? .7 : 1.35; store.set('nd3.sens', settings.sens); }
   else if (o === 'dmgnum') { settings.damageNumbers = !settings.damageNumbers; store.set('nd3.dmgnum', settings.damageNumbers ? '1' : '0'); }
   else if (o === 'full') { if (document.fullscreenElement) document.exitFullscreen?.(); else document.documentElement.requestFullscreen?.().catch(() => {}); }
+  else comfortOption(o);
   renderOptions();
 }
 
@@ -653,6 +673,9 @@ function renderTitle() {
   show('continue', !!s);
   const best = arenaBest();
   $('arenabtn').textContent = best.score ? `Arène · record ${fmt(best.score)}` : 'Arène (survie)';
+  const daily = readKey(DAILY_KEY, { day: '', score: 0 }), rush = readKey(RUSH_KEY, { time: 0 });
+  $('dailybtn').textContent = daily.day === today() ? `Défi du jour · ${fmt(daily.score)}` : 'Défi du jour';
+  $('rushbtn').textContent = rush.time ? `Boss à la chaîne · ${fmtTime(rush.time)}` : 'Boss à la chaîne';
   $('newgame').textContent = 'Nouvelle partie';
   $('saveinfo').innerHTML = s
     ? `Sauvegarde : ${s.story >= STORY.length ? 'histoire terminée' : 'chapitre ' + (s.story + 1)} · ${fmt(s.credits)} CR · ${SHIPS[s.ship].name}`
@@ -666,13 +689,16 @@ function openPause() {
   $('pausetitle').innerHTML = neonText('PAUSE', '#27f3ff');
   renderOptions();
   show('pause', true);
+  document.body.classList.add('paused');
   Sound.setDuck(.35);
   window.speechSynthesis?.cancel();
 }
 function closePause() {
   if (mode !== 'pause') return;
   mode = pauseFrom;
+  tilt.pitch0 = null;                                             // on reprend : la position actuelle devient le neutre
   show('pause', false); show('help', false);
+  document.body.classList.remove('paused');
   Sound.setDuck(1);
 }
 

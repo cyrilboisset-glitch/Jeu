@@ -1,5 +1,5 @@
 /* ============================================================ Points d'accroche des extensions */
-const HOOKS = { flight: [], always: [], markers: [], reset: [], apply: [], newGame: [], enemyKilled: [], damage: [], hud: [], station: [], provoke: [], contractDone: [] };
+const HOOKS = { arenaOver: [], map: [], flight: [], always: [], markers: [], reset: [], apply: [], newGame: [], enemyKilled: [], damage: [], hud: [], station: [], provoke: [], contractDone: [] };
 const hook = (name, fn) => HOOKS[name].push(fn);
 const runHooks = (name, a, b) => { for (const f of HOOKS[name]) f(a, b); };
 const MODES = {};                                   // modes ajoutés par les extensions : nom -> fonction(dt)

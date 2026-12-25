@@ -3,7 +3,7 @@ const Sound = (() => {
   const BPM = 112, STEP = 60 / BPM / 4;
   let ctx = null, master, sfxBus, musicBus, noiseBuf, reverb, echo, engine = null;
   let sfxOn = store.get('nd.sfx') !== '0', musicOn = store.get('nd.music') !== '0';
-  let nextT = 0, stepIdx = 0, level = 0, duck = 1;
+  let nextT = 0, stepIdx = 0, level = 0, duck = 1, mood = {};
   const lastPlayed = {};
   const mtof = n => 440 * Math.pow(2, (n - 69) / 12);
 
@@ -154,6 +154,12 @@ const Sound = (() => {
     deny() { if (ready('deny', .2)) tone({ type: 'square', f: 180, f1: 120, dur: .18, vol: .09, lp: 900 }); },
     ui() { if (ready('ui', .04)) tone({ type: 'triangle', f: 660, f1: 1320, dur: .09, vol: .09 }); },
     clear() { if (ready('clear', 1)) arpeggio([64, 69, 72, 76, 81], .09, .1); },
+    victory() {                                            // fin de chapitre : une courte fanfare
+      if (!ready('victory', 3)) return;
+      for (const [n, when, dur] of [[57, 0, .3], [64, .16, .3], [69, .32, .3], [72, .48, .9], [76, .48, .9], [81, .48, 1.4]])
+        for (const det of [-.05, .05]) tone({ type: 'sawtooth', f: mtof(n + det), dur, vol: .045, when, lp: 2600, send: .7 });
+      tone({ f: mtof(33), dur: 1.6, vol: .3, when: .48, send: .4 });
+    },
     over() { if (ready('over', 1)) { arpeggio([69, 65, 62, 57, 50], .2, .13, 'sawtooth'); tone({ f: 80, f1: 26, dur: 2, vol: .4, send: .7 }); } }
   };
 
@@ -161,9 +167,19 @@ const Sound = (() => {
   const PROG = [[33, [57, 60, 64]], [29, [57, 60, 65]], [36, [55, 60, 64]], [31, [55, 59, 62]]];       // la mineur
   const BOSS = [[26, [50, 53, 57]], [27, [51, 55, 58]], [26, [50, 53, 57]], [24, [48, 51, 55]]];       // ré phrygien
   const CALM = [[33, [57, 60, 64, 71]], [36, [55, 60, 64, 71]], [29, [57, 60, 65, 72]], [31, [55, 59, 62, 69]]];
+  const NADIR = [[28, [52, 55, 59, 66]], [30, [54, 57, 61, 64]], [26, [50, 54, 57, 64]], [23, [47, 54, 59, 62]]];      // plus étrange
+  const LAND = [[31, [55, 59, 62, 66]], [36, [55, 60, 64, 67]], [33, [57, 60, 64, 67]], [38, [54, 57, 62, 66]]];       // plus ouvert, au sol
   function playStep(i, when) {
+    if (mood.danger && i % 16 < 4 && i % 2 === 0) tone({ f: 68, f1: 38, dur: .16, vol: i % 16 === 0 ? .42 : .26, when, bus: musicBus });   // le cœur qui bat
+    if (level === 4) {                          // épaves : bourdon, gouttes et silences
+      const s = i % 32;
+      if (s === 0) for (const n of [33, 34, 45]) tone({ type: 'sawtooth', f: mtof(n), dur: STEP * 34, vol: .03, when, attack: 2.5, lp: 260, bus: musicBus });
+      if (s % 8 === 3 && Math.random() < .5) tone({ type: 'sine', f: mtof([69, 70, 76, 63][Math.floor(Math.random() * 4)]), dur: 1.4, vol: .018, when, bus: musicBus, send: 1, sendTo: echo });
+      if (s % 16 === 9 && Math.random() < .4) burst({ type: 'bandpass', f: 300 + Math.random() * 900, q: 12, dur: .5, vol: .07, when, bus: musicBus });
+      return;
+    }
     if (level === 0 || level === 3) {           // exploration et stations : nappes lentes
-      const s = i % 32, [root, chord] = CALM[Math.floor(i / 32) % 4];
+      const s = i % 32, [root, chord] = (mood.surface ? LAND : mood.nadir ? NADIR : CALM)[Math.floor(i / 32) % 4];
       if (s === 0) {
         for (const n of chord) for (const det of [-.07, .07]) tone({ type: level === 3 ? 'triangle' : 'sawtooth', f: mtof(n + det), dur: STEP * 33, vol: level === 3 ? .022 : .012, when, attack: 1.6, lp: 900, bus: musicBus, send: .5 });
         tone({ type: 'sine', f: mtof(root), dur: STEP * 30, vol: .1, when, attack: .8, bus: musicBus });
@@ -185,6 +201,11 @@ const Sound = (() => {
     if (s % 4 === 2) burst({ type: 'highpass', f: 8000, dur: .05, vol: .07, when, bus: musicBus });
     if (s % 8 === 4) { burst({ type: 'bandpass', f: 1800, q: .8, dur: .16, vol: .17, when, bus: musicBus }); tone({ type: 'triangle', f: 210, f1: 120, dur: .1, vol: .1, when, bus: musicBus }); }
     if (level === 2 && s % 2 === 1) burst({ type: 'highpass', f: 9500, dur: .03, vol: .045, when, bus: musicBus });
+    if (mood.crowd) {                           // mêlée : une seconde voix et une batterie plus serrée
+      if (s % 2 === 1) tone({ type: 'square', f: mtof(chord[(s >> 1) % 3] + 24), dur: .09, vol: .012, when, bus: musicBus, send: .5, sendTo: echo });
+      if (s % 4 === 3) burst({ type: 'highpass', f: 10000, dur: .025, vol: .05, when, bus: musicBus });
+      if (s === 14) for (let k = 0; k < 4; k++) burst({ type: 'bandpass', f: 1600 - k * 200, q: 1, dur: .07, vol: .1, when: when + k * STEP / 2, bus: musicBus });
+    }
   }
   function schedule() {
     if (!ctx || ctx.state !== 'running' || !musicOn) return;
@@ -198,7 +219,7 @@ const Sound = (() => {
     get musicOn() { return musicOn; },
     setSfx(on) { sfxOn = on; store.set('nd.sfx', on ? '1' : '0'); if (ctx) sfxBus.gain.setTargetAtTime(on ? 1 : 0, ctx.currentTime, .03); },
     setMusic(on) { musicOn = on; store.set('nd.music', on ? '1' : '0'); if (ctx) musicBus.gain.setTargetAtTime(on ? .5 * duck : 0, ctx.currentTime, .05); },
-    setLevel(l) { level = l; },
+    setLevel(l, m) { level = l; mood = m || {}; },
     setDuck(k) { duck = k; if (ctx && musicOn) musicBus.gain.setTargetAtTime(.5 * k, ctx.currentTime, .15); },
     engine(intensity, on) {
       if (!engine || ctx.state !== 'running') return;

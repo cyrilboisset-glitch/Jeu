@@ -539,7 +539,9 @@ function updateScreenFx(dt) {
   sunLight.position.copy(sunOf(player.pos).pos).sub(player.pos).normalize();
 
   const fighting = enemies.some(e => !e.passive && e.p.distanceToSquared(player.pos) < 810000);
-  Sound.setLevel(mode === 'station' || mode === 'landed' ? 3 : boss.active ? 2 : fighting && mode === 'flight' ? 1 : 0);
+  const wreck = mode === 'foot' && foot.place?.armed;
+  Sound.setLevel(wreck ? 4 : mode === 'station' || mode === 'landed' || mode === 'foot' ? 3 : boss.active ? 2 : fighting && mode === 'flight' ? 1 : 0,
+                 { nadir: env === 'space' && here() === 1, surface: env === 'surface', crowd: fighting && enemies.length >= 4, danger: mode === 'flight' && player.alive && player.hull < ST.hull * .3 });
   Sound.engine(clamp(player.throttle * .35 + (player.boosting ? .45 : 0) + fx.warp * .7, 0, 1), (mode === 'flight' || mode === 'cine') && player.alive);
 }
 
@@ -583,7 +585,9 @@ function render() {
   u.uFlash.value = fx.flash; u.uFlashColor.value.copy(fx.flashColor);
   u.uAberr.value = fx.aberr; u.uWarp.value = fx.warp; u.uSlow.value = clamp(fx.slow, 0, 1);
   u.uDamage.value = fx.damage; u.uHeat.value = fx.heat; u.uFade.value = fx.fade;
+  u.uGrade.value = photo ? photo.filter : 0; u.uCB.value = settings.cb;
   composer.render();
+  takeSnapshot();
 }
 let camHook = null;
 let last = performance.now(), fpsAcc = 0, fpsN = 0, warm = 0;
@@ -705,7 +709,7 @@ click('newgame', () => {
   if (loadSave() && !newArmed) { newArmed = true; $('newgame').textContent = 'Effacer la sauvegarde ?'; return; }
   store.del(SAVE_KEY);
   startNewGame();
-  playFilm(FILMS.intro());
+  playFilm(FILMS.intro(), () => { if (tutoAuto()) startTuto(); });
 });
 click('helpbtn', () => openHelp('title'));
 click('pausehelp', () => openHelp('pause'));
@@ -713,7 +717,7 @@ click('helpclose', closeHelp);
 click('titleopts', optionClick);
 click('pauseopts', optionClick);
 click('resume', closePause);
-click('quit', () => { mode = pauseFrom; if (mode === 'station') saveGame(); showTitle(); });
+click('quit', () => { document.body.classList.remove('paused'); mode = pauseFrom; if (mode === 'station') saveGame(); showTitle(); });
 click('pausebtn', openPause);
 click('mapbtn', openMap);
 click('action', doAction);
@@ -750,7 +754,7 @@ function boot() {
   last = performance.now();
   requestAnimationFrame(frame);
 }
-if (location.hash.includes('debug')) window.__game = { hurtBoss, killEnemy, SITES, GATES, film, FILMS, playFilm, STORY, startAct2, startNewGamePlus, showEnding, foot, hero, rover, WRECKS, DECKS, ZONES, GATES, WHALES, jellies, patrol, spawnPatrol, repAdd, useAbility, breakSystem, wings,
+if (location.hash.includes('debug')) window.__game = { get tuto() { return tuto; }, get photo() { return photo; }, tilt, startTuto, openPhoto, closePhoto, dodge, steering, dailyMods, exportData, hurtBoss, killEnemy, SITES, GATES, film, FILMS, playFilm, STORY, startAct2, startNewGamePlus, showEnding, foot, hero, rover, WRECKS, DECKS, ZONES, GATES, WHALES, jellies, patrol, spawnPatrol, repAdd, useAbility, breakSystem, wings,
   get G() { return G; }, get mode() { return mode; }, get env() { return env; }, get planet() { return planetHere; },
   player, input, RT, enemies, boss, comms, items, chunks, fx, settings, stations: stationObjs, planets: PLANETS,
   spawnEnemy, spawnBoss, renderer, Sound, get rocks() { return rocks; }, get mines() { return mines; }, get lock() { return lockTarget; }, get ally() { return ally; }, get st() { return ST; },
