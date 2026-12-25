@@ -2,7 +2,7 @@
 /* La boule de feu est lancée en rayons une seule fois, image par image, dans une planche (deux variantes) : volutes de suie refroidie, crevasses incandescentes, ombre propre.
    En jeu, une explosion ne coûte plus que quelques lectures d'image. Canaux : éclat, clarté de la fumée, température, opacité. */
 const fireSteps = { value: 10 }, worleyRef = { value: null };
-Object.assign(QUALITY.low, { fireN: 6, firePx: 128, fireMarch: 22 }); Object.assign(QUALITY.medium, { fireN: 7, firePx: 176, fireMarch: 32 }); Object.assign(QUALITY.ultra, { fireN: 8, firePx: 256, fireMarch: 44 });
+Object.assign(QUALITY.low, { fireN: 5, firePx: 112, fireMarch: 20 }); Object.assign(QUALITY.medium, { fireN: 6, firePx: 160, fireMarch: 28 }); Object.assign(QUALITY.ultra, { fireN: 8, firePx: 256, fireMarch: 40 });
 const fireTex = { value: null }, fireGrid = { value: 7 };
 let fireRT = null;
 const fireBakeMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tWor: worleyRef, uN: fireGrid, uVar: { value: 0 }, uSteps: { value: 30 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
@@ -11,7 +11,7 @@ const fireBakeMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: fal
     float T; vec3 SD;
     vec2 den(vec3 q, bool fine){                              // densité, relief des volutes (0 crevasse, 1 sommet)
       float r = length(q); if (r > 1.) return vec2(0.);
-      float g = 1. - exp(-T*7.), R = .20 + .50*g + .10*T; vec3 s = q/(.55 + .55*g) + SD; vec3 w = vec3(noise(s*2.6), noise(s*2.6 + 11.), noise(s*2.6 + 23.)) - .5; s += w*.42 + normalize(q + 1e-4)*(-T*.35);
+      float g = 1. - exp(-T*7.), R = .20 + .50*g + .10*T; vec3 s = q/(.55 + .55*g) + SD; if (r > R + .52) return vec2(0.); vec3 w = fine ? vec3(noise(s*2.6), noise(s*2.6 + 11.), noise(s*2.6 + 23.)) - .5 : vec3(noise(s*2.6) - .5); s += w*.42 + normalize(q + 1e-4)*(-T*.35);
       vec4 a = textureLod(tWor, s*.36, 0.), b = textureLod(tWor, s*.86 + .3, 0.); float bil = a.g*.62 + b.g*.38; if (fine) bil = bil*.84 + textureLod(tWor, s*2.1, 0.).b*.16;
       float lobes = (noise(q/(r + .05)*1.9 + SD*3.) - .5)*.34*g, d = (R + lobes - r)/.34 + (bil - .56)*2.3 - T*T*1.5*(1. - bil*.6);
       return vec2(clamp(d*2.6, 0., 1.), bil); }
@@ -21,7 +21,7 @@ const fireBakeMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: fal
       vec3 L = normalize(vec3(-.55,.65,.52)); float zm = sqrt(1. - r2), st = 2.*zm/float(uSteps), z = zm - st*fract(hash(vec3(gl_FragCoord.xy*.71, uVar))), tr = 1., E = 0., S = 0., W = 0., TA = 0.;
       for (int i=0;i<64;i++) { if (i >= uSteps || tr < .02) break; vec3 q = vec3(p, z); vec2 d = den(q, true);
         if (d.x > .01) {
-          float r = length(q), sh = den(q + L*.07, false).x*.07 + den(q + L*.17, false).x*.11 + den(q + L*.34, false).x*.18;
+          float r = length(q), sh = den(q + L*.08, false).x*.10 + den(q + L*.24, false).x*.22;
           float heat = 1.42 - T*2.15 - r*(.42 + T*.5) - (d.y - .5)*(1.1 + T*1.9); heat = clamp(heat, 0., 1.);     // les sommets refroidissent d'abord, le feu reste au creux
           float k = 1. - exp(-d.x*st*(15. - 7.*T)); float e = heat*heat*(1.25 - .55*T);
           E += tr*k*e; TA += tr*k*e*heat; W += tr*k*e; S += tr*k*(exp(-sh*11.)*.95 + .13 + .10*q.y + .25*max(heat, 0.)); tr *= 1. - k; }

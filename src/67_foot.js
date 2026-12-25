@@ -8,68 +8,6 @@ const deckAccent = [new THREE.PointLight(0xffffff, 0, 46, 1.2), new THREE.PointL
 const DECK_SUN = new V3(.42, 1, .38).normalize();
 deck.add(deckHemi, deckSun, deckSun.target, torch, torch.target, torchFill, ...deckAccent);
 
-/* ---------- Le personnage : combinaison souple, plastron, casque à grande visière ---------- */
-function astronaut(suit = 0xcfd6e6, trim = 0xff7a2a, visor = [.1, .8, 1.3]) {
-  const g = new THREE.Group(), rgb = (hex, k = 1) => { const c = new THREE.Color(hex); return [c.r * k, c.g * k, c.b * k]; };
-  const CL = rgb(suit, .82), CD = rgb(suit, .52), AC = rgb(trim), DK = [.035, .04, .05], MT = [.30, .31, .33], GL = visor.map(v => v * .8);
-  const mat = hullShader(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .08, roughness: .72, envMapIntensity: .9 }), { wear: .7 });
-  const glassM = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(...visor).multiplyScalar(.05).addScalar(.006), roughness: .06, metalness: .85, clearcoat: 1, clearcoatRoughness: .04, envMapIntensity: 2.6 });
-  const glowM = neonMaterial();
-  const mk = (parent, h, n) => { const m = new THREE.Mesh(mergeGeometries(h), mat); parent.add(m); if (n.length) parent.add(new THREE.Mesh(mergeGeometries(n), glowM)); };
-  const tv = (prof, x = 0, y = 0, z = 0, sx = 1, sz = 1, seg = 20) => tubeY(prof, 0, 0, 0, seg).scale(sx, 1, sz).translate(x, y, z);
-  const bellows = (R, y0, y1, k) => { const q = []; for (let i = 0; i <= k * 2; i++) q.push([R * (i % 2 ? 1.07 : .95), lerp(y0, y1, i / (k * 2))]); return q; };          // soufflets d'articulation
-  /* torse */
-  let h = [], n = [];
-  h.push(paint(tv([[.20, .90], [.305, .96], [.315, 1.04]], 0, 0, 0, 1.06, .80), CD), paint(tv(bellows(.30, 1.04, 1.20, 3), 0, 0, 0, 1.04, .80), CL),
-         paint(tv([[.30, 1.20], [.345, 1.27], [.40, 1.42], [.405, 1.54], [.35, 1.66], [.235, 1.735], [.20, 1.75]], 0, 0, 0, 1.08, .76), CL));
-  h.push(paint(tv([[.325, .985], [.345, .995], [.345, 1.05], [.325, 1.06]], 0, 0, 0, 1.05, .82), DK));
-  h.push(paint(plate([[-.27, -.30], [.27, -.30], [.33, -.02], [.20, .16], [-.20, .16], [-.33, -.02]], .10, 0, .03).rotateX(-Math.PI / 2 - .1).translate(0, 1.46, -.275), AC), paint(box(.25, .16, .07, 0, 1.40, -.345), DK), paint(box(.13, .05, .05, -.0, 1.545, -.345), MT));
-  n.push(paint(box(.17, .03, .012, 0, 1.43, -.385), GL), paint(box(.05, .03, .012, -.06, 1.375, -.385), [1.6, .7, .1]), paint(box(.05, .03, .012, .02, 1.375, -.385), GL));
-  for (const s of [-1, 1]) h.push(paint(bar([s * .15, 1.40, -.36], [s * .27, 1.16, -.24], .022), DK), paint(box(.1, .17, .12, s * .33, 1.0, -.03), DK), paint(plate([[-.05, -.26], [.05, -.26], [.05, .22], [-.05, .22]], .035, 0, .01).rotateZ(0).translate(s * .235, 1.70, 0), DK));
-  /* sac dorsal */
-  h.push(paint(box(.56, .74, .24, 0, 1.40, .375), CL), paint(box(.48, .5, .06, 0, 1.40, .50), CD), paint(box(.6, .1, .27, 0, 1.76, .37), AC), paint(box(.22, .34, .05, 0, 1.38, .54), DK));
-  for (let i = 0; i < 5; i++) h.push(paint(box(.17, .025, .02, 0, 1.26 + i * .06, .57), MT));
-  for (const s of [-1, 1]) {
-    h.push(paint(tv([[.05, .93], [.085, .96], [.085, 1.62], [.05, 1.68]], s * .21, 0, .53, 1, 1, 14), MT), paint(tv([[.09, 1.2], [.094, 1.21], [.094, 1.25], [.09, 1.26]], s * .21, 0, .53, 1, 1, 14), AC), paint(tv([[.10, .82], [.07, .90], [.05, .95]], s * .21, 0, .53, 1, 1, 14), DK));
-    for (let i = 0; i < 5; i++) { const t = i / 5, u = (i + 1) / 5, q = v => [s * (.24 + Math.sin(v * 3.1) * .08), 1.66 - v * .30, lerp(.36, -.24, v)]; h.push(paint(bar(q(t), q(u), .026), DK)); }
-    n.push(paint(new THREE.CircleGeometry(.06, 12).rotateX(Math.PI / 2).translate(s * .21, .835, .53), GL), paint(box(.09, .012, .012, s * .15, 1.77, .512), GL));
-  }
-  h.push(paint(bar([.24, 1.8, .42], [.26, 2.34, .46], .008), DK)); n.push(paint(ball(.018, .26, 2.35, .46, 6, 5), C.RD));
-  /* casque */
-  h.push(paint(tv([[.20, 1.71], [.262, 1.73], [.268, 1.79], [.24, 1.81]], 0, 0, -.01, 1, 1, 28), MT), paint(tv([[.262, 1.745], [.275, 1.752], [.275, 1.775], [.262, 1.78]], 0, 0, -.01, 1, 1, 28), AC));
-  const shell = new THREE.SphereGeometry(.292, 32, 24).scale(1, 1.05, 1.03); h.push(paint(shell.translate(0, 2.035, .02), CL));
-  h.push(paint(box(.07, .22, .40, 0, 2.27, .06), AC), paint(tv([[.262, -.02], [.292, 0], [.262, .02]], 0, 0, 0, 1, 1, 30).scale(1.02, 1, .86).rotateX(Math.PI / 2).translate(0, 2.035, -.085), DK));
-  for (const s of [-1, 1]) { h.push(paint(tv([[.085, -.03], [.095, .02], [.06, .05]], 0, 0, 0, 1, 1, 14).rotateZ(-s * Math.PI / 2).translate(s * .285, 2.03, .05), DK)); n.push(paint(box(.035, .025, .02, s * .23, 2.225, -.17), [1.5, 1.6, 1.8]), paint(box(.012, .06, .012, s * .335, 2.03, .05), GL)); }
-  mk(g, h, n);
-  const glass = new THREE.Mesh(new THREE.SphereGeometry(.262, 32, 20, 0, TAU, 0, Math.PI * .5).rotateX(-Math.PI / 2).scale(1.02, .86, .98), glassM);
-  glass.position.set(0, 2.035, -.08); g.add(glass);
-  const limb = (x, y) => { const p = new THREE.Group(); p.position.set(x, y, 0); g.add(p); return p; };
-  const arms = [-1, 1].map(s => {
-    const a = limb(s * .47, 1.60), x = s * .035; h = []; n = [];
-    h.push(paint(ball(.15, 0, -.01, 0, 18, 12), CL), paint(new THREE.SphereGeometry(.178, 18, 10, 0, TAU, 0, 1.45).rotateZ(-s * .35).translate(s * .015, .01, 0), AC));
-    h.push(paint(tv([[.115, -.05], [.128, -.12], [.118, -.30]], x * .6, 0, 0), CL), paint(tv(bellows(.108, -.46, -.30, 3), x, 0, 0), CD), paint(tv([[.09, -.70], [.106, -.62], [.115, -.50], [.105, -.45]], x * 1.2, 0, 0), CL),
-           paint(tv([[.098, -.75], [.115, -.74], [.115, -.69], [.098, -.68]], x * 1.3, 0, 0), AC), paint(box(.10, .13, .13, x * 1.4, -.82, -.01), DK), paint(box(.085, .09, .11, x * 1.2, -.91, -.03), DK), paint(box(.045, .10, .05, x * 1.2 - s * .06, -.84, -.06), DK), paint(box(.05, .13, .11, s * .15, -.56, 0), MT));
-    n.push(paint(box(.012, .07, .06, s * .178, -.56, 0), GL));
-    mk(a, h, n); return a;
-  });
-  const legs = [-1, 1].map(s => {
-    const l = limb(s * .165, .92); h = [];
-    h.push(paint(tv([[.13, .04], [.158, -.04], [.150, -.18], [.128, -.32]].reverse(), 0, 0, 0, 1, 1.04), CL), paint(tv(bellows(.122, -.50, -.32, 3), 0, 0, 0), CD), paint(tv([[.105, -.76], [.122, -.66], [.128, -.56], [.118, -.49]], 0, 0, 0), CL),
-           paint(plate([[-.075, -.10], [.075, -.10], [.09, .02], [.05, .12], [-.05, .12], [-.09, .02]], .05, 0, .015).rotateX(-Math.PI / 2).translate(0, -.42, -.125), AC), paint(tv([[.11, -.77], [.132, -.75], [.132, -.70], [.11, -.68]], 0, 0, 0), DK),
-           paint(loft([{ z: -.25, w: .075, h: .05, y: -.87 }, { z: -.18, w: .115, h: .085, y: -.86 }, { z: -.02, w: .115, h: .13, y: -.83 }, { z: .13, w: .10, h: .11, y: -.84 }]), CD), paint(box(.23, .05, .42, 0, -.905, -.05), DK), paint(box(.09, .16, .035, s * .13, -.2, 0, 0), DK));
-    mk(l, h, []); return l;
-  });
-  castAll(g);
-  return { group: g, arms, legs, phase: rand(0, 6) };
-}
-function walkAnim(a, speed, dt) {
-  const k = clamp(speed / 5, 0, 1);
-  a.phase += speed * dt * 1.55;
-  const s = Math.sin(a.phase) * .75 * k, idle = Math.sin(a.phase * .2 + worldTime * 1.6) * .03;
-  a.legs[0].rotation.x = s; a.legs[1].rotation.x = -s;
-  a.arms[0].rotation.x = -s * .8; a.arms[1].rotation.x = s * .8;
-  a.arms[0].rotation.z = -.08 - idle; a.arms[1].rotation.z = .08 + idle;
-}
 const dampAngle = (a, b, rate, dt) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * (1 - Math.exp(-rate * dt));
 
 /* ---------- État ---------- */
@@ -276,7 +214,7 @@ function footShoot() {
   }
   if (best) dir.subVectors(best.p, from).normalize();
   foot.face = Math.atan2(-dir.x, -dir.z);
-  hero.arms[1].rotation.x = 1.5;
+  hero.aim = .6;
   spawnFootShot(from, dir, false);
   Sound.fx.laser();
 }

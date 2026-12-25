@@ -589,7 +589,7 @@ function resize() {
   if (mode === 'map') drawMap();
 }
 function applyQuality() {
-  shadeSteps.value = Q.shade;
+  shadeSteps.value = Q.shade; plumeSteps.value = Q.shadow ? Q.shadow > 1024 ? 18 : 12 : 8;
   exhaust.limit = Q.exhaust; sparks.limit = Q.sparks; debrisLimit = Q.debris;
   debrisMesh.count = Q.debris; fireSteps.value = Q.fireSteps;
   stars.geometry.setDrawRange(0, Q.stars);

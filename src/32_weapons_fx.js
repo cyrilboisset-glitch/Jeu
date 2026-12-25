@@ -2,35 +2,27 @@
 const pointScale = { value: 500 };
 const exhaust = makeParticles(MAX.exhaust, .012);
 const sparks = makeParticles(MAX.sparks, .032);
-/* jet d'un réacteur : gaine bleutée turbulente et cœur blanc strié de disques de choc */
-const plumeGeo = (() => {
-  const layer = (k, profile) => {
-    const g = new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(r, h)), 24).rotateX(Math.PI / 2);
-    return g.setAttribute('aLayer', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(k), 1)).toNonIndexed();
-  };
-  const prof = (r0, len, bulge) => Array.from({ length: 15 }, (_, i) => { const u = i / 14; return [Math.max(.004, r0 * (1 + bulge * Math.sin(u * 3.1)) * Math.pow(1 - u, .55)), u * len]; });
-  return mergeGeometries([layer(0, prof(.98, 1, .22)), layer(1, prof(.62, .82, .1))]);
-})();
+/* jet d'un réacteur : gaz lumineux parcouru en volume le long du regard ; cœur blanc pincé en losanges de choc, gaine colorée, bord turbulent */
+const PLUME_R = 1.9;
+const plumeGeo = new THREE.CylinderGeometry(PLUME_R, PLUME_R, 1, 18, 1).rotateX(Math.PI / 2).translate(0, 0, .5);
+const plumeSteps = { value: 12 };
 const flameMat = new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-  uniforms: { uT: { value: 0 }, uBoost: { value: 0 }, uTint: { value: new THREE.Color(.1, .7, 1) } },
-  vertexShader: /* glsl */`attribute float aLayer; varying vec2 vUv; varying vec3 vN, vV; varying float vL;
-    void main(){ vUv = vec2(uv.x, position.z); vL = aLayer; vec4 mv = modelViewMatrix*vec4(position,1.); vN = normalize(normalMatrix*normal); vV = -mv.xyz; gl_Position = projectionMatrix*mv; }`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide,
+  uniforms: { uT: { value: 0 }, uBoost: { value: 0 }, uTint: { value: new THREE.Color(.1, .7, 1) }, uSt: plumeSteps },
+  vertexShader: /* glsl */`varying vec3 vP; varying vec3 vO; varying float vA; void main(){ vP = position; vO = (inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz; vA = length(modelMatrix[2].xyz)/length(modelMatrix[0].xyz); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
   fragmentShader: /* glsl */`
-    uniform float uT, uBoost; uniform vec3 uTint; varying vec2 vUv; varying vec3 vN, vV; varying float vL; ${NOISE}
+    uniform float uT, uBoost; uniform int uSt; uniform vec3 uTint; varying vec3 vP, vO; varying float vA; ${NOISE}
     void main(){
-      float u = clamp(vUv.y, 0., 1.), f = abs(dot(normalize(vN), normalize(vV))), ang = vUv.x*6.2831853;
-      vec3 q = vec3(cos(ang)*1.7, sin(ang)*1.7, u*3.4 - uT*9.);
-      float n = noise(q*1.6)*.6 + noise(q*3.7 + 5.)*.4;
-      vec3 cool = mix(uTint*vec3(.8,.62,1.), vec3(1.,.20,.30), uBoost*.75), hot = mix(vec3(.62,.88,1.), vec3(1.,.80,.52), uBoost);
-      if (vL < .5) {
-        float a = pow(f, 2.2)*pow(max(1.-u,0.), 2.1)*(.18 + 1.05*n*n)*smoothstep(0.,.04,u + .02);
-        gl_FragColor = vec4(cool*a*1.55, 1.);
-      } else {
-        float discs = .5 + .5*cos(u*(26. - uBoost*8.)); discs = .45 + 1.1*pow(discs, 5.)*exp(-u*2.6);
-        float a = pow(f, 1.3)*pow(max(1. - u*1.18,0.), 1.8)*discs*(.75 + .5*n);
-        gl_FragColor = vec4(mix(hot*1.5, cool*1.2, smoothstep(.1,.75,u))*a*1.35, 1.);
-      }
+      vec3 d = vP - vO; float a = dot(d.xy,d.xy), b = dot(vO.xy,d.xy), c = dot(vO.xy,vO.xy) - ${(PLUME_R * PLUME_R).toFixed(3)}, q = b*b - a*c;      // t = 1 : sortie du cylindre
+      float t0 = a > 1e-7 && q > 0. ? (-b - sqrt(q))/a : 0.; vec2 zz = (vec2(0.,1.) - vO.z)/(abs(d.z) < 1e-5 ? 1e-5 : d.z); t0 = clamp(max(t0, min(zz.x, zz.y)), 0., 1.);
+      float n = float(uSt), dt = (1. - t0)/n, ds = length(vec3(d.xy, d.z*vA))*dt, j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898,78.233)))*43758.5);
+      vec3 cool = mix(uTint*vec3(.75,.62,1.), vec3(1.,.22,.42), uBoost*.7), hot = mix(vec3(.60,.86,1.), vec3(1.,.82,.60), uBoost), acc = vec3(0.); float cells = 3.2 + uBoost*3.2;
+      for (int i=0;i<20;i++) { if (i >= uSt) break; vec3 p = vO + d*(t0 + (float(i) + j)*dt); float u = clamp(p.z, 0., 1.), r = length(p.xy), fall = 1. - u;
+        float w = noise(vec3(p.xy*1.7, u*vA*.8 - uT*11.)), f = fract(u*cells), pin = abs(f - .5)*2.;                                    // pin : 1 au nœud, 0 au ventre
+        float neck = mix(.20, .56, 1. - pin)*(1. - u*.55), core = exp(-r*r/(neck*neck))*pow(fall, 1.3), node = exp(-pow((1. - pin)*3.2, 2.))*exp(-r*r*26.)*pow(fall, 1.5)*step(.06, u);
+        float R = (.86 + .34*sqrt(u))*(1. - .55*u*u), sh = exp(-pow(max(r - R*.45, 0.)/(R*.34), 2.))*pow(fall, 2.2)*(.35 + 1.1*w*w), start = smoothstep(0., .03, u);
+        acc += start*(hot*(core*(1.15 - .5*uBoost) + node*(5.5 + 2.*uBoost)) + cool*sh*(.52 + .30*uBoost)); }
+      acc *= min(ds, .8); gl_FragColor = vec4(acc/(1. + .10*max(acc.r, max(acc.g, acc.b))), 1.);
     }`
 });
 /* fond de tuyère : chambre incandescente */
@@ -67,8 +59,7 @@ function buildPlayerShip(id, up, paintId = 'origine') {
   const engines = new THREE.Group();
   shipDef.engines.forEach((e, i) => {
     const r = shipDef.engineR[i];
-    const f = new THREE.Mesh(plumeGeo.clone(), flameMat.clone());
-    f.material.uniforms = flameMat.uniforms;
+    const f = new THREE.Mesh(plumeGeo.clone(), flameMat);
     f.position.copy(e).z -= .1;
     f.renderOrder = 3;
     const glow = new THREE.Mesh(quadGeo, glowMaterial('#1aa8ff', .5));

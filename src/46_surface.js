@@ -14,6 +14,8 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
 #endif`;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+/* l'ombre s'estompe au bord de sa carte au lieu d'être coupée net */
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(/return mix\( 1\.0, shadow, shadowIntensity \);/, 'vec2 ndE = abs(shadowCoord.xy - .5)*2.; return mix( 1.0, shadow, shadowIntensity*(1. - smoothstep(.82, .98, max(ndE.x, ndE.y))) );');
 const surf = new THREE.Scene();
 const surfSun = new THREE.DirectionalLight(0xffffff, 2.4);
 const surfHemi = new THREE.HemisphereLight(0x88bbff, 0x223322, 1.4);
@@ -28,6 +30,10 @@ function shadowLight(light, half, far, res) {
 }
 /* la zone d'ombre suit le centre d'intérêt, calée sur la grille de la carte d'ombre pour ne pas scintiller */
 const shX = new V3(), shY = new V3(), shC = new V3();
+function shadowReach(light, half) {                       // à pied, la carte d'ombre se resserre : une silhouette y est nette
+  const c = light.shadow.camera; if (c.right === half) return;
+  c.left = c.bottom = -half; c.right = c.top = half; const near = half < 60; c.near = near ? 330 : 1; c.far = near ? 570 : 900; c.updateProjectionMatrix(); light.shadow.bias = near ? -.00022 : -.0006; light.shadow.normalBias = half / light.shadow.mapSize.x * (near ? .9 : 3.2);
+}
 function followShadow(light, dir, center, dist) {
   const texel = light.shadow.camera.right * 2 / light.shadow.mapSize.x;
   shX.set(0, 1, 0).cross(dir).normalize(); shY.crossVectors(dir, shX);
@@ -648,6 +654,7 @@ function updateSurface(dt, time) {
   groundUniforms.uT.value = time;
   skyDome.position.copy(camera.position);
   if (surfGrass) surfGrass.visible = camera.position.y - heightAt(camera.position.x, camera.position.z) < 48;
+  if (surfSun.castShadow) shadowReach(surfSun, foot.on && !foot.rover ? 48 : 130);
   if (surfSun.castShadow) followShadow(surfSun, groundUniforms.uSunDir.value, foot.on ? foot.p : player.pos, 450);
   else { surfSun.target.position.set(0, 0, 0); surfSun.position.copy(groundUniforms.uSunDir.value).multiplyScalar(500); }
   if (surfBeam) surfBeam.visible = mode !== 'landed' && Math.hypot(camera.position.x, camera.position.z) > 130;
