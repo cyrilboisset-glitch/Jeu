@@ -10,8 +10,8 @@ function setEnv(next, planet = null) {
 }
 function tuneBloom() {                      // la neige et les sols clairs ne doivent pas s'embraser
   const ground = env === 'surface';
-  bloom.strength = ground ? .38 : .62;
-  bloom.threshold = ground ? 1.35 : .98;
+  bloom.strength = ground ? .22 : .34;
+  bloom.threshold = ground ? 1.3 : 1.0;
   renderer.toneMappingExposure = ground ? (surfType === 'ice' ? .78 : .92) : 1.05;
 }
 let cine = null, entryOut = new V3(0, 0, 1), loadingCargo = null, visitedPad = false, deadT = 0, stationAngle = 0;
@@ -525,7 +525,7 @@ function updateScreenFx(dt) {
   stars.material.uniforms.uFade.value = 1 - fx.warp * .3;
   const speed = player.speed;
   const d = dust.material.uniforms;
-  d.uCam.value.copy(camera.position);
+  d.uCam.value.copy(camera.position); camVel.value.copy(player.vel);
   if (speed > 1 && mode !== 'title') d.uDir.value.copy(player.vel).normalize();
   d.uLen.value = mode === 'flight' || mode === 'cine' ? clamp(speed * .028, 0, 34) : 0;
   d.uI.value = clamp(.3 + speed / 500, .3, .85);
@@ -536,13 +536,41 @@ function updateScreenFx(dt) {
     tunnelMat.uniforms.uT.value += dt;
     tunnelMat.uniforms.uI.value = smooth(fx.warp, .25, .9) * .85;
   }
-  sunLight.position.copy(sunOf(player.pos).pos).sub(player.pos).normalize();
+  updateSunAndSky();
 
   const fighting = enemies.some(e => !e.passive && e.p.distanceToSquared(player.pos) < 810000);
   const wreck = mode === 'foot' && foot.place?.armed;
   Sound.setLevel(wreck ? 4 : mode === 'station' || mode === 'landed' || mode === 'foot' ? 3 : boss.active ? 2 : fighting && mode === 'flight' ? 1 : 0,
                  { nadir: env === 'space' && here() === 1, surface: env === 'surface', crowd: fighting && enemies.length >= 4, danger: mode === 'flight' && player.alive && player.hull < ST.hull * .3 });
   Sound.engine(clamp(player.throttle * .35 + (player.boosting ? .45 : 0) + fx.warp * .7, 0, 1), (mode === 'flight' || mode === 'cine') && player.alive);
+}
+
+/* lumière du lieu : soleil franc, plus la clarté renvoyée par la planète la plus présente dans le ciel */
+const PLANET_LIGHT = { lava: [1, .34, .12], terra: [.38, .62, 1], desert: [1, .62, .34], ice: [.66, .86, 1], gas: [1, .74, .5], moon: [.8, .8, .85], ocean: [.3, .8, .85], bio: [.6, .36, 1] };
+const sunScreen = new V3(), planetDir = new V3();
+function updateSunAndSky() {
+  const sun = sunOf(player.pos);
+  sunLight.position.copy(sun.pos).sub(player.pos).normalize();
+  if (env === 'space') sunDirW.value.copy(sunLight.position);
+  let best = null, bk = 0;
+  for (const p of planetObjs) { const d = p.def.pos.distanceTo(player.pos), k = (p.def.R / d) ** 2; if (k > bk) { bk = k; best = p; } }
+  if (best) {
+    planetDir.subVectors(best.def.pos, player.pos).normalize();
+    const phase = .5 - .5 * planetDir.dot(best.sunDir);
+    fillLight.position.copy(planetDir);
+    fillLight.color.setRGB(...PLANET_LIGHT[best.def.type]);
+    fillLight.intensity = Math.min(1.5, bk * 9) * (best.def.type === 'lava' ? .35 + .65 * phase : phase * phase) + .04;
+  }
+  const u = finalPass.uniforms;
+  u.uSunI.value = 0;
+  if (mode === 'foot' && foot.place?.indoor !== false && env === 'space') return;
+  if (env === 'space') sunScreen.copy(sun.pos); else sunScreen.copy(skyMat.uniforms.uSunDir.value).multiplyScalar(1e5).add(camera.position);
+  sunScreen.project(camera);
+  if (sunScreen.z > 1) return;
+  const off = Math.max(Math.abs(sunScreen.x), Math.abs(sunScreen.y));
+  u.uSunPos.value.set(sunScreen.x * .5 + .5, sunScreen.y * .5 + .5);
+  u.uSunCol.value.copy(sunLight.color);
+  u.uSunI.value = 1 - smooth(off, 1, 1.25);
 }
 
 /* ============================================================ Affichage */
@@ -557,11 +585,13 @@ function resize() {
   camera.updateProjectionMatrix();
   pointScale.value = innerHeight * pr / (2 * Math.tan(THREE.MathUtils.degToRad(62) / 2));
   pointPx.value = pr;
+  finalShader.uniforms.uPx.value.set(1 / (innerWidth * pr), 1 / (innerHeight * pr));
   if (mode === 'map') drawMap();
 }
 function applyQuality() {
+  shadeSteps.value = Q.shade;
   exhaust.limit = Q.exhaust; sparks.limit = Q.sparks; debrisLimit = Q.debris;
-  debrisMesh.count = emberMesh.count = Q.debris;
+  debrisMesh.count = Q.debris; fireSteps.value = Q.fireSteps;
   stars.geometry.setDrawRange(0, Q.stars);
   dust.geometry.instanceCount = Q.dust;
   buildComposer();
@@ -586,6 +616,7 @@ function render() {
   u.uFlash.value = fx.flash; u.uFlashColor.value.copy(fx.flashColor);
   u.uAberr.value = fx.aberr; u.uWarp.value = fx.warp; u.uSlow.value = clamp(fx.slow, 0, 1);
   u.uDamage.value = fx.damage; u.uHeat.value = fx.heat; u.uFade.value = fx.fade;
+  u.uPx.value.copy(finalShader.uniforms.uPx.value); u.uAspect.value = camera.aspect; u.uRays.value = Q.rays; u.uTone.value.set(1.05, 1.04, 1.01);
   u.uGrade.value = photo ? photo.filter : 0; u.uCB.value = settings.cb;
   composer.render();
   takeSnapshot();

@@ -2,16 +2,16 @@
 const pointPx = { value: 1 };
 function makeStars() {
   const n = MAX.stars, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), dat = new Float32Array(n * 2);
-  const tints = [[.55, .8, 1], [1, 1, 1], [1, .66, .86], [1, .76, .5], [.5, 1, 1]];
+  const tints = [[.62, .76, 1], [.78, .87, 1], [1, .98, .95], [1, .9, .76], [1, .76, .52], [1, .6, .36]];      // de l'étoile bleue à la naine rouge
   const r = seeded(42), v = new V3();
   for (let i = 0; i < n; i++) {
     const z = r() * 2 - 1, a = r() * TAU, s = Math.sqrt(1 - z * z);
     v.set(Math.cos(a) * s, z, Math.sin(a) * s);
-    if (i % 5 < 2) { v.y *= .16; v.x += v.y * .4; v.normalize(); }          // bande galactique
+    if (i % 5 < 3) { const g = v.y * .2 * (.3 + r()); v.y = g - v.x * .28 - v.z * .08; v.normalize(); }     // serrées dans la voie lactée
     v.multiplyScalar(90000);
     pos.set([v.x, v.y, v.z], i * 3);
     col.set(tints[Math.floor(r() * tints.length)], i * 3);
-    dat.set([Math.pow(r(), 7) * 3.4 + 1.1, .25 + .75 * Math.pow(r(), 2)], i * 2);
+    const m = Math.pow(r(), 9); dat.set([m * 3.6 + 1.1, .08 + .42 * Math.pow(r(), 3) + m * 1.7], i * 2);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -21,16 +21,21 @@ function makeStars() {
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true,
     uniforms: { uPx: pointPx, uTime: { value: 0 }, uFade: { value: 1 } },
     vertexShader: /* glsl */`
-      attribute vec2 aData; uniform float uPx, uTime, uFade; varying vec3 vC;
+      attribute vec2 aData; uniform float uPx, uTime, uFade; varying vec3 vC; varying float vS;
       void main(){
-        float tw = .82 + .18*sin(uTime*2.6 + position.x*.01);
-        vC = color * aData.y * tw * uFade * min(aData.x*uPx, 1.4);
-        gl_PointSize = max(aData.x*uPx, 1.5);
+        vC = color * aData.y * uFade * min(aData.x*uPx, 1.6) * (.93 + .07*sin(uTime*2. + position.x*.01));
+        vS = smoothstep(3.3, 4.7, aData.x);
+        gl_PointSize = max(aData.x*uPx*(1. + vS*2.6), 1.5);
         gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader: /* glsl */`
-      varying vec3 vC;
-      void main(){ float r = length(gl_PointCoord-.5)*2.; gl_FragColor = vec4(vC*smoothstep(1.,.15,r)*1.15, 1.); }`
+      varying vec3 vC; varying float vS;
+      void main(){
+        vec2 p = gl_PointCoord*2. - 1.; float r = length(p);
+        float dotI = smoothstep(1.,.15, r*(1. + vS*3.));
+        float spike = vS * (exp(-abs(p.x)*26.)*max(1.-abs(p.y),0.) + exp(-abs(p.y)*26.)*max(1.-abs(p.x),0.) + exp(-r*r*14.)*.7) * .3;   // aigrettes des plus brillantes
+        gl_FragColor = vec4(vC*(dotI*1.2 + spike), 1.);
+      }`
   });
   const pts = new THREE.Points(g, m);
   pts.frustumCulled = false;
@@ -71,7 +76,7 @@ function makeDust() {
       uniform float uI; varying vec2 vQ; varying float vR, vFade;
       void main(){
         float a = (1.-abs(vQ.x)) * sin(vQ.y*3.14159) * vFade;
-        vec3 c = vR < .7 ? vec3(.45,.8,1.) : (vR < .88 ? vec3(1.,.35,.8) : vec3(1.,.65,.25));
+        vec3 c = vR < .8 ? vec3(.55,.72,.9) : vec3(1.,.72,.45);
         gl_FragColor = vec4(c*a*uI, 1.);
       }`
   });
@@ -82,25 +87,49 @@ function makeDust() {
 const dust = makeDust();
 actors.add(dust);
 
-/* Soleil : surface bouillonnante + couronne */
+/* Soleil : granulation, taches, assombrissement au bord ; couronne en filaments */
 const SUN_R = 1800;
 const sunMat = new THREE.ShaderMaterial({
-  uniforms: { uT: { value: 0 }, uLo: { value: new V3(1.2, .26, .03) }, uHi: { value: new V3(2.3, 1.25, .45) }, uLimb: { value: new V3(2.2, .5, .08) } },
+  uniforms: { uT: { value: 0 }, uLo: { value: new V3(1.1, .24, .03) }, uHi: { value: new V3(3.1, 1.55, .5) }, uLimb: { value: new V3(1.9, .5, .08) } },
   vertexShader: /* glsl */`varying vec3 vP, vN, vW; void main(){ vP = position; vN = normalize(mat3(modelMatrix)*normal); vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
   fragmentShader: /* glsl */`
     uniform float uT; uniform vec3 uLo, uHi, uLimb; varying vec3 vP, vN, vW; ${NOISE}
     void main(){
-      float n = fbm(vP*5. + vec3(0., uT*.12, uT*.05)), n2 = fbm(vP*16. - uT*.2);
-      float g = smoothstep(.3,.75, n*.65 + n2*.45);
-      vec3 col = mix(uLo, uHi, g);
-      float limb = pow(clamp(1. - dot(normalize(vN), normalize(cameraPosition - vW)), 0., 1.), 2.);
-      col = mix(col, uLimb, limb);
+      vec3 w = vec3(noise(vP*3. + uT*.02), noise(vP*3. + 7.), noise(vP*3. - uT*.02 + 13.)) - .5;
+      float n = fbm(vP*6. + w*2.4 + vec3(0., uT*.05, uT*.03));
+      float gran = 1. - abs(noise(vP*46. + w*9. + uT*.25)*2.-1.), gr2 = noise(vP*120. - uT*.4);
+      float fil = ridge(vP*4. + w*3. - uT*.02, 5);
+      float spot = smoothstep(.27,.2, fbmN(vP*2.3 + 40. + uT*.004, 4));
+      float g = smoothstep(.25,.72, n*.55 + gran*.24 + gr2*.14 + fil*.2);
+      vec3 col = mix(uLo, uHi, g) * (1. - .8*spot);
+      float mu = clamp(dot(normalize(vN), normalize(cameraPosition - vW)), 0., 1.);
+      col *= .34 + .66*pow(mu, .55);
+      col = mix(uLimb*(.7 + .9*fil), col, smoothstep(0., .34, mu));
       gl_FragColor = vec4(col, 1.);
     }`
 });
-const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 48), sunMat);
+function coronaMaterial(color, k) {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uColor: { value: new THREE.Color(color) }, uK: { value: k }, uT: sunMat.uniforms.uT },
+    vertexShader: billboardVert,
+    fragmentShader: /* glsl */`
+      uniform vec3 uColor; uniform float uK, uT; varying vec2 vUv; ${NOISE}
+      void main(){
+        vec2 p = (vUv*2. - 1.)*5.2; float r = length(p); vec2 d = p/max(r,1e-4);
+        float h = max(r - 1., 0.);
+        float rays = fbmN(vec3(d*3.1, uT*.02 + h*.12), 4), fine = noise(vec3(d*19., h*.7 - uT*.09));
+        float loops = pow(max(1. - abs(noise(vec3(d*7., h*5. - uT*.12))*2.-1.), 0.), 5.) * exp(-h*9.);
+        float c = exp(-h*(2.6 - 2.*rays)) * (.32 + .9*rays + .25*fine) + loops*1.1 + exp(-h*14.)*1.4;
+        float edge = 1. - smoothstep(3.2, 5.1, r);
+        vec3 col = mix(uColor, uColor*uColor + .15*uColor, clamp(h*.6, 0., 1.));
+        gl_FragColor = vec4(col * c * edge * uK * smoothstep(.9, 1., r), 1.);
+      }`
+  });
+}
+const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), sunMat);
 sunMesh.scale.setScalar(SUN_R);
-const sunCorona = new THREE.Mesh(quadGeo, glowMaterial('#ff7a22', .72, 1));
-sunCorona.scale.setScalar(SUN_R * 9);
+const sunCorona = new THREE.Mesh(quadGeo, coronaMaterial('#ff8a3a', .42));
+sunCorona.scale.setScalar(SUN_R * 10.4);
 sunCorona.frustumCulled = false;
 scene.add(sunMesh, sunCorona);

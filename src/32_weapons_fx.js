@@ -1,22 +1,50 @@
 /* ============================================================ Réacteurs */
 const pointScale = { value: 500 };
-const exhaust = makeParticles(MAX.exhaust);
-const sparks = makeParticles(MAX.sparks);
+const exhaust = makeParticles(MAX.exhaust, .012);
+const sparks = makeParticles(MAX.sparks, .032);
+/* jet d'un réacteur : gaine bleutée turbulente et cœur blanc strié de disques de choc */
+const plumeGeo = (() => {
+  const layer = (k, profile) => {
+    const g = new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(r, h)), 24).rotateX(Math.PI / 2);
+    return g.setAttribute('aLayer', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(k), 1)).toNonIndexed();
+  };
+  const prof = (r0, len, bulge) => Array.from({ length: 15 }, (_, i) => { const u = i / 14; return [Math.max(.004, r0 * (1 + bulge * Math.sin(u * 3.1)) * Math.pow(1 - u, .55)), u * len]; });
+  return mergeGeometries([layer(0, prof(.98, 1, .22)), layer(1, prof(.62, .82, .1))]);
+})();
 const flameMat = new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  uniforms: { uT: { value: 0 }, uBoost: { value: 0 } },
-  vertexShader: /* glsl */`varying vec2 vUv; varying vec3 vN, vV;
-    void main(){ vUv = uv; vec4 mv = modelViewMatrix*vec4(position,1.); vN = normalize(normalMatrix*normal); vV = -mv.xyz; gl_Position = projectionMatrix*mv; }`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  uniforms: { uT: { value: 0 }, uBoost: { value: 0 }, uTint: { value: new THREE.Color(.1, .7, 1) } },
+  vertexShader: /* glsl */`attribute float aLayer; varying vec2 vUv; varying vec3 vN, vV; varying float vL;
+    void main(){ vUv = vec2(uv.x, position.z); vL = aLayer; vec4 mv = modelViewMatrix*vec4(position,1.); vN = normalize(normalMatrix*normal); vV = -mv.xyz; gl_Position = projectionMatrix*mv; }`,
   fragmentShader: /* glsl */`
-    uniform float uT, uBoost; varying vec2 vUv; varying vec3 vN, vV; ${NOISE}
+    uniform float uT, uBoost; uniform vec3 uTint; varying vec2 vUv; varying vec3 vN, vV; varying float vL; ${NOISE}
     void main(){
-      float along = vUv.y;              // 0 à la tuyère, 1 à la pointe
-      float n = noise(vec3(vUv.x*14., along*5. - uT*16., uT*3.));
-      float core = pow(abs(dot(normalize(vN), normalize(vV))), 1.6);
-      float a = pow(max(1.-along, 0.), 1.7) * (.55 + .8*n) * core;
-      vec3 hot = mix(vec3(.55,.95,1.), vec3(1.,.85,.6), uBoost);
-      vec3 cool = mix(vec3(.05,.3,1.), vec3(1.,.12,.45), uBoost);
-      gl_FragColor = vec4(mix(hot, cool, smoothstep(0.,.55,along)) * a * 1.9, 1.);
+      float u = clamp(vUv.y, 0., 1.), f = abs(dot(normalize(vN), normalize(vV))), ang = vUv.x*6.2831853;
+      vec3 q = vec3(cos(ang)*1.7, sin(ang)*1.7, u*3.4 - uT*9.);
+      float n = noise(q*1.6)*.6 + noise(q*3.7 + 5.)*.4;
+      vec3 cool = mix(uTint*vec3(.8,.62,1.), vec3(1.,.20,.30), uBoost*.75), hot = mix(vec3(.62,.88,1.), vec3(1.,.80,.52), uBoost);
+      if (vL < .5) {
+        float a = pow(f, 2.2)*pow(max(1.-u,0.), 2.1)*(.18 + 1.05*n*n)*smoothstep(0.,.04,u + .02);
+        gl_FragColor = vec4(cool*a*1.55, 1.);
+      } else {
+        float discs = .5 + .5*cos(u*(26. - uBoost*8.)); discs = .45 + 1.1*pow(discs, 5.)*exp(-u*2.6);
+        float a = pow(f, 1.3)*pow(max(1. - u*1.18,0.), 1.8)*discs*(.75 + .5*n);
+        gl_FragColor = vec4(mix(hot*1.5, cool*1.2, smoothstep(.1,.75,u))*a*1.35, 1.);
+      }
+    }`
+});
+/* fond de tuyère : chambre incandescente */
+const throatMat = () => new THREE.ShaderMaterial({
+  uniforms: { uT: flameMat.uniforms.uT, uBoost: flameMat.uniforms.uBoost, uTint: flameMat.uniforms.uTint },
+  vertexShader: /* glsl */`varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader: /* glsl */`
+    uniform float uT, uBoost; uniform vec3 uTint; varying vec2 vUv;
+    void main(){
+      vec2 p = vUv*2.-1.; float r = length(p), a = atan(p.y, p.x);
+      float vanes = .72 + .28*smoothstep(-.2,.6, cos(a*18.))*smoothstep(.2,.5,r);
+      vec3 c = mix(vec3(1.5,1.9,2.2), uTint*1.7, smoothstep(.05,.55,r)); c = mix(c, uTint*uTint*.35, smoothstep(.55,1.,r));
+      c = mix(c, c.brg*vec3(1.5,.8,.7) + vec3(.7,.2,0.)*(1.-r), uBoost*.7);
+      gl_FragColor = vec4(c*vanes*(.8 + .2*uBoost), 1.);
     }`
 });
 
@@ -39,24 +67,25 @@ function buildPlayerShip(id, up, paintId = 'origine') {
   const engines = new THREE.Group();
   shipDef.engines.forEach((e, i) => {
     const r = shipDef.engineR[i];
-    const g = new THREE.CylinderGeometry(.02, r * .92, 1, 20, 8, true).translate(0, .5, 0).rotateX(Math.PI / 2);
-    const f = new THREE.Mesh(g, flameMat.clone());
+    const f = new THREE.Mesh(plumeGeo.clone(), flameMat.clone());
     f.material.uniforms = flameMat.uniforms;
-    f.position.copy(e);
+    f.position.copy(e).z -= .1;
+    f.renderOrder = 3;
     const glow = new THREE.Mesh(quadGeo, glowMaterial('#1aa8ff', .5));
-    glow.position.copy(e).z += .03;
-    glow.scale.setScalar(r * 2.7);
+    glow.position.copy(e).z += .06;
+    glow.scale.setScalar(r * 4.2);
     engines.add(f, glow);
     flames.push({ mesh: f, glow, r });
   });
   shipParts = [hull, extra, engines, ...moving];
   shipBody.add(...shipParts);
   shipBody.scale.setScalar(shipDef.scale);
+  flameMat.uniforms.uTint.value.setRGB(...(paintDef.trail || [.1, .7, 1]));
 }
 let exhaustAcc = 0;
 function emitExhaust(dt, boost, velocity) {
   if (!shipRoot.visible) return;
-  exhaustAcc = Math.min(exhaustAcc + dt * exhaust.limit * 1.7 * (1 + boost), 40);
+  exhaustAcc = Math.min(exhaustAcc + dt * exhaust.limit * (.12 + boost * 1.1), 40);
   shipRoot.updateMatrixWorld(true);
   tmp3.set(0, 0, 1).applyQuaternion(shipRoot.quaternion);      // vers l'arrière
   while (exhaustAcc >= 1) {
@@ -67,7 +96,7 @@ function emitExhaust(dt, boost, velocity) {
     const hot = boost > .3, sp = rand(6, 11) * (1 + boost);
     exhaust.spawn(tmp.x, tmp.y, tmp.z,
       velocity.x * .9 + tmp3.x * sp + rand(-.35, .35), velocity.y * .9 + tmp3.y * sp + rand(-.35, .35), velocity.z * .9 + tmp3.z * sp + rand(-.35, .35),
-      rand(.14, .38), rand(.05, .11) * (1 + boost * .5), hot ? .7 : .04, hot ? .22 : .3, hot ? .3 : .75);
+      rand(.18, .5), rand(.018, .04) * (1 + boost * .5), hot ? 1 : .12, hot ? .42 : .45, hot ? .22 : 1);
   }
 }
 function updateFlames(time, thrust, boost) {
@@ -76,9 +105,10 @@ function updateFlames(time, thrust, boost) {
   const flicker = .92 + .08 * Math.sin(time * 47) * Math.sin(time * 31);
   for (const f of flames) {
     const k = f.r / .21;
-    f.mesh.scale.set(1 + boost * .25, 1 + boost * .25, (.25 + thrust * 1.3 + boost * 2.4) * k * flicker);
-    f.glow.material.uniforms.uI.value = (.22 + thrust * .35 + boost * .6) * flicker;
-    f.glow.material.uniforms.uColor.value.setRGB(.03 + boost * .9, .4 - boost * .25, 1 - boost * .6);
+    f.mesh.scale.set(f.r * (1 + boost * .3), f.r * (1 + boost * .3), (.45 + thrust * 1.9 + boost * 3.4) * k * flicker);
+    f.glow.material.uniforms.uI.value = (.07 + thrust * .16 + boost * .42) * flicker;
+    const t = flameMat.uniforms.uTint.value;
+    f.glow.material.uniforms.uColor.value.setRGB(lerp(t.r, 1, boost * .8), lerp(t.g, .35, boost * .8), lerp(t.b, .25, boost * .8));
   }
 }
 
@@ -99,7 +129,7 @@ const laserMat = new THREE.ShaderMaterial({
       vec3 axis = M[2].xyz / max(sz, 1e-4);
       vec3 w = M[3].xyz + axis*position.z*sz;
       vec4 mv;
-      if (aHead > .5) { mv = viewMatrix*vec4(w,1.); mv.xy += position.xy*sx*1.5; }
+      if (aHead > .5) { mv = viewMatrix*vec4(w,1.); float hs = min(sx*1.7, -mv.z*.05); mv.xy += position.xy*hs; }
       else { vec3 side = normalize(cross(axis, cameraPosition - w)); mv = viewMatrix*vec4(w + side*position.x*sx, 1.); }
       gl_Position = projectionMatrix*mv;
     }`,
@@ -108,14 +138,15 @@ const laserMat = new THREE.ShaderMaterial({
     void main(){
       if (vHead > .5) {
         float r = length(vUv*2.-1.), f = max(1.-r,0.);
-        gl_FragColor = vec4(vC*f*f*2.2 + vec3(exp(-r*r*14.))*1.2, 1.);
+        gl_FragColor = vec4(vC*f*f*f*1.7 + (vC*.35 + .65)*exp(-r*r*26.)*2.2, 1.);
         return;
       }
       float x = abs(vUv.x-.5)*2., y = vUv.y;                 // y = 1 à la pointe
       float head = smoothstep(1.,.92,y);
-      float glow = exp(-x*x*7.) * pow(max(y, 0.), 1.8) * head;
-      float core = exp(-x*x*60.) * smoothstep(.3,.8,y) * head;
-      gl_FragColor = vec4(vC*glow*3.0 + vec3(core*2.0), 1.);
+      float w = mix(.35, 1., y);                             // la traînée s'affine derrière la pointe
+      float glow = exp(-x*x*9./(w*w)) * pow(max(y, 0.), 2.4) * head * (1.-x*x);
+      float core = exp(-x*x*150./(w*w)) * smoothstep(.15,.9,y) * head;
+      gl_FragColor = vec4(vC*glow*1.9 + (vC*.45 + .55)*core*4.2, 1.);
     }`
 });
 const laserMesh = instanced(laserGeo, laserMat, LASER_N);
@@ -136,7 +167,7 @@ function drawLasers() {
     if (!L.alive) continue;
     dummy.position.copy(L.p); dummy.quaternion.copy(L.q);
     const grow = Math.min(1, .25 + L.age * 14);
-    dummy.scale.set(.5 * L.w, .5 * L.w, 9 * grow * L.len);
+    dummy.scale.set(.46 * L.w, .46 * L.w, 11 * grow * L.len);
     dummy.updateMatrix();
     laserMesh.setMatrixAt(n, dummy.matrix);
     laserMesh.setColorAt(n, LASER_COLORS[L.color]);
@@ -148,20 +179,25 @@ function drawLasers() {
 
 /* ============================================================ Projectiles ennemis */
 const BOLT_N = 420;
-const boltMat = new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  vertexShader: /* glsl */`varying vec2 vUv; varying vec3 vC;
-    void main(){ vUv = uv; vC = instanceColor; mat4 M = modelMatrix*instanceMatrix;
-      vec4 mv = viewMatrix*vec4(M[3].xyz,1.);
-      float s = length(M[0].xyz), d = max(-mv.z, .1);
-      s = clamp(s, d*.009, d*.11);                 // visible de loin, jamais envahissant de près
-      mv.xy += position.xy*s; gl_Position = projectionMatrix*mv; }`,
-  fragmentShader: /* glsl */`varying vec2 vUv; varying vec3 vC;
-    void main(){ float r = length(vUv*2.-1.); if (r > 1.) discard;
-      float q = (r-.45)*6.; float rim = exp(-q*q), halo = pow(1.-r,2.), core = exp(-r*r*20.);
-      gl_FragColor = vec4(vC*(rim*1.6 + halo*.6) + vec3(core*1.7), 1.); }`
+const boltMat = new THREE.ShaderMaterial({                // plasma : tête incandescente et queue de comète
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  vertexShader: /* glsl */`
+    attribute float aHead; varying vec2 vUv; varying vec3 vC; varying float vHead;
+    void main(){
+      vUv = uv; vC = instanceColor; vHead = aHead;
+      mat4 M = modelMatrix*instanceMatrix; float s = length(M[0].xyz); vec3 axis = M[2].xyz/max(length(M[2].xyz),1e-4), c = M[3].xyz;
+      float d = max(-(viewMatrix*vec4(c,1.)).z, .1); s = clamp(s, d*.009, d*.10);           // visible de loin, jamais envahissant de près
+      vec4 mv;
+      if (aHead > .5) { mv = viewMatrix*vec4(c,1.); mv.xy += position.xy*s*1.5; }
+      else { vec3 w = c + axis*(position.z + .5)*s*3.4; vec3 side = normalize(cross(axis, cameraPosition - w)); mv = viewMatrix*vec4(w + side*position.x*s*.85, 1.); }
+      gl_Position = projectionMatrix*mv; }`,
+  fragmentShader: /* glsl */`varying vec2 vUv; varying vec3 vC; varying float vHead;
+    void main(){
+      if (vHead > .5) { float r = length(vUv*2.-1.), f = max(1.-r,0.); gl_FragColor = vec4(vC*(f*f*1.9 + exp(-r*r*16.)*1.6) + vec3(exp(-r*r*60.)*2.4), 1.); return; }
+      float x = abs(vUv.x-.5)*2., y = vUv.y, w = mix(.12, 1., y*y);
+      gl_FragColor = vec4(vC*exp(-x*x*8./(w*w))*y*y*1.6*(1.-x*x)*smoothstep(1.,.9,y), 1.); }`
 });
-const boltMesh = instanced(quadGeo, boltMat, BOLT_N);
+const boltMesh = instanced(laserGeo.clone(), boltMat, BOLT_N);
 const BOLT_COLORS = [new THREE.Color(1, .42, .02), new THREE.Color(1, .04, .55), new THREE.Color(1, .05, .06), new THREE.Color(.1, .7, 1)];
 const bolts = Array.from({ length: BOLT_N }, () => ({ alive: false, p: new V3(), v: new V3(), prev: new V3() }));
 function spawnBolt(origin, velocity, color, size, dmg, life = 4) {
@@ -173,7 +209,7 @@ function drawBolts() {
   let n = 0;
   for (const b of bolts) {
     if (!b.alive) continue;
-    dummy.position.copy(b.p); dummy.quaternion.identity();
+    dummy.position.copy(b.p); dummy.quaternion.setFromUnitVectors(FWD, tmp4.copy(b.v).normalize());
     dummy.scale.setScalar(2.1 * b.size * (1 + .1 * Math.sin(b.t * 30)));
     dummy.updateMatrix();
     boltMesh.setMatrixAt(n, dummy.matrix);
@@ -215,8 +251,8 @@ function beamMaterial(color, intensity) {
       void main(){
         float f = pow(abs(dot(normalize(vN), normalize(vV))), 1.5);
         float n = noise(vec3(atan(vP.y, vP.x + 1e-5)*3., vP.z*38. - uT*22., uT*4.));
-        float rings = smoothstep(.55,1., sin(vP.z*150. - uT*60.));
-        vec3 col = uColor * (.3 + f*1.1 + n*n*1.5 + rings*.55) + vec3(pow(f,4.)*1.4 + pow(n,6.)*1.5);
+        float a = atan(vP.y, vP.x + 1e-5), arcs = pow(1. - abs(noise(vec3(cos(a)*2.4, sin(a)*2.4, vP.z*22. - uT*14.))*2.-1.), 9.);
+        vec3 col = uColor * (.10 + f*f*1.0 + n*n*.9 + arcs*1.3) + (uColor*.3 + .7)*(pow(f,9.)*3.4 + arcs*arcs*.8);
         gl_FragColor = vec4(col*uI, 1.);
       }`
   });
@@ -246,13 +282,13 @@ const tunnelMat = new THREE.ShaderMaterial({
   fragmentShader: /* glsl */`
     uniform float uT, uI; uniform vec3 uA, uB; varying vec3 vP; ${NOISE}
     void main(){
-      vec2 dir = normalize(vP.xy);
-      float z = vP.z*.035 - uT*9.;
-      vec3 q = vec3(dir*7., z*.35);
-      float s = pow(noise(q*2.0), 7.)*6.;
-      float s2 = pow(noise(q*4.5+13.), 10.)*9.;
-      float fade = smoothstep(-300.,-90.,vP.z) * smoothstep(20.,-60.,vP.z);
-      gl_FragColor = vec4((uA*s + uB*s2) * fade * uI, 1.);
+      vec2 dir = normalize(vP.xy); float an = atan(dir.y, dir.x), z = vP.z*.011;
+      float tw = an + z*.55;                                                       // filaments de lumière étirés, légèrement vrillés
+      vec3 a = vec3(cos(tw)*24., sin(tw)*24., z*1.1 - uT*3.4), b = vec3(cos(tw+1.)*61., sin(tw+1.)*61., z*1.7 - uT*6.), c = vec3(cos(an)*3., sin(an)*3., z*2. - uT*1.6);
+      float s1 = pow(noise(a), 9.)*9., s2 = pow(noise(b), 11.)*16., veil = pow(fbmN(c, 4), 3.)*1.6;
+      float fade = smoothstep(-318.,-120.,vP.z) * smoothstep(20.,-46.,vP.z), far = smoothstep(-90.,-300.,vP.z);
+      vec3 col = mix(uA, vec3(.8,.92,1.), .55)*s2 + uA*s1 + mix(uA, uB, noise(c*.7 + 9.))*veil*(.25 + .9*far);
+      gl_FragColor = vec4(col * fade * uI, 1.);
     }`
 });
 const tunnel = new THREE.Mesh(new THREE.CylinderGeometry(22, 22, 340, 64, 1, true).rotateX(Math.PI / 2).translate(0, 0, -150), tunnelMat);

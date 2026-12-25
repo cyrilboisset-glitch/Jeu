@@ -10,8 +10,8 @@ function factionModel(faction, type) {
   const key = faction + type;
   if (!factionCache[key]) {
     const saved = { ...C };
-    if (faction === 'consortium') Object.assign(C, { H1: [.52, .53, .66], H2: [.85, .84, .95], HR: [.3, .32, .46], MG: [3.2, .16, .2], OR: [.4, 2.2, 3.0] });
-    if (faction === 'choir') Object.assign(C, { H1: [.2, .16, .34], H2: [.42, .34, .62], HR: [.05, .28, .3], MG: [1.7, .4, 3.4], OR: [.2, 2.8, 2.0], CY: [.3, 3.0, 2.2] });
+    if (faction === 'consortium') Object.assign(C, { H1: [.33, .35, .39], H2: [.60, .62, .66], HR: [.045, .10, .22], MG: [2.2, .12, .1], OR: [.3, 1.6, 2.3] });
+    if (faction === 'choir') Object.assign(C, { H1: [.06, .045, .12], H2: [.17, .13, .28], HR: [.02, .15, .16], MG: [1.2, .25, 2.4], OR: [.15, 2.0, 1.5], CY: [.2, 2.2, 1.6] });
     factionCache[key] = ENEMY_MODELS[type]();
     Object.assign(C, saved);
   }
@@ -28,11 +28,13 @@ let ally = null;                 // cargo escorté ou station à défendre
 
 function spawnEnemy(type, pos, faction = 'pirates', opts = {}) {
   const t = ENEMY[type], m = factionModel(faction, type);
-  const mat = hullMaterial(faction === 'pirates' ? [.34, .05, .015] : faction === 'choir' ? [.22, .04, .34] : [.04, .17, .34], 1.25, .05);
+  const mat = hullMaterial(faction === 'pirates' ? [.30, .06, .015] : faction === 'choir' ? [.16, .03, .3] : [.03, .13, .28], .9, .03);
   const group = new THREE.Group();
   const glow = new THREE.Mesh(quadGeo, enemyGlow[faction]);
   glow.position.z = -1.15; glow.scale.setScalar(2.1);
-  group.add(new THREE.Mesh(m.hull, mat), new THREE.Mesh(m.neon, enemyNeon), glow);
+  const shell = new THREE.Mesh(m.hull, mat);
+  shadeWith(m.hull, shell);
+  group.add(shell, new THREE.Mesh(m.neon, enemyNeon), glow);
   group.scale.setScalar(t.scale);
   group.position.copy(pos);
   actors.add(group);

@@ -7,7 +7,10 @@ function makeTrail(color) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3).setUsage(THREE.DynamicDrawUsage));
   geo.setIndex(idx);
-  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  geo.setAttribute('aSide', new THREE.BufferAttribute(Float32Array.from({ length: TRAIL_N * 2 }, (_, i) => i % 2 ? 1 : -1), 1));
+  const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: 'attribute float aSide; varying vec3 vC; varying float vS; void main(){ vC = color; vS = aSide; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: 'varying vec3 vC; varying float vS; void main(){ float a = max(1. - vS*vS, 0.); gl_FragColor = vec4(vC*(a*a*.9 + pow(a, 10.)*1.3), 1.); }' }));
   mesh.frustumCulled = false;
   actors.add(mesh);
   return { mesh, geo, color: new THREE.Color(...color), pts: Array.from({ length: TRAIL_N }, () => new V3()), power: 0, width: .06 };
@@ -110,13 +113,13 @@ function updateTrails(dt) {
   camera.getWorldPosition(trailEye);
   rig.trails.forEach((t, i) => {
     const engine = i >= 2;
-    const want = !flying ? 0 : engine ? (boost && player.dodgeT <= 0 ? .38 : player.throttle * .07) : boost ? .7 : hard > .75 ? Math.min(.7, (hard - .75) * .8) : 0;
+    const want = !flying ? 0 : engine ? (boost && player.dodgeT <= 0 ? .38 : player.throttle * .2) : boost ? .7 : hard > .75 ? Math.min(.7, (hard - .75) * .8) : 0;
     t.power = damp(t.power, want, 5, dt);
     for (let k = TRAIL_N - 1; k > 0; k--) t.pts[k].copy(t.pts[k - 1]).add(trailShift);
     trailPoint(i, t.pts[0]);
     t.mesh.visible = t.power > .015;
     if (!t.mesh.visible) return;
-    const pos = t.geo.attributes.position.array, col = t.geo.attributes.color.array, w0 = engine ? .1 : .04;
+    const pos = t.geo.attributes.position.array, col = t.geo.attributes.color.array, w0 = engine ? .17 : .06;
     for (let k = 0; k < TRAIL_N; k++) {
       const p = t.pts[k], q = t.pts[Math.min(TRAIL_N - 1, k + 1)], r = t.pts[Math.max(0, k - 1)];
       trailDir.subVectors(r, q);

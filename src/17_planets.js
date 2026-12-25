@@ -1,138 +1,274 @@
-/* ============================================================ Planètes : surfaces calculées par shader, atmosphère, nuages, anneaux */
+/* ============================================================ Planètes : surfaces et reliefs calculés par shader, nuages avec ombres, atmosphère diffusante, anneaux */
 const PLANET_TYPES = { lava: 0, terra: 1, desert: 2, ice: 3, gas: 4, moon: 5, ocean: 6, bio: 7 };
 const bakeQuadScene = new THREE.Scene(), bakeQuadCam = new THREE.Camera();
 const bakeQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+bakeQuad.frustumCulled = false;
 bakeQuadScene.add(bakeQuad);
+const bakeVert = /* glsl */`varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy,0.,1.); }`;
+/* première passe : couleur (racine carrée, pour garder les sombres), lumière propre, et relief */
 const surfaceBakeMat = new THREE.ShaderMaterial({
+  glslVersion: THREE.GLSL3,
   uniforms: { uType: { value: 0 }, uSeed: { value: 0 } },
-  vertexShader: /* glsl */`varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy,0.,1.); }`,
+  vertexShader: bakeVert,
   fragmentShader: /* glsl */`
+    layout(location = 0) out vec4 oMap; layout(location = 1) out vec4 oH;
     varying vec2 vUv; uniform int uType; uniform float uSeed; ${NOISE}
+    float fbH(vec3 p, int n){ float a = .5, s = 0.; for(int i=0;i<n;i++){ s += a*(i < 4 ? noiseHQ(p) : noise(p)); p = p*2.03 + vec3(1.7,9.2,3.1); a *= .5; } return s; }
+    float rdH(vec3 p, int n){ float a = .5, s = 0., w = 1.; for(int i=0;i<n;i++){ float r = 1. - abs((i < 3 ? noiseHQ(p) : noise(p))*2.-1.); r *= r*w; s += a*r; w = clamp(r*2.2, 0., 1.); p = p*2.07 + vec3(3.7,1.2,7.1); a *= .5; } return s; }
+    // cratères : cuvette, rempart et éjectas clairs
+    vec2 craters(vec3 p, float f, float keep){
+      vec3 q = p*f, id = floor(q); float h = 0., ray = 0.;
+      for (int x=-1;x<=1;x++) for (int y=-1;y<=1;y++) for (int z=-1;z<=1;z++) {
+        vec3 c = id + vec3(x,y,z); float k = hash(c + 3.3);
+        if (k > keep) continue;
+        vec3 o = c + .5 + (vec3(hash(c+1.), hash(c+2.), hash(c+5.)) - .5)*.8; float r = .16 + .34*pow(hash(c+9.), 2.5);
+        float d = length(q - o)/r;
+        h += (d < 1. ? (d*d - 1.)*.85 + .22 : .22*exp(-(d-1.)*5.)) * r * step(d, 2.4);
+        if (k < keep*.16) ray += exp(-max(d-1.,0.)*1.1)*(.4 + .6*noise(normalize(q-o)*9. + c))*step(d, 4.)*.5;
+      }
+      return vec2(h, ray);
+    }
     void main(){
       float lon = vUv.x*6.2831853, lat = (vUv.y-.5)*3.14159265;
-      vec3 p = vec3(cos(lat)*cos(lon), sin(lat), cos(lat)*sin(lon));
-      vec3 s = p + uSeed;
-      vec3 col = vec3(0.); float sp = 0.;
-      float w = fbm(s*2.6);
-      if (uType == 0) {                 // lave
-        float rock = fbm(s*6.+w*2.);
-        col = mix(vec3(.025,.016,.015), vec3(.16,.085,.05), smoothstep(.3,.7,rock));
-        float rivers = pow(1.0-abs(fbm(s*3.2+w*1.6)*2.-1.), 12.);
-        float lakes = smoothstep(.62,.72, fbm(s*2.1+9.));
-        sp = clamp(rivers + lakes, 0., 1.);
-        col = mix(col, vec3(.3,.06,.01), sp);
-      } else if (uType == 1) {          // océans et continents
-        float h = fbm(s*2.2 + w*1.5);
-        float land = smoothstep(.50,.512,h);
-        vec3 ocean = mix(vec3(.003,.018,.075), vec3(.01,.11,.19), smoothstep(.40,.50,h));
-        float veg = fbm(s*7.);
-        vec3 ground = mix(vec3(.022,.095,.03), vec3(.17,.15,.065), smoothstep(.42,.6,veg));
-        ground = mix(ground, vec3(.17,.12,.09), smoothstep(.6,.67,h));
-        ground = mix(ground, vec3(.55,.62,.7), smoothstep(.69,.74,h));
-        col = mix(ocean, ground, land);
-        float polar = smoothstep(.8,.9, abs(p.y) + (veg-.5)*.2);
-        col = mix(col, vec3(.62,.7,.78), polar);
-        sp = smoothstep(.55,.72, fbm(s*13.)) * step(.55, noise(s*95.)) * land * (1.-smoothstep(.56,.65,h)) * (1.-polar);
-      } else if (uType == 2) {          // désert
-        float band = fbm(vec3(p.y*9. + w*3.2, w*2.2, uSeed));
-        col = mix(vec3(.2,.075,.03), vec3(.5,.27,.1), smoothstep(.32,.66,band));
-        col = mix(col, vec3(.42,.16,.12), smoothstep(.55,.7,fbm(s*3.+w*2.)));
-        float canyon = pow(1.0-abs(fbm(s*4.+w*2.4)*2.-1.), 14.);
-        col *= (1. - .7*canyon) * (.75 + .55*fbm(s*18.));
-      } else if (uType == 3) {          // glace
-        col = mix(vec3(.14,.28,.44), vec3(.66,.77,.88), smoothstep(.34,.66, fbm(s*3.+w)));
-        float crack = pow(1.-abs(fbm(s*5.+w*2.)*2.-1.), 18.);
-        col = mix(col, vec3(.015,.17,.36), crack); sp = crack;
-        col *= .82 + .36*fbm(s*22.);
-      } else if (uType == 4) {          // géante gazeuse
-        float y = p.y + (fbm(s*3.5)-.5)*.16 + (fbm(s*9.)-.5)*.04;
-        float b = noise(vec3(y*9., uSeed, 0.))*.6 + noise(vec3(y*27., 2., uSeed))*.4;
-        col = mix(vec3(.09,.035,.12), vec3(.42,.17,.09), smoothstep(.3,.55,b));
-        col = mix(col, vec3(.62,.42,.24), smoothstep(.55,.72,b));
-        col = mix(col, vec3(.05,.17,.24), smoothstep(.62,.8, noise(vec3(y*5.+9., uSeed, 3.))));
-        vec3 e = p - normalize(vec3(.8,-.28,.52)); float storm = 1.-smoothstep(.06,.24, length(e*vec3(1.,2.4,1.)) + (fbm(s*11.)-.5)*.12);
-        col = mix(col, vec3(.65,.14,.09), storm*.85);
-        col *= .8 + .4*fbm(vec3(p.x*4., p.y*40., p.z*4.) + uSeed);
-      } else if (uType == 6) {          // monde-océan : hauts-fonds turquoise et chapelets d'îles
-        float h = fbm(s*3.1 + w*2.2);
-        float shallow = smoothstep(.46,.6,h), isle = smoothstep(.6,.615,h);
-        col = mix(vec3(.002,.022,.07), vec3(.02,.24,.26), shallow);
-        col = mix(col, mix(vec3(.36,.3,.16), vec3(.03,.13,.07), smoothstep(.62,.68,h)), isle);
-        col = mix(col, vec3(.62,.72,.8), smoothstep(.84,.93, abs(p.y)));
-        sp = isle * step(.6, noise(s*90.)) * .8;
-      } else if (uType == 7) {          // jungle fongique
-        float h = fbm(s*2.4 + w*1.8);
-        col = mix(vec3(.02,.008,.05), vec3(.035,.13,.11), smoothstep(.42,.58,h));
-        col = mix(col, vec3(.16,.05,.2), smoothstep(.56,.68, fbm(s*5.+w)));
-        sp = smoothstep(.56,.72, fbm(s*9.+3.)) * step(.5, noise(s*70.));
-      } else {                          // lune
-        float a = fbm(s*3.), c = 1.-abs(noise(s*9.)*2.-1.);
-        col = vec3(mix(.05,.24, a)) * vec3(1.,.95,.98) * (.75 + .5*noise(s*30.)) * (1. - .35*pow(c,6.));
+      vec3 p = vec3(cos(lat)*cos(lon), sin(lat), cos(lat)*sin(lon)), s = p + uSeed;
+      vec3 col = vec3(0.); float sp = 0., h = .5, wet = 0.;
+      vec3 w = vec3(fbmN(s*1.9, 5), fbmN(s*1.9 + 5.2, 5), fbmN(s*1.9 + 11.7, 5)) - .5;
+      float al = abs(p.y);
+      if (uType == 0) {                 // lave : croûte de basalte, fissures incandescentes, mers de magma
+        float b = fbH(s*2.4 + w*1.6, 7), r = rdH(s*3.6 + w*1.4, 6);
+        float lake = smoothstep(.375,.31, b);
+        float c1 = pow(1. - abs(noiseHQ(s*7. + w*5.)*2.-1.), 14.), c2 = pow(1. - abs(noise(s*17. + w*9.)*2.-1.), 16.), c3 = pow(1. - abs(noise(s*41. + w*15.)*2.-1.), 12.);
+        float zone = smoothstep(.40,.60, fbmN(s*1.7 + 20., 4));
+        float veins = max(c1, max(c2*.8, c3*.45)) * (1. - zone*.92);
+        col = mix(vec3(.018,.015,.016), vec3(.085,.062,.052), smoothstep(.35,.62,b));
+        col = mix(col, vec3(.16,.105,.07), smoothstep(.55,.9,r)*.6);
+        col = mix(col, vec3(.13,.115,.05), smoothstep(.62,.72, fbmN(s*6., 5))*.6);            // soufre
+        float crust = smoothstep(.46,.60, fbmN(s*15. + w*8., 4));
+        sp = clamp(veins*.85 + lake*(.10 + .62*(1. - crust))*(.55 + .7*c2 + .5*c3), 0., 1.);
+        col = mix(col, vec3(.05,.012,.004), sp);
+        h = b*.6 + r*.5 - lake*.12 - veins*.1; if (lake > .5) h = .32;
+        wet = lake*.5;
+      } else if (uType == 1 || uType == 6) {          // mondes d'eau : 1 = continents, 6 = océan et archipels
+        bool oc = uType == 6;
+        float c = fbH(s*(oc ? 2.6 : 1.55) + w*(oc ? 2.4 : 1.7), 8);
+        float lvl = oc ? .585 : .505;
+        float e = c - lvl, land = smoothstep(-.002, .004, e);
+        float mt = rdH(s*5.2 + w*2.1, 7), mask = smoothstep(.02,.13,e)*smoothstep(.36,.62, fbmN(s*2.6 + 33., 4));
+        float alt = clamp(e*2.2,0.,1.)*.5 + mt*mask*.95;
+        float wetness = fbmN(s*2.3 + w*1.3 + 60., 6), heat = 1. - al*1.05 - alt*.45 + (fbmN(s*5.,4)-.5)*.22;
+        float shelf = smoothstep(-.10, 0., e);
+        vec3 sea = mix(vec3(.0035,.013,.040), vec3(.006,.045,.085), smoothstep(-.22,-.05,e));
+        sea = mix(sea, oc ? vec3(.02,.23,.22) : vec3(.018,.12,.13), shelf*shelf);
+        vec3 forest = mix(vec3(.018,.045,.014), vec3(.045,.075,.022), fbmN(s*21.,4)), steppe = mix(vec3(.11,.10,.042), vec3(.16,.125,.06), fbmN(s*17.,4));
+        vec3 sand = mix(vec3(.33,.225,.12), vec3(.43,.31,.18), fbmN(s*13. + w*4.,5));
+        float dry = smoothstep(.54,.40, wetness)*smoothstep(.36,.60,heat);
+        vec3 g = mix(steppe, forest, smoothstep(.40,.55, wetness)); g = mix(g, sand, dry);
+        g = mix(g, vec3(.105,.085,.07)*(.7 + .7*fbmN(s*31.,4)), smoothstep(.30,.52,alt));
+        g = mix(g, vec3(.125,.115,.085), smoothstep(.34,.18,heat)*.8);                          // toundra
+        float snow = max(smoothstep(.17,.07,heat), smoothstep(.62,.78, alt + (fbmN(s*19.,4)-.5)*.2));
+        g = mix(g, vec3(.70,.75,.80), snow);
+        float ice = smoothstep(.845,.875, al + (fbmN(s*7.,5)-.5)*.16);
+        sea = mix(sea, vec3(.52,.62,.70)*(.8 + .35*fbmN(s*30.,4)), ice);
+        g = mix(g, vec3(.32,.25,.15), smoothstep(.010,.002,e)*(1.-snow));                        // plages
+        col = mix(sea, g, land);
+        // villes : semis serré autour de foyers, le long des côtes, reliés par des routes
+        float hub = smoothstep(.55,.74, fbmN(s*7.5 + 70., 4)) + smoothstep(.05,.008,e)*smoothstep(.44,.6, fbmN(s*5. + 90., 3))*.8;
+        float dots = pow(noise(s*150.), 5.)*2.4 + pow(noise(s*340. + 9.), 6.)*2.6, road = pow(1. - abs(noise(s*24. + w*3.)*2.-1.), 26.)*.4 + pow(1. - abs(noise(s*55.)*2.-1.), 20.)*.25;
+        sp = clamp(hub*(dots + road), 0., 1.) * land * (1.-snow) * (1.-smoothstep(.34,.5,alt)) * (oc ? 1.2 : 1.);
+        h = land > .5 ? .45 + alt*.5 + fbmN(s*26.,4)*.03 : .45; wet = (1.-land)*(1.-ice);
+      } else if (uType == 2) {          // désert : mesas stratifiées, canyons, mers de dunes, cratères usés
+        float b = fbH(s*2.1 + w*1.5, 8), r = rdH(s*3.1 + w*2., 6);
+        float canyon = pow(1. - abs(noiseHQ(s*2.7 + w*3.2)*2.-1.), 9.)*smoothstep(.40,.56,b) + pow(1. - abs(noise(s*8. + w*5.)*2.-1.), 10.)*.45*smoothstep(.45,.6,b);
+        float mesa = smoothstep(.46,.50,b)*.35 + smoothstep(.55,.58,b)*.3 + smoothstep(.62,.65,b)*.25;
+        float dunes = sin((fbmN(s*4.,4)*5. + p.x*30. + p.y*70. + w.x*26.))*.5 + .5, sandSea = smoothstep(.50,.40, fbmN(s*2.6 + 15., 5));
+        vec2 cr = craters(s, 5., .28);
+        float strata = noise(vec3(b*42., 1., uSeed));
+        col = mix(vec3(.20,.082,.038), vec3(.42,.215,.10), smoothstep(.34,.66, fbmN(s*3.3 + w*2., 6)));
+        col = mix(col, vec3(.50,.32,.17), sandSea*.8); col = mix(col, vec3(.27,.105,.055), mesa*.55);
+        col *= .84 + .3*strata*mesa + .08*dunes*sandSea; col = mix(col, vec3(.10,.042,.026), clamp(canyon,0.,1.)*.8);
+        col = mix(col, vec3(.60,.48,.36), smoothstep(.90,.96, al + (fbmN(s*8.,4)-.5)*.12)*.8); col += cr.y*vec3(.09,.06,.04);
+        h = b*.35 + mesa*.42 + r*.12 - canyon*.35 + dunes*sandSea*.022 + cr.x*.5;
+      } else if (uType == 3) {          // glace : banquise fracturée, veines bleues, névés
+        float b = fbH(s*2.5 + w*1.2, 7), r = rdH(s*4. + w*1.1, 6);
+        float c1 = pow(1. - abs(noiseHQ(s*2.9 + w*1.9)*2.-1.), 26.), c2 = pow(1. - abs(noise(s*6.3 + w*2.6)*2.-1.), 26.), c3 = pow(1. - abs(noise(s*15. + w*4.)*2.-1.), 18.);
+        float crack = clamp(c1 + c2*.8 + c3*.5, 0., 1.), snow = smoothstep(.38,.60, fbmN(s*3.4 + w*2.2 + 8., 6));
+        vec2 cr = craters(s, 4., .2);
+        col = mix(vec3(.10,.20,.29), vec3(.42,.50,.56), snow); col = mix(col, vec3(.23,.29,.30), smoothstep(.5,.75, fbmN(s*9. + 40.,5))*.5);
+        col = mix(col, vec3(.02,.115,.20), crack*.85); col = mix(col, vec3(.17,.105,.075), c1*.45);
+        col *= .86 + .25*fbmN(s*24.,4); col += cr.y*.10;
+        sp = clamp(c1 + c2*.6, 0., 1.);
+        h = b*.35 + r*.28 + snow*.06 - crack*.22 + cr.x*.45; wet = .35*(1.-snow);
+      } else if (uType == 4) {          // géante gazeuse : jets contraires, tourbillons et festons
+        float y = p.y; vec3 q = p;
+        for (int i=0;i<4;i++) { float f = 3.2*pow(1.8, float(i)); vec3 c = q*vec3(f,f*2.6,f) + uSeed + float(i)*7.; float sh = sin(q.y*21.)*.5;
+          q += (vec3(noise(c), noise(c + 17.), noise(c + 31.)) - .5)*vec3(.34,.085,.34)*pow(.62, float(i))*(1. + sh); }
+        float yy = q.y + (fbmN(vec3(q.x*2.,q.y*3.,q.z*2.) + uSeed, 5) - .5)*.035;
+        float b1 = noise(vec3(yy*7.5, uSeed, 0.)), b2 = noise(vec3(yy*19., 2., uSeed)), b3 = noise(vec3(yy*52., 5., uSeed));
+        float b = b1*.52 + b2*.32 + b3*.16, str = fbmN(vec3(q.x*3., q.y*46., q.z*3.) + uSeed, 6);
+        col = mix(vec3(.105,.055,.06), vec3(.34,.155,.085), smoothstep(.26,.44,b)); col = mix(col, vec3(.56,.36,.22), smoothstep(.42,.58,b)); col = mix(col, vec3(.70,.585,.44), smoothstep(.60,.76,b));
+        col = mix(col, vec3(.10,.17,.21), smoothstep(.60,.74, noise(vec3(yy*4.6 + 9., uSeed, 3.)))*.6);
+        col *= .72 + .56*str;
+        for (int i=0;i<5;i++) { float fi = float(i); float la = i == 0 ? -.30 : (hash(vec3(fi,2.,uSeed))-.5)*1.25, lo = hash(vec3(fi,7.,uSeed))*6.2832 + (i == 0 ? 0. : 2.);
+          vec3 c = vec3(cos(la)*cos(lo), sin(la), cos(la)*sin(lo)); vec3 dd = p - c; dd.y *= 1.9; float R = i == 0 ? .20 : .05 + .05*hash(vec3(fi,4.,1.)); float d = length(dd)/R;
+          if (d < 1.6) { float an = atan(dd.y, dot(dd, normalize(cross(c, vec3(0.,1.,0.))))) + (1.6 - d)*5.; float swirl = fbmN(vec3(cos(an)*d*2.2, sin(an)*d*2.2, fi*9.) , 5);
+            vec3 sc = i == 0 ? mix(vec3(.42,.11,.055), vec3(.66,.33,.19), swirl) : mix(vec3(.62,.52,.42), vec3(.38,.24,.18), swirl);
+            col = mix(col, sc*(.75 + .5*swirl), smoothstep(1.25,.8,d)); col *= 1. - .35*smoothstep(.22,0.,abs(d-1.12)); } }
+        col = mix(col, col*vec3(.55,.62,.74), smoothstep(.72,1.,al)); h = .5 + (str-.5)*.12 + (b-.5)*.1;
+      } else if (uType == 7) {          // jungle fongique : marais, forêts sombres, nervures phosphorescentes
+        float c = fbH(s*2.1 + w*1.9, 8), r = rdH(s*4.4 + w*1.6, 6), sw = smoothstep(.50,.46,c);
+        col = mix(vec3(.014,.035,.030), vec3(.045,.085,.055), fbmN(s*8.,5)); col = mix(col, vec3(.115,.052,.125), smoothstep(.52,.66, fbmN(s*4. + w*2. + 12.,6)));
+        col = mix(col, vec3(.10,.085,.07), smoothstep(.55,.85,r)*.6); col = mix(col, vec3(.008,.022,.032), sw);
+        float v1 = pow(1. - abs(noise(s*9. + w*6.)*2.-1.), 18.), v2 = pow(1. - abs(noise(s*23. + w*9.)*2.-1.), 14.), spot = pow(noise(s*85.), 6.)*2.2 + pow(noise(s*190.), 7.)*2.4;
+        sp = clamp((v1*.8 + v2*.5 + spot)*smoothstep(.42,.62, fbmN(s*3.6 + 3.,5))*(1.-sw*.7), 0., 1.);
+        h = .4 + max(c - .48, 0.)*.7 + r*.22*(1.-sw) + spot*.02; wet = sw*.9;
+      } else {                          // lune : mers sombres, hautes terres criblées
+        float b = fbH(s*1.8 + w*.8, 7), mare = smoothstep(.50,.40, b);
+        vec2 c1 = craters(s, 2.6, .34), c2 = craters(s + 3., 6.5, .42), c3 = craters(s + 7., 16., .46);
+        col = mix(vec3(.20,.19,.18), vec3(.075,.074,.078), mare)*(.78 + .45*fbmN(s*14.,5)); col += (c1.y*.6 + c2.y*.5)*vec3(.15,.145,.14)*(1.-mare*.4);
+        h = b*.35 + c1.x*.75 + c2.x*.4*(1.-mare*.5) + c3.x*.2*(1.-mare*.6) + fbmN(s*22.,4)*.03;
       }
-      gl_FragColor = vec4(col, sp);
+      oMap = vec4(sqrt(clamp(col, 0., 1.)), sp); oH = vec4(h, wet, 0., 1.);
     }`
 });
+/* seconde passe : pentes du relief, eau, altitude */
+const normalBakeMat = new THREE.ShaderMaterial({
+  uniforms: { tH: { value: null }, uPx: { value: new THREE.Vector2() }, uK: { value: 1 } },
+  vertexShader: bakeVert,
+  fragmentShader: /* glsl */`
+    varying vec2 vUv; uniform sampler2D tH; uniform vec2 uPx; uniform float uK;
+    float H(vec2 o){ return texture2D(tH, vec2(vUv.x + o.x, clamp(vUv.y + o.y, 0., 1.))).r; }
+    void main(){
+      vec4 c = texture2D(tH, vUv); float cl = max(cos((vUv.y-.5)*3.14159265), .06);
+      float sx = (H(vec2(uPx.x,0.)) - H(vec2(-uPx.x,0.))) / (2.*uPx.x*6.2831853*cl), sy = (H(vec2(0.,uPx.y)) - H(vec2(0.,-uPx.y))) / (2.*uPx.y*3.14159265);
+      vec2 g = vec2(sx, sy)*uK; g /= sqrt(1. + dot(g,g)*.6);                 // pentes adoucies pour les plus fortes
+      gl_FragColor = vec4(clamp(g*.5 + .5, 0., 1.), c.g, clamp(c.r, 0., 1.));
+    }`
+});
+/* nuages : dépressions enroulées, fronts, moutonnement */
 const cloudBakeMat = new THREE.ShaderMaterial({
-  vertexShader: surfaceBakeMat.vertexShader,
+  vertexShader: bakeVert,
   fragmentShader: /* glsl */`
     varying vec2 vUv; ${NOISE}
     void main(){
       float lon = vUv.x*6.2831853, lat = (vUv.y-.5)*3.14159265;
-      vec3 p = vec3(cos(lat)*cos(lon), sin(lat)*1.8, cos(lat)*sin(lon));
-      float w = fbm(p*2.2+4.);
-      float c = smoothstep(.5,.78, fbm(p*3.2 + w*2.6 + 31.));
-      gl_FragColor = vec4(vec3(c), 1.);
+      vec3 p = vec3(cos(lat)*cos(lon), sin(lat), cos(lat)*sin(lon));
+      for (int i=0;i<7;i++) {                                                // cyclones
+        float f = float(i), la = (hash(vec3(f,1.,3.)) > .5 ? 1. : -1.)*(.30 + .5*hash(vec3(f,5.,3.))), lo = hash(vec3(f,8.,1.))*6.2832;
+        vec3 c = vec3(cos(la)*cos(lo), sin(la), cos(la)*sin(lo)); float R = .16 + .22*hash(vec3(f,2.,9.)), d = length(p - c)/R;
+        if (d < 1.) { float a = (1.-d)*(1.-d)*4.6*sign(la), ca = cos(a), sa = sin(a); p = p*ca + cross(c, p)*sa + c*dot(c,p)*(1.-ca); }
+      }
+      vec3 q = p*vec3(1.,1.9,1.); vec3 w = vec3(fbmN(q*2.1 + 4., 5), fbmN(q*2.1 + 9., 5), fbmN(q*2.1 + 14., 5)) - .5;
+      float big = fbmN(q*1.7 + w*1.8 + 31., 6), mid = fbm(q*5. + w*3.4 + 7.), fine = fbm(q*17. + w*6.);
+      float itcz = exp(-p.y*p.y*60.)*.10, belt = .06*sin(abs(p.y)*9. - .6);
+      float c = smoothstep(.47,.70, big*.62 + mid*.34 + itcz + belt + (fine-.5)*.20);
+      float wisp = smoothstep(.50,.80, mid*.55 + fine*.45)*.42;
+      gl_FragColor = vec4(clamp(c*(.72 + .5*fine) + wisp*(1.-c), 0., 1.), 0., 0., 1.);
     }`
 });
-function bakeTexture(material, width) {
-  const rt = new THREE.WebGLRenderTarget(width, width / 2, { depthBuffer: false, type: THREE.HalfFloatType });
-  rt.texture.wrapS = THREE.RepeatWrapping;
-  bakeQuad.material = material;
-  renderer.setRenderTarget(rt);
-  renderer.render(bakeQuadScene, bakeQuadCam);
-  renderer.setRenderTarget(null);
+function bakeTarget(w, h, opts = {}) {
+  const rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 4, ...opts });
+  for (const t of rt.textures) t.wrapS = THREE.RepeatWrapping;
   return rt;
 }
+function bakePass(material, rt) {
+  bakeQuad.material = material;
+  const before = renderer.getRenderTarget();
+  renderer.setRenderTarget(rt);
+  renderer.render(bakeQuadScene, bakeQuadCam);
+  renderer.setRenderTarget(before);
+}
+const RELIEF = { lava: .035, terra: .075, desert: .05, ice: .032, gas: .014, moon: .10, ocean: .07, bio: .05 };
+function bakeSurface(def, width) {
+  const a = bakeTarget(width, width / 2, { count: 2, generateMipmaps: true });
+  const hTex = a.textures[1];
+  hTex.type = THREE.HalfFloatType; hTex.generateMipmaps = false; hTex.minFilter = THREE.LinearFilter;
+  surfaceBakeMat.uniforms.uType.value = PLANET_TYPES[def.type];
+  surfaceBakeMat.uniforms.uSeed.value = def.seed;
+  bakePass(surfaceBakeMat, a);
+  const n = bakeTarget(width, width / 2);
+  normalBakeMat.uniforms.tH.value = hTex;
+  normalBakeMat.uniforms.uPx.value.set(1 / width, 2 / width);
+  normalBakeMat.uniforms.uK.value = RELIEF[def.type] * 6;
+  bakePass(normalBakeMat, n);
+  return { map: a.textures[0], nrm: n.texture, dispose() { a.dispose(); n.dispose(); } };
+}
 
+const RING_IN = 1.4, RING_OUT = 2.3;
+const RING_GLSL = /* glsl */`
+  float ringDensity(float r){                              // bandes, sillons et grande division
+    float t = (r - ${RING_IN.toFixed(2)})/${(RING_OUT - RING_IN).toFixed(2)}; if (t < 0. || t > 1.) return 0.;
+    float b = noise(vec3(r*19.,1.,0.))*.45 + noise(vec3(r*61.,3.,0.))*.3 + noise(vec3(r*190.,7.,0.))*.25;
+    float d = smoothstep(.22,.72,b)*smoothstep(0.,.05,t)*smoothstep(1.,.93,t);
+    d *= 1. - .92*smoothstep(.030,.018, abs(t-.62)); d *= mix(.45, 1., smoothstep(.12,.30,t));
+    return clamp(d, 0., 1.);
+  }`;
 const worldVert = /* glsl */`
   varying vec3 vN, vW, vObj; varying vec2 vUv;
   void main(){ vUv = uv; vObj = position; vN = normalize(mat3(modelMatrix)*normal); vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz;
     gl_Position = projectionMatrix*viewMatrix*w; }`;
-function planetMaterial(type, sunDir, atmoColor, cloud) {
+function planetMaterial(def, sunDir) {
   return new THREE.ShaderMaterial({
-    uniforms: { uMap: { value: null }, uCloud: { value: null }, uCloudAmt: { value: cloud }, uSun: { value: sunDir },
-                uRot: { value: 0 }, uTime: { value: 0 }, uType: { value: PLANET_TYPES[type] }, uAtmo: { value: new THREE.Color(atmoColor) } },
+    uniforms: { uMap: { value: null }, uNrm: { value: null }, uCloud: { value: null }, uCloudAmt: { value: def.clouds || 0 }, uSun: { value: sunDir }, uSunCol: { value: new THREE.Color(1, .9, .78) },
+                uRot: { value: 0 }, uTime: { value: 0 }, uType: { value: PLANET_TYPES[def.type] }, uAtmo: { value: new THREE.Color(def.atmo) }, uAir: { value: def.atmo === '#000000' ? 0 : 1 },
+                uRingN: { value: new V3() }, uCenter: { value: def.pos }, uR: { value: def.R } },
     vertexShader: worldVert,
     fragmentShader: /* glsl */`
-      uniform sampler2D uMap, uCloud; uniform vec3 uSun, uAtmo; uniform float uRot, uTime, uCloudAmt; uniform int uType;
-      varying vec3 vN, vW, vObj; varying vec2 vUv; ${NOISE}
+      uniform sampler2D uMap, uNrm, uCloud; uniform vec3 uSun, uSunCol, uAtmo, uRingN, uCenter; uniform float uRot, uTime, uCloudAmt, uAir, uR; uniform int uType;
+      varying vec3 vN, vW, vObj; varying vec2 vUv; ${NOISE} ${RING_GLSL}
       void main(){
-        vec4 t = texture2D(uMap, vec2(vUv.x + uRot, vUv.y));
-        vec3 n = normalize(vN), v = normalize(cameraPosition - vW);
-        float nl = dot(n, uSun);
-        float day = smoothstep(-.1,.55,nl);
+        vec2 uv = vec2(vUv.x + uRot, vUv.y);
+        vec4 t = texture2D(uMap, uv), r = texture2D(uNrm, uv);
+        vec3 N = normalize(vN), v = normalize(cameraPosition - vW), T = normalize(vec3(vObj.z, 0., -vObj.x) + vec3(1e-5,0.,0.)), B = normalize(vec3(0.,1.,0.) - N*N.y + vec3(0.,0.,1e-5));
         float a = uRot*6.2831853, ca = cos(a), sa = sin(a);
         vec3 q = vec3(vObj.x*ca - vObj.z*sa, vObj.y, vObj.x*sa + vObj.z*ca);
-        float det = noise(q*70.)*.6 + noise(q*260.)*.4;                  // grain visible de près
-        vec3 base = t.rgb * (uType == 4 ? .9 + .2*det : .66 + .68*det);
-        vec3 col = base * (day*1.3 + .006);
-        if (uType == 0) col += vec3(1.,.26,.03) * t.a * (1.7 + .5*sin(uTime*1.7 + q.x*40.));
-        if (uType == 1) {
-          float water = step(t.r*1.8, t.b) * (1. - step(.3, t.g));
-          col += vec3(1.,.82,.55) * pow(max(dot(reflect(-uSun,n), v), 0.), 60.) * water * day * 1.6;
-          col += vec3(1.,.6,.2) * t.a * 2.4 * (1. - smoothstep(-.2,.12,nl));       // villes, côté nuit
+        float px = length(fwidth(q)), water = uType == 0 ? 0. : r.b;
+        vec2 g = (r.rg*2. - 1.)*(1. - water);
+        vec3 base = t.rgb*t.rgb;
+        if (uType != 4) {                                                   // grain et pentes supplémentaires quand on s'approche
+          for (int k=0;k<3;k++) { float f = k == 0 ? 90. : k == 1 ? 310. : 1000.; float on = 1. - smoothstep(.15,.6,px*f); if (on <= 0.) break;
+            vec3 c = q*f; float n0 = noise(c); g += vec2(noise(c + T*.7) - n0, noise(c + B*.7) - n0)*on*(1.-water)*(k == 0 ? .8 : .6); base *= mix(1., .72 + .56*n0, on*(1.-water)*.7); }
         }
-        if (uType == 3) col += vec3(.03,.5,.8) * t.a * .35 * (1.-day);
-        if (uType == 6) col += vec3(.1,1.2,1.1) * t.a * 1.4 * (1. - smoothstep(-.2,.12,nl)) + vec3(.8,.95,1.) * pow(max(dot(reflect(-uSun,n), v), 0.), 40.) * step(t.r*1.8, t.b) * day * 1.2;
-        if (uType == 7) col += mix(vec3(.3,1.3,1.1), vec3(1.4,.3,1.6), noise(q*9.)) * t.a * (1.7 - 1.4*day) * (.8 + .2*sin(uTime + q.x*30.));
+        vec3 n = normalize(N - (T*g.x + B*g.y)*1.05);
+        float nl0 = dot(N, uSun), nl = dot(n, uSun);
+        float lit = max(nl, 0.) * smoothstep(-.12*uAir - .004, .10*uAir + .03, nl0);
+        // le soleil rasant traverse plus d'air : il rougit
+        vec3 sunT = uSunCol * mix(vec3(1.), exp(-vec3(.10,.26,.62)*(.18/(max(nl0,0.) + .11))), uAir);
+        float shade = 1., cov = 0., cTop = 0.;
         if (uCloudAmt > 0.) {
-          float c = texture2D(uCloud, vec2(vUv.x + uRot*1.6 + .31, vUv.y)).r;
-          col = mix(col, vec3(.74,.78,.9) * (day*1.15 + .012), c*uCloudAmt);
+          vec2 cu = vec2(vUv.x + uRot*1.5 + .31, vUv.y), sd = vec2(dot(uSun,T), dot(uSun,B))/max(nl0, .22);
+          float cl = max(length(vObj.xz), .15); sd.x /= cl*6.2831853; sd.y /= 3.14159265;
+          cov = texture2D(uCloud, cu).r; shade = 1. - .72*uCloudAmt*smoothstep(.12,.8, texture2D(uCloud, cu + sd*.012).r)*smoothstep(0.,.2,nl0);
+          float ahead = texture2D(uCloud, cu + sd*.0045).r; cTop = clamp(1. + (cov - ahead)*2.2, .35, 1.5);
+          if (px < .012) { float dn = noise(q*150.)*.5 + noise(q*420.)*.5; cov = clamp(cov + (dn-.5)*.5*(1.-smoothstep(.002,.012,px))*smoothstep(.05,.5,cov), 0., 1.); }
+          cov *= uCloudAmt;
         }
-        float fres = pow(clamp(1. - dot(n,v), 0., 1.), 3.);
-        col += uAtmo * fres * (.04 + 1.15*smoothstep(-.35,.6,nl));
-        col += vec3(1.,.25,.5) * fres * smoothstep(.35,0.,abs(nl+.02)) * .7;       // liseré crépusculaire
-        gl_FragColor = vec4(col, 1.);
+        if (dot(uRingN,uRingN) > .5) { vec3 P = vW - uCenter; float dn = dot(uSun, uRingN), k = -dot(P, uRingN)/(abs(dn) < 1e-3 ? 1e-3 : dn); if (k > 0.) shade *= 1. - .82*ringDensity(length(P + uSun*k)/uR); }
+        vec3 amb = mix(vec3(.0035,.004,.006), uAtmo*.05 + .004, uAir*smoothstep(-.25,.4,nl0));
+        vec3 col = base*(sunT*lit*shade*2.55 + amb*2.2);
+        if (water > .02) {                                                  // reflet du soleil : large nappe et éclat resserré
+          vec3 hv = normalize(uSun + v); float nh = max(dot(N,hv),0.), fr = .03 + .97*pow(1. - max(dot(N,v),0.), 5.);
+          col += sunT * (pow(nh, 340.)*2.0 + pow(nh, 42.)*.085) * water * shade * smoothstep(0.,.12,nl0) * (.6 + fr);
+          col += uAtmo*fr*.10*water*smoothstep(-.1,.4,nl0);
+        }
+        float night = 1. - smoothstep(-.16,.10,nl0);
+        if (uType == 0) { float pulse = .8 + .35*noise(q*14. + uTime*.35); col += mix(vec3(1.4,.13,.012), vec3(2.9,.80,.10), t.a*t.a)*t.a*t.a*pulse*1.25; }
+        else if (uType == 1) col += vec3(1.,.62,.27)*t.a*t.a*night*2.6;
+        else if (uType == 6) col += vec3(.35,1.,.95)*t.a*t.a*night*2.4;
+        else if (uType == 3) col += vec3(.02,.20,.34)*t.a*.22*night;
+        else if (uType == 7) col += mix(vec3(.10,1.,.78), vec3(1.,.18,1.3), smoothstep(.3,.7,noise(q*5.)))*t.a*t.a*(.25 + 1.5*night)*(.85 + .25*sin(uTime*.8 + q.x*30.));
+        if (uCloudAmt > 0.) {
+          vec3 cc = vec3(.86,.88,.92)*(sunT*max(nl0,0.)*smoothstep(-.1,.15,nl0)*cTop*1.7 + amb*3.);
+          col = mix(col, cc, smoothstep(.02,.95,cov)*.96);
+        }
+        if (uAir > 0.) {                                                    // voile d'air : d'autant plus épais que l'on regarde de biais
+          float mu = max(dot(N,v), 0.), path = 1./(mu + .13*exp(-mu*4.) + .04), tau = .045*path;
+          vec3 ext = exp(-tau*(uAtmo*1.7 + .25));
+          float day = smoothstep(-.20,.30,nl0), low = smoothstep(.30,-.08,nl0)*smoothstep(-.26,-.02,nl0);
+          vec3 sc = mix(uAtmo*1.05 + .05, vec3(1.,.36,.12), low*.75);
+          float ph = .75*(1. + pow(dot(v,-uSun),2.)) + .35*pow(max(dot(-v,uSun),0.), 6.);
+          col = col*ext + sc*(1.-exp(-tau*1.35))*day*ph*.95*(uType == 0 ? .5 : 1.);
+        }
+        gl_FragColor = vec4(max(col, 0.), 1.);
       }`
   });
 }
@@ -145,39 +281,48 @@ function atmosphereMaterial(color, sunDir, center, R) {
       uniform vec3 uSun, uCenter, uColor; uniform float uR; varying vec3 vW;
       void main(){
         vec3 rd = normalize(vW - cameraPosition), oc = uCenter - cameraPosition;
-        vec3 closest = cameraPosition + rd*max(dot(oc,rd), 0.);
-        float h = (length(closest - uCenter) - uR) / (uR*.19);     // 0 au limbe, 1 au bord du halo
-        if (h < 0.) discard;
-        float glow = exp(-h*5.0) * (1.0 - smoothstep(.7,1.,h));
-        float lit = dot(normalize(closest-uCenter), uSun);
-        vec3 col = mix(uColor*.35, uColor*1.4, smoothstep(-.3,.7,lit));
-        col = mix(col, vec3(1.0,.2,.55), smoothstep(.42,0.,abs(lit+.05)));
-        gl_FragColor = vec4(col * glow * (.07 + 1.2*smoothstep(-.45,.8,lit)), 1.);
+        float tc = dot(oc, rd); vec3 closest = cameraPosition + rd*max(tc, 0.);
+        float h = (length(closest - uCenter) - uR) / uR;                    // altitude du point le plus bas du rayon
+        if (h < -.004) discard;
+        h = max(h, 0.);
+        float lit = dot(normalize(closest - uCenter), uSun), fwd = max(dot(rd, uSun), 0.);
+        float dense = exp(-h/.012), thin = exp(-h/.034)*.36, haze = exp(-h/.075)*.05;
+        float day = smoothstep(-.30,.22,lit);
+        vec3 blue = uColor*1.25 + .03, low = mix(vec3(1.,.30,.07), vec3(1.,.62,.30), clamp(h/.03,0.,1.));
+        float dusk = smoothstep(.34,-.02,lit)*smoothstep(-.34,-.05,lit);
+        vec3 c = mix(blue, low, dusk*.85*exp(-h/.03));
+        float mie = .30*pow(fwd, 12.) + .9*pow(fwd, 90.);
+        vec3 col = c*(dense*.85 + thin + haze)*day*(.75 + .5*fwd*fwd) + low*(dense + thin)*mie*smoothstep(-.5,.1,lit)*1.4;
+        gl_FragColor = vec4(col*(1. - smoothstep(.15,.215,h)), 1.);
       }`
   });
 }
 const planetRingMat = new THREE.ShaderMaterial({
-  side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  vertexShader: /* glsl */`varying float vR; void main(){ vR = length(position.xy); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  side: THREE.DoubleSide, transparent: true, depthWrite: false,
+  uniforms: { uSun: { value: new V3() }, uCenter: { value: new V3() }, uR: { value: 1 } },
+  vertexShader: /* glsl */`varying float vR; varying vec3 vW; void main(){ vR = length(position.xy); vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
   fragmentShader: /* glsl */`
-    varying float vR; ${NOISE}
+    uniform vec3 uSun, uCenter; uniform float uR; varying float vR; varying vec3 vW; ${NOISE} ${RING_GLSL}
     void main(){
-      float t = (vR-1.4)/(2.3-1.4);
-      float bands = noise(vec3(vR*34.,0,0))*.55 + noise(vec3(vR*130.,3,0))*.3 + noise(vec3(vR*520.,7,0))*.15;
-      float a = smoothstep(0.,.08,t)*smoothstep(1.,.7,t)*smoothstep(.3,.8,bands);
-      gl_FragColor = vec4(mix(vec3(.1,.5,.7), vec3(.8,.3,.45), t) * a * .5, 1.);
+      float px = fwidth(vR), d = ringDensity(vR); vec3 P = vW - uCenter;
+      float grain = mix(noise(vec3(vR*900.,2.,1.)), .5, smoothstep(.0006,.003,px)); d *= .75 + .5*grain;
+      float k = dot(P, uSun), off = length(P - uSun*k); float sh = k < 0. ? smoothstep(.955, 1.03, off/uR) : 1.;         // ombre de la planète
+      vec3 v = normalize(cameraPosition - vW); float back = pow(max(dot(-v, uSun), 0.), 5.);
+      vec3 c = mix(vec3(.40,.33,.27), vec3(.68,.60,.52), noise(vec3(vR*11.,4.,4.))); c = mix(c, vec3(.42,.50,.56), smoothstep(1.95,2.25,vR)*.6);
+      gl_FragColor = vec4(c*(sh*(1.05 + 1.6*back) + .012), d*.92);
     }`
 });
-const planetGeo = new THREE.SphereGeometry(1, 96, 64);
-const atmoGeo = new THREE.SphereGeometry(1.22, 64, 48);
-const ringGeo = new THREE.RingGeometry(1.4, 2.3, 160, 1);
+const planetGeo = new THREE.SphereGeometry(1, 128, 80);
+const atmoGeo = new THREE.SphereGeometry(1.23, 72, 48);
+const ringGeo = new THREE.RingGeometry(RING_IN, RING_OUT, 180, 1);
 
 /* def : { type, pos, R, seed, atmo, clouds, ring } */
 function makePlanet(def) {
   const group = new THREE.Group();
   group.position.copy(def.pos);
   const sunDir = sunOf(def.pos).pos.clone().sub(def.pos).normalize();
-  const mat = planetMaterial(def.type, sunDir, def.atmo, def.clouds || 0);
+  const mat = planetMaterial(def, sunDir);
+  mat.uniforms.uSunCol.value.setHex(sunOf(def.pos).light);
   const mesh = new THREE.Mesh(planetGeo, mat);
   mesh.scale.setScalar(def.R);
   group.add(mesh);
@@ -191,20 +336,32 @@ function makePlanet(def) {
     ring.scale.setScalar(def.R);
     ring.rotation.set(-1.38, .2, 0);
     group.add(ring);
+    group.updateMatrixWorld(true);
+    mat.uniforms.uRingN.value.set(0, 0, 1).transformDirection(ring.matrixWorld);
+    planetRingMat.uniforms.uSun.value = sunDir; planetRingMat.uniforms.uCenter.value = def.pos; planetRingMat.uniforms.uR.value = def.R;
   }
   scene.add(group);
-  return { group, mesh, mat, def, sunDir, rt: null };
+  return { group, mesh, mat, def, sunDir, base: null };
 }
-let cloudRT = null;
+let cloudRT = null, fineMap = null;
+const showSurface = (p, s) => { p.mat.uniforms.uMap.value = s.map; p.mat.uniforms.uNrm.value = s.nrm; };
 function bakePlanets(list) {
-  cloudRT?.dispose();
-  cloudRT = bakeTexture(cloudBakeMat, Math.min(1024, Q.planet));
+  cloudRT?.dispose(); fineMap?.surface.dispose(); fineMap = null;
+  cloudRT = bakeTarget(Q.hero, Q.hero / 2, { format: THREE.RedFormat });
+  bakePass(cloudBakeMat, cloudRT);
   for (const p of list) {
-    p.rt?.dispose();
-    surfaceBakeMat.uniforms.uType.value = PLANET_TYPES[p.def.type];
-    surfaceBakeMat.uniforms.uSeed.value = p.def.seed;
-    p.rt = bakeTexture(surfaceBakeMat, p.def.R < 300 ? Math.min(512, Q.planet) : Q.planet);
-    p.mat.uniforms.uMap.value = p.rt.texture;
+    p.base?.dispose();
+    p.base = bakeSurface(p.def, p.def.R < 300 ? Math.min(512, Q.planet) : Q.planet);
+    showSurface(p, p.base);
     p.mat.uniforms.uCloud.value = cloudRT.texture;
   }
+}
+/* la planète la plus proche reçoit une carte beaucoup plus fine, calculée une seule fois à l'approche */
+function updateHero(list, eye) {
+  let best = null, bd = 9;
+  for (const p of list) { const d = p.def.pos.distanceTo(eye) / p.def.R; if (d < bd) { bd = d; best = p; } }
+  if (!best || fineMap?.planet === best || Q.hero <= Q.planet) return;
+  if (fineMap) { showSurface(fineMap.planet, fineMap.planet.base); fineMap.surface.dispose(); }
+  fineMap = { planet: best, surface: bakeSurface(best.def, Q.hero) };
+  showSurface(best, fineMap.surface);
 }

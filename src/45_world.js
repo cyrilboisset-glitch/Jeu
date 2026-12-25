@@ -36,7 +36,7 @@ function rockGeometry(detail, seed) {
 function veinMaterial(color) {
   const m = new THREE.MeshStandardMaterial({ color: 0x3a2d28, roughness: .85, metalness: .25, flatShading: true });
   m.onBeforeCompile = sh => {
-    sh.uniforms.uVein = { value: new THREE.Color(...color) };
+    sh.uniforms.uVein = { value: new THREE.Color(...color) }; sh.uniforms.tNoise = noiseTex;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObj;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uVein; varying vec3 vObj; ${NOISE}`)
@@ -203,6 +203,7 @@ function updateTraffic(dt) {
 /* ---------- Animation du décor ---------- */
 function updateWorld(dt, time, center) {
   sunMat.uniforms.uT.value = time;
+  updateHero(planetObjs, camera.position);
   for (const p of planetObjs) { p.mat.uniforms.uTime.value = time; p.mat.uniforms.uRot.value = (time * (p.def.type === 'gas' ? .0016 : .0007)) % 1; }
   for (const s of stationObjs) { if (s.model.spinAxis === 'x') s.model.spin.rotation.x = time * .25; else s.model.spin.rotation.y = time * .07; }
   updateRocks(dt, center);

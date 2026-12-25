@@ -1,27 +1,14 @@
 /* ============================================================ Matériaux des ennemis et boss */
 const C = {                       // couleurs de sommets : coques sombres, néons HDR
-  H1: [.30, .31, .44], H2: [.62, .58, .68], H3: [.09, .09, .14], HR: [.42, .16, .26],
-  CY: [.1, 2.3, 2.9], MG: [3.0, .12, 1.8], OR: [3.0, .95, .08], RD: [3.2, .2, .15], WH: [2.6, 2.4, 3.0], GN: [.2, 2.2, 1.0]
+  H1: [.13, .145, .18], H2: [.36, .37, .40], H3: [.045, .048, .058], HR: [.30, .07, .06],
+  CY: [.08, 1.7, 2.3], MG: [2.3, .1, 1.25], OR: [2.6, .8, .08], RD: [2.6, .14, .08], WH: [1.9, 1.8, 2.0], GN: [.15, 1.8, .8]
 };
-function hullMaterial(rim = [0, 0, 0], dens = 1, lights = 0) {   // liseré coloré ; l'excédent de couleur d'instance (> 1) devient un flash d'impact
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .72, roughness: .36 });
-  addPanelLines(mat, dens, lights);
-  const base = mat.onBeforeCompile;
-  const uRim = { value: new THREE.Color(...rim) };
-  mat.onBeforeCompile = sh => {
-    base(sh);
-    sh.uniforms.uRim = uRim;
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uRim;')
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      totalEmissiveRadiance += max(vColor.rgb - vec3(1.), vec3(0.)) + vColor.rgb*.07 + uRim * pow(max(1. - abs(dot(normal, normalize(vViewPosition))), 0.), 2.2);`);
-  };
-  mat.customProgramCacheKey = () => 'nd-hull';
-  return mat;
+function hullMaterial(rim = [0, 0, 0], dens = 1, lights = 0) {   // l'excédent de couleur d'instance (> 1) devient un flash d'impact
+  return hullShader(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .42, roughness: .44, envMapIntensity: 1.1 }), { dens, lights, rim, flash: true });
 }
 const neonMaterial = () => new THREE.MeshBasicMaterial({ vertexColors: true });
 const bossNeon = neonMaterial();                      // néons des cuirassés : vus de très près, ils ne doivent pas tout brûler
-bossNeon.color.setScalar(.34);
+bossNeon.color.setScalar(.3);
 
 function paint(geo, color) {
   const g = geo.index ? geo.toNonIndexed() : geo;
@@ -191,7 +178,8 @@ function irisMaterial() {
 
 /* ---------- Boss 1 : « LÉVIATHAN », cuirassé ---------- */
 function meshPair(group, hull, neon, rim, dens, lights, glow) {
-  const hm = hullMaterial(rim, dens, lights), mh = new THREE.Mesh(mergeGeometries(hull), hm), mn = new THREE.Mesh(mergeGeometries(neon), glow || neonMaterial());
+  const hm = hullMaterial(rim, dens, lights), hg = mergeGeometries(hull), mh = new THREE.Mesh(hg, hm), mn = new THREE.Mesh(mergeGeometries(neon), glow || neonMaterial());
+  shadeWith(hg, mh);
   group.add(mh, mn);
   return hm;
 }

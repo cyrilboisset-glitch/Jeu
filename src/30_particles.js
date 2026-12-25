@@ -1,26 +1,37 @@
-function makeParticles(capacity) {
+/* particules étirées selon leur vitesse à l'écran : des traits de feu plutôt que des points */
+const camVel = { value: new V3() };
+function makeParticles(capacity, streak = 0) {
   const pos = new Float32Array(capacity * 3), col = new Float32Array(capacity * 3), dat = new Float32Array(capacity * 2);
   const vel = new Float32Array(capacity * 3), life = new Float32Array(capacity), max = new Float32Array(capacity),
         size = new Float32Array(capacity), base = new Float32Array(capacity * 3), drag = new Float32Array(capacity);
   const g = new THREE.BufferGeometry();
+  g.setAttribute('aVel', new THREE.BufferAttribute(vel, 3).setUsage(THREE.DynamicDrawUsage));
   const attr = (a, n) => new THREE.BufferAttribute(a, n).setUsage(THREE.DynamicDrawUsage);
   g.setAttribute('position', attr(pos, 3));
   g.setAttribute('color', attr(col, 3));
   g.setAttribute('aData', attr(dat, 2));
   const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true,
-    uniforms: { uScale: pointScale },
+    uniforms: { uScale: pointScale, uStreak: { value: streak }, uCamV: camVel },
     vertexShader: /* glsl */`
-      attribute vec2 aData; uniform float uScale; varying vec3 vC;
+      attribute vec2 aData; attribute vec3 aVel; uniform float uScale, uStreak; uniform vec3 uCamV; varying vec3 vC; varying vec2 vDir; varying float vW;
       void main(){
-        vec4 mv = modelViewMatrix*vec4(position,1.);
-        vC = color * aData.y;
-        gl_PointSize = min(aData.x*uScale / max(-mv.z,.5), 180.);
+        vec4 mv = modelViewMatrix*vec4(position,1.), mv2 = modelViewMatrix*vec4(position - (aVel - uCamV)*uStreak,1.);
+        float z = max(-mv.z,.5), s = max(aData.x*uScale/z, 1.2);
+        vec2 d = (mv.xy/z - mv2.xy/max(-mv2.z,.5))*uScale; float L = min(length(d), 150.);
+        vDir = L > .01 ? normalize(d) : vec2(1.,0.);
+        float size = min(s + L, 190.); vW = clamp(s/size, .02, 1.);
+        vC = color * aData.y * min(1., aData.x*uScale/z/1.2 + .25);
+        gl_PointSize = size;
         gl_Position = aData.y > 0. ? projectionMatrix*mv : vec4(2.,2.,2.,1.);
       }`,
     fragmentShader: /* glsl */`
-      varying vec3 vC;
-      void main(){ float r = length(gl_PointCoord-.5)*2.; float a = max(1.-r,0.); gl_FragColor = vec4(vC*a*a*1.6, 1.); }`
+      varying vec3 vC; varying vec2 vDir; varying float vW;
+      void main(){
+        vec2 p = vec2(gl_PointCoord.x*2.-1., 1.-gl_PointCoord.y*2.); float al = dot(p, vDir), pe = p.x*vDir.y - p.y*vDir.x;
+        float d = length(vec2(max(abs(al) - (1.-vW), 0.), pe))/vW, a = max(1.-d, 0.);
+        gl_FragColor = vec4((vC + .5*vC*vC)*a*a*1.7*mix(.8, 1., vW)*(.55 + .45*al*(1.-vW) + .45*vW), 1.);
+      }`
   });
   const points = new THREE.Points(g, m);
   points.frustumCulled = false;
@@ -47,7 +58,7 @@ function makeParticles(capacity) {
         dat[i*2] = size[i] * (.35 + .65*t);
         dat[i*2+1] = Math.min(t * 1.6, 1);
       }
-      g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = g.attributes.aData.needsUpdate = true;
+      g.attributes.aVel.needsUpdate = g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = g.attributes.aData.needsUpdate = true;
       g.setDrawRange(0, this.limit);
     }
   };

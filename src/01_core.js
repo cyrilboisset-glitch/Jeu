@@ -3,7 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries as mergeRaw } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /* ============================================================ Outils */
 const TAU = Math.PI * 2;
@@ -22,6 +22,16 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* navigation privée */ } },
   del(k) { try { localStorage.removeItem(k); } catch { /* navigation privée */ } }
 };
+/* fusion tolérante : les pièces indexées et non indexées se mélangent, les coordonnées manquantes valent zéro */
+function mergeGeometries(list) {
+  const mixed = list.some(g => !g.index) && list.some(g => g.index), names = new Set(list.flatMap(g => Object.keys(g.attributes)));
+  return mergeRaw(list.map(g => {
+    const n = mixed && g.index ? g.toNonIndexed() : g;
+    n.clearGroups();
+    for (const k of names) if (!n.attributes[k]) n.setAttribute(k, new THREE.Float32BufferAttribute(new Float32Array(n.attributes.position.count * (k === 'uv' ? 2 : 3)), k === 'uv' ? 2 : 3));
+    return n;
+  }));
+}
 /* générateur pseudo-aléatoire reproductible */
 function seeded(seed) {
   let a = seed >>> 0;
@@ -37,9 +47,9 @@ const vibrate = pattern => { try { navigator.vibrate?.(pattern); } catch { /* no
 
 /* ============================================================ Qualité et réglages */
 const QUALITY = {
-  low:    { dpr: 1.0, msaa: 0, bloom: 0.6, stars: 2500, dust: 220, nebula: 512,  planet: 512,  rocks: 150, debris: 90,  fire: 2, sparks: 900,  exhaust: 240, terrain: 110, props: .45 },
-  medium: { dpr: 1.5, msaa: 0, bloom: 0.8, stars: 4500, dust: 420, nebula: 768,  planet: 1024, rocks: 260, debris: 180, fire: 3, sparks: 1800, exhaust: 420, terrain: 170, props: .75 },
-  ultra:  { dpr: 2.0, msaa: 4, bloom: 1.0, stars: 8000, dust: 700, nebula: 1024, planet: 2048, rocks: 420, debris: 300, fire: 3, sparks: 3200, exhaust: 700, terrain: 240, props: 1 }
+  low:    { dpr: 1.0, msaa: 0, bloom: 0.5, shade: 0, rays: 0, stars: 3000, dust: 220, nebula: 512,  planet: 512,  hero: 1024, rocks: 150, debris: 90,  fire: 2, fireSteps: 6, sparks: 900,  exhaust: 240, terrain: 110, props: .45 },
+  medium: { dpr: 1.5, msaa: 0, bloom: 0.6, shade: 7, rays: 8, stars: 6000, dust: 420, nebula: 1024, planet: 1024, hero: 2048, rocks: 260, debris: 180, fire: 3, fireSteps: 9, sparks: 1800, exhaust: 420, terrain: 170, props: .75 },
+  ultra:  { dpr: 2.0, msaa: 4, bloom: 0.8, shade: 12, rays: 16, stars: 11000, dust: 700, nebula: 1536, planet: 1024, hero: 4096, rocks: 420, debris: 300, fire: 4, fireSteps: 14, sparks: 3200, exhaust: 700, terrain: 240, props: 1 }
 };
 const MAX = QUALITY.ultra;
 const settings = {
@@ -65,12 +75,16 @@ const actors = new THREE.Group();                // vaisseaux, tirs et effets : 
 scene.add(actors);
 const camera = new THREE.PerspectiveCamera(62, 1, 1, 200000);
 
-const sunLight = new THREE.DirectionalLight(0xffd2a8, 2.8);
-const rimLight = new THREE.DirectionalLight(0xff2fbf, 1.3);
+/* Une seule source franche : le soleil. Le reste est de la lumière renvoyée par la planète voisine et par la nébuleuse. */
+const sunDirW = { value: new V3(0, 0, 1) };                                         // direction du soleil, partagée avec les ombres douces
+const shadeSteps = { value: 0 };
+const sunLight = new THREE.DirectionalLight(0xffe0bd, 3.6);
+const rimLight = new THREE.DirectionalLight(0xff2fbf, .2);
 rimLight.position.set(-1, -0.2, -0.4);
-const fillLight = new THREE.DirectionalLight(0x70eaff, 1.5);
+const fillLight = new THREE.DirectionalLight(0x70eaff, .4);
 fillLight.position.set(-0.4, 0.8, 1);
-scene.add(sunLight, rimLight, fillLight, new THREE.AmbientLight(0x1c2740, 1.3));
+const spaceAmbient = new THREE.AmbientLight(0x22304c, .55);
+scene.add(sunLight, rimLight, fillLight, spaceAmbient);
 const boomLight = new THREE.PointLight(0xff8a30, 0, 140, 1.4);     // toujours présente : évite les recompilations
 actors.add(boomLight);
 
@@ -95,38 +109,78 @@ function freeSlot(list) { for (const x of list) if (!x.alive) return x; return n
 /* état des effets d'écran */
 const fx = { trauma: 0, flash: 0, flashColor: new THREE.Color(1, .6, .3), aberr: 0, slow: 0, boom: 0, damage: 0, heat: 0, fade: 0, warp: 0 };
 
-/* ============================================================ Post-traitement : bloom + étalonnage + tone mapping ACES */
+/* ============================================================ Post-traitement : anticrénelage, éclat du soleil, étalonnage, tone mapping ACES */
 const finalShader = {
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uFlash: { value: 0 }, uFlashColor: { value: new THREE.Color() },
-              uAberr: { value: 0 }, uWarp: { value: 0 }, uSlow: { value: 0 }, uDamage: { value: 0 }, uHeat: { value: 0 }, uFade: { value: 0 }, uGrade: { value: 0 }, uCB: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, uPx: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uFlash: { value: 0 }, uFlashColor: { value: new THREE.Color() },
+              uAberr: { value: 0 }, uWarp: { value: 0 }, uSlow: { value: 0 }, uDamage: { value: 0 }, uHeat: { value: 0 }, uFade: { value: 0 }, uGrade: { value: 0 }, uCB: { value: 0 },
+              uSunPos: { value: new THREE.Vector2(-9, -9) }, uSunI: { value: 0 }, uSunCol: { value: new THREE.Color(1, .75, .5) }, uAspect: { value: 1 }, uRays: { value: 0 }, uTone: { value: new V3(1, 1, 1) } },
   vertexShader: /* glsl */`varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
   fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse; uniform float uTime, uFlash, uAberr, uWarp, uSlow, uDamage, uHeat, uFade; uniform int uGrade, uCB; uniform vec3 uFlashColor; varying vec2 vUv;
-    float h2(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
+    uniform sampler2D tDiffuse; uniform vec2 uPx, uSunPos; uniform float uTime, uFlash, uAberr, uWarp, uSlow, uDamage, uHeat, uFade, uSunI, uAspect; uniform int uGrade, uCB, uRays;
+    uniform vec3 uFlashColor, uSunCol, uTone; varying vec2 vUv;
+    float h2(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y)*q.z); }
     float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
+    vec3 tap(vec2 p){ vec3 c = max(texture2D(tDiffuse, p).rgb, 0.); return c/(1. + max(c.r, max(c.g, c.b))); }     // domaine compressé : les néons ne crénellent plus
+    float lu(vec3 c){ return dot(c, vec3(.299,.587,.114)); }
+    vec3 smoothTap(vec2 p){
+      vec3 m = tap(p);
+      float a = lu(tap(p + uPx*vec2(-1.,-1.))), b = lu(tap(p + uPx*vec2(1.,-1.))), c = lu(tap(p + uPx*vec2(-1.,1.))), d = lu(tap(p + uPx)), l = lu(m);
+      float mn = min(l, min(min(a,b), min(c,d))), mx = max(l, max(max(a,b), max(c,d)));
+      if (mx - mn < max(.022, mx*.09)) return m;
+      vec2 dir = vec2((c+d) - (a+b), (a+c) - (b+d));
+      dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + max((a+b+c+d)*.03, .0078)), -8., 8.) * uPx;
+      vec3 A = .5*(tap(p - dir*.1667) + tap(p + dir*.1667)), B = A*.5 + .25*(tap(p - dir*.5) + tap(p + dir*.5));
+      float lb = lu(B);
+      return lb < mn || lb > mx ? A : B;
+    }
     void main(){
       vec2 d = vUv - .5; float r2 = dot(d,d);
       vec2 uv = vUv;
       if (uHeat > .01) uv += (vec2(n2(vUv*18.+uTime*9.), n2(vUv*18.-uTime*7.))-.5) * .012 * uHeat;
-      vec2 off = d * (.0035 + .022*uAberr + .012*uWarp) * (r2*3.);
-      vec3 col = vec3(texture2D(tDiffuse, uv+off).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv-off).b);
+      vec3 col = smoothTap(uv);
+      float ab = .0012 + .02*uAberr + .012*uWarp;
+      if (ab*r2 > .0004) { vec2 off = d*ab*r2*3.; col.r = mix(col.r, tap(uv+off).r, .85); col.b = mix(col.b, tap(uv-off).b, .85); }
       if (uWarp > .02) {                                  // flou radial de vitesse
-        vec3 acc = col; float k = uWarp*.028*smoothstep(.02,.2,r2);
-        for (int i=1;i<6;i++) acc += texture2D(tDiffuse, uv - d*k*float(i)).rgb;
+        vec3 acc = col; float k = uWarp*.03*smoothstep(.015,.2,r2), j = h2(gl_FragCoord.xy + uTime);
+        for (int i=1;i<6;i++) acc += tap(uv - d*k*(float(i) - j));
         col = acc/6.;
+      }
+      col = col / max(1. - max(col.r, max(col.g, col.b)), .004);
+      if (uSunI > .002) {                                 // le soleil : masqué par tout ce qui passe devant lui
+        vec2 sp = clamp(uSunPos, .004, .996); float vis = 0.;
+        for (int i=0;i<5;i++) { float a = float(i)*1.2566; vis += smoothstep(1.1, 3.2, lu(max(texture2D(tDiffuse, sp + (i == 0 ? vec2(0.) : vec2(cos(a), sin(a)*uAspect)*.006)).rgb, 0.))); }
+        vis *= .13*uSunI;
+        vec2 q = (vUv - uSunPos)*vec2(uAspect, 1.); float l = length(q), an = atan(q.y, q.x);
+        float burst = pow(max(0., 1. - l*1.5), 6.) * (.45 + .55*n2(vec2(an*9., 3.))) + pow(abs(cos(an*3.)), 260.)*exp(-l*7.)*.8;
+        col += uSunCol * vis * (burst*.42 + exp(-abs(q.y)*150.)*exp(-abs(q.x)*2.6)*.5 + .010/(l*l*9. + .10));
+        vec2 ax = (.5 - uSunPos)*vec2(uAspect, 1.); vec2 c0 = (vUv - .5)*vec2(uAspect, 1.);
+        float g = 0.;                                     // reflets d'objectif, discrets
+        vec3 gh = vec3(0.);
+        for (int i=0;i<4;i++) { float f = float(i); float k = .35 + f*.42, rad = .035 + .045*fract(f*1.7 + .3);
+          float dd = length(c0 - ax*k)/rad; gh += (smoothstep(1.,.82,dd)*(.25 + .75*smoothstep(.2,1.,dd))) * (i == 0 ? vec3(.2,.9,1.) : i == 1 ? vec3(1.,.35,.7) : i == 2 ? vec3(1.,.6,.2) : vec3(.3,.6,1.)); }
+        col += gh * vis * .018;
+        if (uRays > 0) {                                  // rais de lumière autour des silhouettes
+          vec2 st = (uSunPos - vUv) / float(uRays) * .55; vec2 p = vUv + st*h2(gl_FragCoord.xy + uTime); float acc = 0., w = 1.;
+          for (int i=0;i<16;i++) { if (i >= uRays) break; acc += min(max(lu(texture2D(tDiffuse, clamp(p, .002, .998)).rgb) - 1.4, 0.), 2.)*w; w *= .93; p += st; }
+          col += uSunCol * acc / float(uRays) * .13 * uSunI * exp(-l*2.8);
+        }
       }
       float lum = dot(col, vec3(.2126,.7152,.0722));
       col = mix(col, vec3(lum)*vec3(.8,.95,1.25), uSlow*.45);
       col += uFlashColor * uFlash*uFlash * 1.5;
-      col *= 1. - smoothstep(.16,.75,r2) * (.6 + .2*uSlow);
+      col *= 1. - smoothstep(.14,.72,r2*(.75 + .25*uAspect*.56)) * (.5 + .2*uSlow);
       col += vec3(1.,.02,.18) * uDamage * smoothstep(.07,.5,r2) * .55;
-      if (uHeat > .01) {                                  // plasma d'entrée atmosphérique
-        float a = atan(d.y, d.x + 1e-5);
-        float flame = n2(vec2(a*9., length(d)*14. - uTime*13.))*.65 + n2(vec2(a*23., length(d)*30. - uTime*21.))*.35;
-        float m = smoothstep(.02,.34,r2 + (flame-.5)*.18);
-        col = mix(col, mix(vec3(1.,.16,.02), vec3(1.,.8,.45), flame*flame) * (1.+flame), m*uHeat*.92);
-        col += vec3(1.,.4,.12) * uHeat*uHeat * .12;
+      if (uHeat > .01) {                                  // plasma d'entrée atmosphérique : langues de feu qui s'écoulent vers l'arrière
+        float a = atan(d.y, d.x + 1e-5), rr = length(d);
+        float f1 = n2(vec2(a*7., rr*7. - uTime*9.)), f2 = n2(vec2(a*21. + 4., rr*15. - uTime*17.)), f3 = n2(vec2(a*55., rr*26. - uTime*31.));
+        float flame = f1*.5 + f2*.32 + f3*.18;
+        float m = smoothstep(.1,.62, rr*1.15 + (flame-.5)*.55);
+        vec3 fire = mix(vec3(.55,.03,.01), vec3(1.6,.34,.05), smoothstep(.3,.62,flame)); fire = mix(fire, vec3(2.4,1.5,.8), smoothstep(.62,.86,flame));
+        col = mix(col, fire*(.5 + 1.1*m), m*uHeat*.9);
+        col += vec3(1.,.32,.08) * uHeat*uHeat * .07;
       }
+      col = pow(max(col, 0.), uTone);
+      col = mix(vec3(dot(col, vec3(.2126,.7152,.0722))), col, 1.06);
       col *= 1. - uFade;
       if (uGrade > 0) {                                   // filtres du mode photo
         float g = dot(col, vec3(.2126,.7152,.0722));
@@ -148,7 +202,8 @@ const finalShader = {
         c += uCB == 3 ? vec3(e.r + .7*e.b, e.g + .7*e.b, 0.) : vec3(0., .7*e.r + e.g, .7*e.r + e.b);
         gl_FragColor.rgb = clamp(c, 0., 1.);
       }
-      gl_FragColor.rgb += (fract(sin(dot(gl_FragCoord.xy + uTime, vec2(12.9898,78.233)))*43758.5453) - .5) / 160.;  // anti-banding
+      float gl = dot(gl_FragColor.rgb, vec3(.333));
+      gl_FragColor.rgb += (h2(gl_FragCoord.xy + fract(uTime)*91.) - .5) * (.006 + .016*gl*(1. - gl));                // grain fin, évite les bandes
     }`
 };
 let composer = null, renderPass = null, bloom = null, finalPass = null, resScale = 1;
@@ -159,7 +214,10 @@ function buildComposer() {
   composer = new EffectComposer(renderer, target);
   renderPass = new RenderPass(current, camera);
   composer.addPass(renderPass);
-  bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .62, .45, .98);
+  bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .34, .72, 1.0);
+  bloom.highPassUniforms.smoothWidth.value = .9;
+  bloom.materialHighPassFilter.fragmentShader = bloom.materialHighPassFilter.fragmentShader      // un néon très vif ne doit pas noyer l'écran
+    .replace('float v = luminance( texel.xyz );', 'texel.rgb *= min(1., 5. / max(max(texel.r, max(texel.g, texel.b)), .001));\n\t\t\tfloat v = luminance( texel.xyz );');
   const baseSetSize = bloom.setSize.bind(bloom), k = Q.bloom;
   bloom.setSize = (w, h) => baseSetSize(Math.max(64, Math.round(w * k)), Math.max(64, Math.round(h * k)));
   composer.addPass(bloom);

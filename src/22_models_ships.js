@@ -4,26 +4,21 @@ const PART_KEYS = ['hull', 'armor', 'accent', 'dark', 'glass', 'cyan', 'magenta'
 const emptyParts = () => Object.fromEntries(PART_KEYS.map(k => [k, []]));
 
 function assembleShip(parts, paint) {
-  const ship = new THREE.Group(), mats = {};
+  const ship = new THREE.Group(), mats = {}, solids = [];
   const std = o => new THREE.MeshStandardMaterial(o);
   const neon = c => new THREE.MeshBasicMaterial({ color: new THREE.Color(...c) });
-  const plated = (color, metalness, roughness, dens, lights) => {
-    const m = addPanelLines(std({ color, metalness, roughness, envMapIntensity: .8 }), dens, lights);
-    m.emissive.set(color).multiplyScalar(.07);                 // les formes restent lisibles à contre-jour
-    return m;
-  };
   const make = {
-    hull:    () => plated(paint.hull, .52, .5, .95, .03),
-    armor:   () => plated(paint.armor, .42, .48, 1.2, 0),
-    accent:  () => plated(paint.accent, .45, .5, 1.4, 0),
-    dark:    () => std({ color: 0x20242f, metalness: .7, roughness: .55 }),
-    glass:   () => std({ color: 0x0b3040, metalness: 1, roughness: .08, emissive: 0x021c26, envMapIntensity: 2.5, transparent: true, opacity: .34, depthWrite: false }),
-    cyan:    () => neon(paint.neon.map(v => v * .55)),
-    magenta: () => neon(paint.neon2.map(v => v * .55)),
-    orange:  () => neon([1.7, .6, .06]),
-    screen:  () => neon([.2, 1.5, .9]),
-    glow:    () => neon([.2, 1.0, 1.7]),
-    white:   () => std({ color: 0xdfe6f2, metalness: .3, roughness: .55 })
+    hull:    () => hullShader(new THREE.MeshPhysicalMaterial({ color: paint.hull, metalness: .3, roughness: .5, clearcoat: .35, clearcoatRoughness: .28, envMapIntensity: 1.25 }), { dens: 1.05, lights: .02 }),
+    armor:   () => hullShader(new THREE.MeshPhysicalMaterial({ color: paint.armor, metalness: .18, roughness: .42, clearcoat: .45, clearcoatRoughness: .22, envMapIntensity: 1.2 }), { dens: 1.35 }),
+    accent:  () => hullShader(new THREE.MeshPhysicalMaterial({ color: paint.accent, metalness: .22, roughness: .38, clearcoat: .6, clearcoatRoughness: .18, envMapIntensity: 1.2 }), { dens: 1.5 }),
+    dark:    () => hullShader(std({ color: 0x14161b, metalness: .82, roughness: .42, envMapIntensity: 1.3 }), { wear: .7 }),
+    glass:   () => std({ color: 0x05080c, metalness: .95, roughness: .04, envMapIntensity: 3, transparent: true, opacity: .82, depthWrite: false }),
+    cyan:    () => neon(paint.neon.map(v => v * .5)),
+    magenta: () => neon(paint.neon2.map(v => v * .5)),
+    orange:  () => neon([1.5, .5, .05]),
+    screen:  () => neon([.2, 1.2, .8]),
+    glow:    () => throatMat(),
+    white:   () => hullShader(std({ color: 0xd4d8de, metalness: .1, roughness: .5 }), {})
   };
   for (const key of PART_KEYS) {
     const list = parts[key];
@@ -36,7 +31,12 @@ function assembleShip(parts, paint) {
     }));
     const mesh = new THREE.Mesh(geo, mats[key] = make[key]());
     if (key === 'glass') mesh.renderOrder = 2;
+    if (key === 'hull' || key === 'armor' || key === 'accent' || key === 'dark') solids.push(geo);
     ship.add(mesh);
+  }
+  if (solids.length) {
+    const shell = new THREE.BufferGeometry().setAttribute('position', mergeGeometries(solids.map(g => new THREE.BufferGeometry().setAttribute('position', g.attributes.position))).attributes.position);
+    shadeWith(shell, ...ship.children);
   }
   ship.userData.mats = mats;
   return ship;

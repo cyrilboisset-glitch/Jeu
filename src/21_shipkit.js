@@ -2,13 +2,8 @@
 const qKit = new THREE.Quaternion();
 /* point et normale sur une coque facettée ; a : indice de profil continu (0 = dessus, 2 = flanc droit, 4 = dessous) */
 function loftPoint(sec, z, a) {
-  let k = 0;
-  while (k < sec.length - 2 && z > sec[k + 1].z) k++;
-  const A = sec[k], B = sec[k + 1], t = clamp((z - A.z) / (B.z - A.z), 0, 1);
-  const w = lerp(A.w, B.w, t), h = lerp(A.h, B.h, t), y = lerp(A.y, B.y, t);
-  const i = Math.floor(a) & 7, P = LOFT_PROF[i], Q = LOFT_PROF[(i + 1) & 7], f = a - Math.floor(a);
-  return { p: new V3(lerp(P[0], Q[0], f) * w, lerp(P[1], Q[1], f) * h + y, z),
-           n: new V3(-(Q[1] - P[1]) * h, (Q[0] - P[0]) * w, 0).normalize() };
+  const S = sectionAt(sec, z), P = profileAt(a), Q = profileAt(a + .04), R = profileAt(a - .04);
+  return { p: new V3(P[0] * S.w, P[1] * S.h + S.y, z), n: new V3(-(Q[1] - R[1]) * S.h, (Q[0] - R[0]) * S.w, 0).normalize() };
 }
 /* petites pièces posées sur la coque : trappes, boîtiers, capuchons */
 function hullGreebles(p, sec, seed, count, z0, z1, sides = [0, 1, 6, 7], size = 1, skip) {
@@ -52,16 +47,19 @@ function plateGreebles(p, pts, y, seed, count) {
     (r() < .6 ? p.dark : r() < .82 ? p.armor : p.accent).push(box(w, .008 + r() * .016, d, x, y, z));
   }
 }
-/* tuyère : lèvre, couronnes, volets */
+/* tuyère à volets : carter, vérins, pétales imbriqués qui se resserrent, chambre incandescente au fond */
 function nozzle(p, x, y, z, r, petals = 12) {
-  p.dark.push(tube([[r * .82, z - .34], [r * 1.14, z - .26], [r * 1.2, z - .03], [r * 1.02, z + .02], [r * .88, z - .02]], x, y, 0, 28));
-  p.dark.push(tube([[r * .88, z - .02], [r * .7, z - .18], [.001, z - .2]], x, y, 0, 28));
-  p.armor.push(hoop(r * 1.19, r * .07, x, y, z - .2, 28), hoop(r * 1.13, r * .055, x, y, z - .32, 28));
-  for (let i = 0; i < petals; i++) {
-    const a = i / petals * TAU;
-    p.armor.push(box(r * .36, r * .085, .2, 0, 0, 0).translate(0, r * 1.19, 0).rotateZ(a).translate(x, y, z - .07));
+  const n = petals + 4;
+  p.armor.push(tube([[r * 1.02, z - .46], [r * 1.2, z - .40], [r * 1.24, z - .30], [r * 1.2, z - .24]], x, y, 0, 32));
+  p.dark.push(tube([[r * 1.2, z - .25], [r * 1.17, z - .2], [r * 1.12, z - .1], [r * .99, z + .045], [r * .95, z + .05]], x, y, 0, 32));
+  p.dark.push(tube([[r * .95, z + .05], [r * .86, z - .04], [r * .8, z - .16], [r * .9, z - .2], [r * .72, z - .24]], x, y, 0, 32));
+  for (let i = 0; i < n; i++) {                                   // nervures des pétales et vérins
+    const a = i / n * TAU, c = Math.cos(a), q = Math.sin(a);
+    p.dark.push(bar([x + c * r * 1.17, y + q * r * 1.17, z - .19], [x + c * r * 1.0, y + q * r * 1.0, z + .045], r * .035));
+    if (i % 2) p.armor.push(box(r * .13, r * .11, .13, 0, r * 1.22, z - .2).rotateZ(a).translate(x, y, 0));
   }
-  p.glow.push(hoop(r * .74, r * .05, x, y, z - .12, 28), new THREE.CircleGeometry(r * .34, 20).translate(x, y, z - .185));
+  p.dark.push(hoop(r * .86, r * .025, x, y, z - .05, 32));
+  p.glow.push(new THREE.CircleGeometry(r * .82, 28).translate(x, y, z - .19));
 }
 /* canon à refroidissement : z = bouche */
 function cannon(p, x, y, z, len, r) {
@@ -85,11 +83,11 @@ function vents(p, x, y, z, w, count, step = .065) {
 }
 /* verrière : montants qui suivent la coque de verre */
 function canopyFrame(p, sec, z0, z1) {
-  for (const a of [0, 1.0, 7.0]) hullStrip(p.armor, sec, a, z0, z1, .011, 10, .004);
-  hullStrip(p.armor, sec, 2.0, z0, z1, .018, 10); hullStrip(p.armor, sec, 6.0, z0, z1, .018, 10);
+  hullStrip(p.dark, sec, 0, z0, z1, .010, 12, .002);
+  hullStrip(p.dark, sec, 2.0, z0, z1, .022, 12); hullStrip(p.dark, sec, 6.0, z0, z1, .022, 12);
   for (const t of [.36, .82]) {
-    const z = lerp(z0, z1, t), ring = [6, 7, 8, 9, 10].map(a => loftPoint(sec, z, a % 8).p);
-    for (let i = 1; i < ring.length; i++) p.armor.push(bar(ring[i - 1].toArray(), ring[i].toArray(), .012));
+    const z = lerp(z0, z1, t), ring = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10].map(a => loftPoint(sec, z, a % 8).p);
+    for (let i = 1; i < ring.length; i++) p.dark.push(bar(ring[i - 1].toArray(), ring[i].toArray(), .013));
   }
 }
 /* pilote et tableau de bord sous la verrière */

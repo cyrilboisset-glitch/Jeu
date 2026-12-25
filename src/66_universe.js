@@ -3,11 +3,11 @@ const here = () => systemAt(player.pos);
 
 /* ---------- Le soleil de Nadir et l'ambiance de chaque système ---------- */
 const sun2Mat = sunMat.clone();
-sun2Mat.uniforms.uLo.value.set(.05, .2, .75); sun2Mat.uniforms.uHi.value.set(1.1, 1.7, 2.6); sun2Mat.uniforms.uLimb.value.set(.35, .5, 2.4);
+sun2Mat.uniforms.uLo.value.set(.08, .26, 1.0); sun2Mat.uniforms.uHi.value.set(1.4, 2.1, 3.2); sun2Mat.uniforms.uLimb.value.set(.4, .8, 2.8);
 const sun2 = new THREE.Mesh(sunMesh.geometry, sun2Mat);
 sun2.scale.setScalar(SUNS[1].r); sun2.position.copy(NADIR);
-const corona2 = new THREE.Mesh(quadGeo, glowMaterial('#5aa0ff', .75, 1));
-corona2.scale.setScalar(SUNS[1].r * 9); corona2.position.copy(NADIR); corona2.frustumCulled = false;
+const corona2 = new THREE.Mesh(quadGeo, coronaMaterial('#6aa8ff', .42));
+corona2.scale.setScalar(SUNS[1].r * 10.4); corona2.position.copy(NADIR); corona2.frustumCulled = false;
 scene.add(sun2, corona2);
 let skySystem = 0;
 function applySystem(i) {
@@ -502,7 +502,7 @@ function whaleModel(tint) {
     fin([[0, -3], [17, 6], [13, 9], [0, 3], [-13, 9], [-17, 6]], 0, 42, 0)];
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .55, metalness: .35 });
   mat.onBeforeCompile = sh => {
-    sh.uniforms.uWhale = whaleUniform;
+    sh.uniforms.uWhale = whaleUniform; sh.uniforms.tNoise = noiseTex;
     sh.uniforms.uGlow = { value: new THREE.Color(...tint) };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWhale; varying vec3 vObj;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position;\nfloat tail = smoothstep(-10., 50., position.z);\ntransformed.y += sin(uWhale*1.25 - position.z*.07) * tail * 7.;');

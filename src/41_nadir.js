@@ -1,7 +1,7 @@
 /* ============================================================ Second système : Nadir, de l'autre côté de la Porte */
 const NADIR = new V3(240000, 0, 0);
 const systemAt = p => p.x > 120000 ? 1 : 0;
-const SUNS = [{ pos: new V3(0, 0, 0), r: SUN_R, light: 0xffd2a8 }, { pos: NADIR, r: 1500, light: 0xc4d8ff }];
+const SUNS = [{ pos: new V3(0, 0, 0), r: SUN_R, light: 0xffe0bd }, { pos: NADIR, r: 1500, light: 0xc4d8ff }];
 const sunOf = p => SUNS[systemAt(p)];
 const SYSTEM_NAMES = ['SYSTÈME ORPHÉE', 'SYSTÈME NADIR'];
 const nadirAt = (r, deg, y = 0) => orbit(r, deg, y).add(NADIR);
