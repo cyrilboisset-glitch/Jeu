@@ -17,7 +17,7 @@ function bossLocal(world, out) { return out.copy(world).sub(boss.pos).applyQuate
 
 function spawnBoss(kind, pos, onDeath) {
   const def = BOSSES[kind];
-  const model = bossModels[kind] || (bossModels[kind] = kind === 'leviathan' ? leviathanModel() : oracleModel());
+  const model = bossModels[kind] || (bossModels[kind] = def.model ? def.model() : kind === 'leviathan' ? leviathanModel() : oracleModel());
   model.group.scale.setScalar(def.K);
   model.core.visible = true;
   scene.add(model.group);
@@ -25,13 +25,14 @@ function spawnBoss(kind, pos, onDeath) {
                         attackT: 4, coreT: 5, pattern: 0, spiral: 0, spiralT: 0, spiralA: 0, volleys: 0, volleyT: 0, rage: false, shieldHit: 0, dieT: 0, dieAcc: 0 });
   boss.pos.copy(pos);
   lookQuat(player.pos, boss.pos, boss.q);
-  const hpK = 1;
+  const hpK = 1 + (G.ng || 0) * .35;
+  boss.regrown = false;
   boss.parts = model.turrets.map((turret, i) => ({ core: false, i, turret, alive: true, p: new V3(), local: new V3(), r: def.turretR * def.K, hp: def.turretHp * hpK, max: def.turretHp * hpK, flash: 0, fireT: 3 + i * .8, burst: 0, burstT: 0 }));
-  boss.parts.push({ core: true, alive: true, p: new V3(), local: new V3(0, 0, kind === 'leviathan' ? 3.2 : .5), r: def.coreR * def.K, hp: def.coreHp * hpK, max: def.coreHp * hpK, flash: 0 });
+  boss.parts.push({ core: true, alive: true, p: new V3(), local: new V3(0, 0, def.coreZ ?? (kind === 'leviathan' ? 3.2 : .5)), r: def.coreR * def.K, hp: def.coreHp * hpK, max: def.coreHp * hpK, flash: 0 });
   for (const t of model.turrets) t.group.visible = true;
   layoutBoss(0);
   Sound.fx.siren();
-  banner(def.name, kind === 'leviathan' ? 'Détruisez les tourelles, puis le réacteur' : 'Détruisez les quatre nœuds', '#ff2fc4', 3500);
+  banner(def.name, def.intro || (kind === 'leviathan' ? 'Détruisez les tourelles, puis le réacteur' : 'Détruisez les quatre nœuds'), '#ff2fc4', 3500);
   fx.trauma = 1;
 }
 const bossCore = () => boss.parts[boss.parts.length - 1];
@@ -45,7 +46,8 @@ function layoutBoss(dt) {
   const m = boss.model;
   m.group.position.copy(boss.pos);
   m.group.quaternion.copy(boss.q);
-  if (boss.kind === 'oracle') {
+  if (boss.def.layout) boss.def.layout(m, boss.parts, boss.t, boss.rage);
+  else if (boss.kind === 'oracle') {
     boss.angle += dt * (boss.rage ? .7 : .4);
     m.ring.scale.set(1.25, 1, 1);
     m.outer.rotation.set(Math.sin(boss.t * .5) * .5, Math.cos(boss.t * .37) * .5, 0);
@@ -54,7 +56,8 @@ function layoutBoss(dt) {
   }
   for (const p of boss.parts) {
     if (!p.core) {
-      if (boss.kind === 'leviathan') p.local.set((p.i ? 1 : -1) * 4.7, .62, -1.7);
+      if (boss.def.layout) { /* placé par le modèle */ }
+      else if (boss.kind === 'leviathan') p.local.set((p.i ? 1 : -1) * 4.7, .62, -1.7);
       else { const a = boss.angle + p.i * Math.PI / 2; p.local.set(Math.cos(a) * 6.2, Math.sin(a) * 5, .5); }
       p.turret.group.position.copy(p.local);
     }
@@ -66,7 +69,7 @@ function layoutBoss(dt) {
   m.coreMat.uniforms.uT.value = boss.t;
   m.coreMat.uniforms.uHit.value = core.flash * .7;
   if (boss.kind === 'leviathan') { m.rings[0].rotation.set(boss.t * 1.7, boss.t * .9, 0); m.rings[1].rotation.set(-boss.t * 1.1, boss.t * 1.5, 0); }
-  else m.coreMat.uniforms.uCharge.value = beamState.phase === 'warn' ? Math.min(1, beamState.t / 1.5) : beamState.phase === 'fire' ? 1 : 0;
+  if (boss.kind !== 'leviathan') m.coreMat.uniforms.uCharge.value = beamState.phase === 'warn' ? Math.min(1, beamState.t / 1.5) : beamState.phase === 'fire' ? 1 : 0;
   m.shield.visible = boss.shielded && boss.phase !== 'dying';
   m.shield.material.uniforms.uT.value = boss.t;
   m.shield.material.uniforms.uI.value = .22 + boss.shieldHit * .8;
@@ -81,7 +84,7 @@ function bossLaser(L) {
   bossLocal(L.p, bossA);
   const h = boss.def.hull;
   if ((bossA.x / h[0]) ** 2 + (bossA.y / h[1]) ** 2 + (bossA.z / h[2]) ** 2 > 1) return false;
-  if (boss.kind === 'leviathan' && bossA.z > 2.4 && Math.hypot(bossA.x, bossA.y) < 2.3) return false;   // la gueule ouverte devant le réacteur
+  if ((boss.kind === 'leviathan' || boss.kind === 'hydre') && bossA.z > 2.4 && Math.hypot(bossA.x, bossA.y) < 2.3) return false;   // la gueule ouverte devant le réacteur
   sparkAt(L.p, .5, .3, .7, 3, 14);
   return true;
 }
@@ -102,7 +105,7 @@ function hurtBoss(part, dmg, at) {
   if (!G.arena) { earn(600); popup('+600 CR', part.p, '#ff9a2e'); }
   if (boss.parts.every(p => p.core || !p.alive)) {
     boss.shielded = false; boss.attackT = 2;
-    banner('NOYAU EXPOSÉ', boss.kind === 'leviathan' ? 'Attaquez le réacteur de face' : 'Visez l’œil', '#ff9a2e', 2600);
+    banner('NOYAU EXPOSÉ', boss.def.exposed || (boss.kind === 'leviathan' ? 'Attaquez le réacteur de face' : 'Visez l’œil'), '#ff9a2e', 2600);
     const s = shocks.get(bossCore().p, 55, 1);
     s.mesh.material.uniforms.uColor.value.set('#20e8ff');
   }
@@ -188,12 +191,19 @@ function bossAttacks(dt) {
     if (p.core || !p.alive) continue;
     p.fireT -= dt;
     if (p.fireT < .45) p.flash = Math.max(p.flash, .35);
-    if (p.fireT <= 0) { p.fireT = (boss.kind === 'oracle' ? 3.6 : 2.6) + rand(0, .9); p.burst = 3; p.burstT = 0; }
+    if (p.fireT <= 0) { p.fireT = (boss.def.turretRate || (boss.kind === 'oracle' ? 3.6 : 2.6)) + rand(0, .9); p.burst = 3; p.burstT = 0; }
     if (p.burst > 0 && (p.burstT -= dt) <= 0) {
       p.burst--; p.burstT = .18;
       bossShot(p.p, bossAim.copy(player.pos).addScaledVector(player.vel, p.p.distanceTo(player.pos) / 210 * rand(.3, .9)), 210, boss.def.color, 1.4);
       Sound.fx.enemyShot();
     }
+  }
+  if (boss.def.regrow && !boss.regrown && !boss.shielded && core.hp < core.max * .5) {   // le Chœur reprend son souffle
+    boss.regrown = true; boss.shielded = true; boss.coreT = 4;
+    for (const p of boss.parts.filter(p => !p.core).filter((p, i) => i % 2 === 0)) { p.alive = true; p.hp = p.max * .5; p.fireT = 3 + p.i * .5; p.turret.group.visible = true; }
+    banner('LE CHŒUR REPREND', 'Trois masques renaissent', '#c070ff', 2800);
+    say([['vael', 'Encore un couplet.']]);
+    Sound.fx.siren(); fx.trauma = 1;
   }
   if (boss.shielded) {
     if ((boss.coreT -= dt) <= 0) { boss.coreT = 6.5; if (boss.pattern++ % 3 === 2) startBeam(); else patternRing(24); }
@@ -203,7 +213,7 @@ function bossAttacks(dt) {
     boss.rage = true;
     banner('SURCHARGE', 'Le cœur devient instable', '#ff3050', 2000);
     Sound.fx.siren(); fx.trauma = 1;
-    spawnGroup(['drone', 'drone', 'drone'], 'consortium', boss.pos.clone().addScaledVector(bossDir, 60), 60);
+    spawnGroup(['drone', 'drone', 'drone'], boss.def.minions || 'consortium', boss.pos.clone().addScaledVector(bossDir, 60), 60);
   }
   if (boss.spiral > 0) {
     boss.spiral -= dt;
@@ -221,7 +231,7 @@ function bossAttacks(dt) {
   if (boss.volleys > 0 && (boss.volleyT -= dt) <= 0) { boss.volleys--; boss.volleyT = .55; patternFan(); }
   boss.attackT -= dt;
   if (boss.attackT > 0 || beamState.phase !== 'off' || boss.spiral > 0 || boss.volleys > 0) return;
-  const order = boss.kind === 'oracle' ? ['spiral', 'beam', 'wall', 'fan', 'beam'] : ['wall', 'fan', 'beam', 'spiral'];
+  const order = boss.def.order || (boss.kind === 'oracle' ? ['spiral', 'beam', 'wall', 'fan', 'beam'] : ['wall', 'fan', 'beam', 'spiral']);
   const next = order[boss.pattern++ % order.length];
   if (next === 'wall') patternWall();
   if (next === 'fan') { boss.volleys = boss.rage ? 4 : 3; boss.volleyT = 0; }

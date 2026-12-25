@@ -67,7 +67,7 @@ function arenaWave() {
   const A = G.arena;
   A.wave++; A.phase = 'fight';
   if (A.wave % 5 === 0) {
-    const kind = (A.wave / 5) % 2 ? 'leviathan' : 'oracle';
+    const kind = ['leviathan', 'oracle', 'hydre', 'choeur'][(A.wave / 5 - 1) % 4];
     spawnBoss(kind, pointAhead(850));
     const k = .42 + .22 * (A.wave / 5 - 1);
     for (const p of boss.parts) p.hp = p.max = p.max * k;

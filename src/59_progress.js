@@ -16,7 +16,7 @@ function applyProgress() {                 // compétences et modules appliqués
   ST.repair = modBonus('repair');
   runHooks('apply');
 }
-const rewardK = () => 1 + .05 * skill('commerce');
+const rewardK = () => (1 + .05 * skill('commerce')) * (1 + .25 * (G?.ng || 0));
 
 /* ---------- Expérience ---------- */
 const xpNeed = level => Math.round(100 * Math.pow(level, 1.4));

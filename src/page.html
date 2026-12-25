@@ -126,6 +126,18 @@
   .picks label { display:flex; align-items:center; gap:10px; border:1px solid rgba(39,243,255,.25); padding:8px 10px; font-size:12px; cursor:pointer; }
   .picks input { width:44px; height:34px; border:0; padding:0; background:none; cursor:pointer; }
   .note { font-size:12px; color:#8fb6c8; }
+  #film { position:fixed; inset:0; z-index:8; pointer-events:none; }
+  #film::before, #film::after { content:''; position:absolute; left:0; right:0; height:11vh; background:#000; }
+  #film::before { top:0; } #film::after { bottom:0; }
+  #filmtitle { position:absolute; left:0; right:0; top:15vh; text-align:center; }
+  #filmtitle svg { height:clamp(22px, 7vh, 56px); width:auto; max-width:88vw; overflow:visible; }
+  #filmbox { position:absolute; left:50%; transform:translateX(-50%); bottom:14vh; width:min(92vw, 720px); text-align:center; text-shadow:0 0 6px #000, 0 0 14px #000; }
+  #filmwho { font:800 11px var(--mono); letter-spacing:.2em; margin-bottom:6px; }
+  #filmtext { font-size:clamp(14px, 2.4vw, 19px); line-height:1.5; color:#eef8ff; }
+  #filmbtns { position:absolute; right:calc(var(--sar) + 14px); bottom:calc(var(--sab) + 2vh); z-index:1; display:flex; gap:8px; pointer-events:auto; }
+  #filmbtns button { min-height:34px; padding:0 14px; font-size:11px; }
+  body.filming #station, body.filming #hud, body.filming #comms, body.filming #banner, body.filming #markers,
+  body.filming #crosshair, body.filming #lead, body.filming #mouseaim, body.filming #dmgdir, body.filming #toast, body.filming #popups, body.filming #stick { display:none !important; }
   .rep { position:relative; height:6px; background:rgba(255,255,255,.08); margin:7px 0 2px; }
   .rep i { position:absolute; top:0; bottom:0; }
   .rep::after { content:''; position:absolute; left:50%; top:-2px; bottom:-2px; width:1px; background:#cfefff; }
@@ -501,6 +513,8 @@
   <button class="primary" id="respawn">Reprendre à la station</button>
 </div>
 
+<div id="film" class="hidden"><div id="filmtitle"></div><div id="filmbox"><div id="filmwho"></div><div id="filmtext"></div></div><div id="filmbtns"><button id="filmnext">Suivant</button><button id="filmskip">Passer</button></div></div>
+
 <div id="choice" class="screen hidden">
   <h2 id="choicetitle"></h2>
   <div class="story" id="choicetext"></div>
@@ -512,6 +526,7 @@
   <div class="story" id="endtext"></div>
   <div class="note" id="endstats"></div>
   <button class="primary" id="endcontinue">Continuer à explorer</button>
+  <button id="endng" class="hidden">Nouvelle partie +</button>
 </div>
 
 <script>

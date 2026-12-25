@@ -11,6 +11,7 @@ function factionModel(faction, type) {
   if (!factionCache[key]) {
     const saved = { ...C };
     if (faction === 'consortium') Object.assign(C, { H1: [.52, .53, .66], H2: [.85, .84, .95], HR: [.3, .32, .46], MG: [3.2, .16, .2], OR: [.4, 2.2, 3.0] });
+    if (faction === 'choir') Object.assign(C, { H1: [.2, .16, .34], H2: [.42, .34, .62], HR: [.05, .28, .3], MG: [1.7, .4, 3.4], OR: [.2, 2.8, 2.0], CY: [.3, 3.0, 2.2] });
     factionCache[key] = ENEMY_MODELS[type]();
     Object.assign(C, saved);
   }
@@ -18,16 +19,16 @@ function factionModel(faction, type) {
 }
 const enemyNeon = neonMaterial();
 enemyNeon.color.setScalar(.55);
-const enemyGlow = { pirates: glowMaterial('#ff5a18', 1.1), consortium: glowMaterial('#30b8ff', 1.1) };
+const enemyGlow = { pirates: glowMaterial('#ff5a18', 1.1), consortium: glowMaterial('#30b8ff', 1.1), choir: glowMaterial('#a050ff', 1.1) };
 const enemies = [];
 const ENEMY_AI = {};                     // comportements particuliers des nouveaux ennemis
 let boltFilter = () => false;            // un bouclier peut intercepter les tirs ennemis
-const aggression = () => 1 + Math.min(G.story, 11) * .07;
+const aggression = () => 1 + Math.min(G.story, 11) * .07 + clamp(G.story - 12, 0, 8) * .03 + (G.ng || 0) * .25;
 let ally = null;                 // cargo escorté ou station à défendre
 
 function spawnEnemy(type, pos, faction = 'pirates', opts = {}) {
   const t = ENEMY[type], m = factionModel(faction, type);
-  const mat = hullMaterial(faction === 'pirates' ? [.34, .05, .015] : [.04, .17, .34], 1.25, .05);
+  const mat = hullMaterial(faction === 'pirates' ? [.34, .05, .015] : faction === 'choir' ? [.22, .04, .34] : [.04, .17, .34], 1.25, .05);
   const group = new THREE.Group();
   const glow = new THREE.Mesh(quadGeo, enemyGlow[faction]);
   glow.position.z = -1.15; glow.scale.setScalar(2.1);
@@ -35,7 +36,7 @@ function spawnEnemy(type, pos, faction = 'pirates', opts = {}) {
   group.scale.setScalar(t.scale);
   group.position.copy(pos);
   actors.add(group);
-  const hp = t.hp * (1 + Math.min(G.story, 11) * .045);
+  const hp = t.hp * (1 + Math.min(G.story, 11) * .045) * (1 + (G.ng || 0) * .3);
   const e = { kind: 'enemy', type, t, faction, alive: true, p: group.position, v: new V3(), dir: new V3(), hp, max: hp, r: t.r, group, mat,
               flash: 0, state: 'attack', timer: 0, fireT: rand(1.2, 2.8), burst: 0, burstT: 0, away: new V3(), name: t.name, dmgK: 1, ...opts };
   e.dir.subVectors(player.pos, pos).normalize();
@@ -76,7 +77,7 @@ function enemyShoot(e, tp, tv, spread) {
   if (tp === player.pos) tmp4.addScaledVector(accel, time * time * rand(0, .65));
   tmp4.sub(origin).normalize();
   tmp4.x += rand(-.012, .012); tmp4.y += rand(-.012, .012); tmp4.z += rand(-.012, .012);
-  const dmg = e.t.dmg * aggression() * e.dmgK, color = e.faction === 'consortium' ? 2 : 0;
+  const dmg = e.t.dmg * aggression() * e.dmgK, color = e.faction === 'consortium' ? 2 : e.faction === 'choir' ? 1 : 0;
   if (!spread) spawnBolt(origin, tmp.copy(tmp4).normalize().multiplyScalar(speed), color, 1, dmg);
   else for (let k = -2; k <= 2; k++) spawnBolt(origin, tmp.copy(tmp4).applyAxisAngle(UP, k * .075).normalize().multiplyScalar(speed * .85), 1, 1.4, dmg);
 }
@@ -138,8 +139,8 @@ function updateEnemies(dt) {
     if (dist > 9000) { removeEnemy(e); continue; }
     if (dist < 300 && Math.random() < dt * 34) {             // traînée des réacteurs
       tmp3.copy(e.p).addScaledVector(e.dir, -e.t.scale * (e.type === 'bomber' ? 1.7 : 1.15));
-      const blue = e.faction === 'consortium';
-      exhaust.spawn(tmp3.x, tmp3.y, tmp3.z, e.v.x * .45, e.v.y * .45, e.v.z * .45, rand(.2, .42), e.t.scale * rand(.14, .24), blue ? .08 : .8, blue ? .4 : .26, blue ? .85 : .04, 1);
+      const tail = e.faction === 'consortium' ? [.08, .4, .85] : e.faction === 'choir' ? [.45, .1, .85] : [.8, .26, .04];
+      exhaust.spawn(tmp3.x, tmp3.y, tmp3.z, e.v.x * .45, e.v.y * .45, e.v.z * .45, rand(.2, .42), e.t.scale * rand(.14, .24), tail[0], tail[1], tail[2], 1);
     }
     e.fireT -= dt;
     if (e.burst > 0 && (e.burstT -= dt) <= 0) { e.burst--; e.burstT = .14; enemyShoot(e, tp, tv, 0); }

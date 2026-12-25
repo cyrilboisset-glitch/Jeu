@@ -95,9 +95,10 @@ function acceptStory() {
   if (G.active || !chapter()) return;
   G.active = true; G.step = 0; G.data = {}; G.track = 'story';
   banner('CHAPITRE ' + (G.story + 1), chapter().title, '#ffb23e', 3000);
-  say([[chapter().giver, chapter().brief]]);
+  const c = chapter();
   syncTasks();
   saveGame();
+  if (c.film) playFilm(FILMS[c.film](), () => say([[c.giver, c.brief]])); else say([[c.giver, c.brief]]);
 }
 function failTask(rt, message) {          // l'objectif recommence : on revient quand on veut
   toast(message);
@@ -382,7 +383,7 @@ const TASKS = {
       showChoice(pick => {
         G.flags.ending = pick;
         completeTask(rt);
-        showEnding(pick);
+        playFilm(FILMS.oracle(), () => showEnding(pick));
       });
     }
   },

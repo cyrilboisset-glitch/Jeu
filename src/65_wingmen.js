@@ -30,14 +30,14 @@ function removeWings() {
   wings.length = 0;
 }
 function syncWings() {
-  const ids = G.arena ? [] : G.wingmen;
+  const ids = G.arena ? [] : [...G.wingmen, ...storyAllies()];
   if (ids.length === wings.length && wings.every((w, i) => w.id === ids[i])) return;
   removeWings();
   ids.forEach((id, i) => { const w = buildWing(id, i); formationSpot(w, w.p); wings.push(w); });
 }
 function formationSpot(w, out) {
-  const s = w.slot ? 1 : -1;
-  return out.set(s * 11, .6, 6).applyQuaternion(player.q).add(player.pos);
+  const s = w.slot % 2 ? 1 : -1, row = Math.floor(w.slot / 2);
+  return out.set(s * (11 + row * 5), .6, 6 + row * 10).applyQuaternion(player.q).add(player.pos);
 }
 function nextOrder() {
   if (!G.wingmen.length) { toast('Aucun ailier : recrutez-en un à une station (onglet Équipage)'); return; }
@@ -122,6 +122,7 @@ STATION_TABS.equipage = () => STATION_SECTIONS.map(f => f()).join('');
 function wingmenHtml() {
   let html = `<h4>Ailiers (${G.wingmen.length} / ${WING_MAX} en vol)</h4>`;
   for (const [id, w] of Object.entries(WINGMEN)) {
+    if (w.hidden) continue;
     const owned = G.wingOwned.includes(id), flying = G.wingmen.includes(id);
     html += `<div class="card ${flying ? 'active-card' : ''}"><h3>${w.name}<em>${owned ? (flying ? 'AVEC VOUS' : 'AU REPOS') : fmt(w.cost) + ' CR'}</em></h3><p>${w.desc}</p><div class="foot"><span>Vole sur ${SHIPS[w.ship].name}</span>` +
       (!owned ? btn('wing-hire', 'Recruter', id, G.credits < w.cost) : flying ? btn('wing-rest', 'Mettre au repos', id) : btn('wing-call', 'Appeler', id, G.wingmen.length >= WING_MAX)) + '</div></div>';

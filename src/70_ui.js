@@ -172,7 +172,7 @@ function drawMarkers() {
         if (d > (impair.radar ? 220 : 1600)) continue;
         const locked = e === lockTarget;
         const hp = e.hp < e.max || e.ace ? e.hp / e.max : undefined;
-        mark(e.p, e.ace ? 'enemy ace' : 'enemy', locked || e.ace ? e.name : '', e.ace ? '#ffc040' : e.faction === 'consortium' ? '#ff5a78' : '#ff6a2a', d < 900 || e.ace, locked, hp);
+        mark(e.p, e.ace ? 'enemy ace' : 'enemy', locked || e.ace ? e.name : '', e.ace ? '#ffc040' : e.faction === 'consortium' ? '#ff5a78' : e.faction === 'choir' ? '#c070ff' : '#ff6a2a', d < 900 || e.ace, locked, hp);
       }
       if (boss.active && boss.phase === 'fight') for (const p of boss.parts) if (p.alive && !(p.core && boss.shielded))
         mark(p.p, 'enemy', '', '#ff2fc4', true, false, p.hp / p.max);
@@ -656,7 +656,7 @@ function renderTitle() {
   $('newgame').textContent = 'Nouvelle partie';
   $('saveinfo').innerHTML = s
     ? `Sauvegarde : ${s.story >= STORY.length ? 'histoire terminée' : 'chapitre ' + (s.story + 1)} · ${fmt(s.credits)} CR · ${SHIPS[s.ship].name}`
-    : 'Un système à parcourir librement : planètes, stations, contrats, combats et douze chapitres.';
+    : 'Deux systèmes à parcourir librement : planètes, stations, contrats, combats et vingt chapitres.';
   renderOptions();
 }
 let pauseFrom = 'flight';
@@ -676,20 +676,30 @@ function closePause() {
   Sound.setDuck(1);
 }
 
-function showChoice(done) {
+const CLE_CHOICE = { title: 'LA CLÉ', color: '#b88cff', text: 'L’Oracle vacille. La Clé est entre vos mains. À la radio, Sacha attend votre décision.', options: [
+  { id: 'detruire', b: 'Détruire la Clé', d: 'Personne ne commandera jamais l’Oracle. Ni Halden, ni vous.' },
+  { id: 'confier', b: 'La confier à Sacha', d: 'Un tel pouvoir peut protéger tout le système, entre de bonnes mains.' }
+] };
+let choiceDocked = false;
+function showChoice(done, def = CLE_CHOICE) {
+  const from = mode;
+  choiceDocked = from === 'station';
   mode = 'choice';
   clearComms();
-  $('choicetitle').innerHTML = neonText('LA CLÉ', '#b88cff');
-  $('choicetext').textContent = 'L’Oracle vacille. La Clé est entre vos mains. À la radio, Sacha attend votre décision.';
-  $('choices').innerHTML = '<button data-pick="detruire"><b>Détruire la Clé</b>Personne ne commandera jamais l’Oracle. Ni Halden, ni vous.</button><button data-pick="confier"><b>La confier à Sacha</b>Un tel pouvoir peut protéger tout le système, entre de bonnes mains.</button>';
+  $('station').classList.add('hidden');
+  $('choicetitle').innerHTML = neonText(def.title, def.color || '#b88cff');
+  $('choicetext').textContent = def.text;
+  $('choices').innerHTML = def.options.map(o => `<button data-pick="${o.id}" ${o.off ? 'disabled' : ''}><b>${o.b}</b>${o.d}</button>`).join('');
   show('choice', true);
   $('choices').onclick = e => {
     const b = e.target.closest('button[data-pick]');
     if (!b) return;
     $('choices').onclick = null;
     show('choice', false);
-    mode = 'flight';
+    mode = from === 'station' ? 'station' : 'flight';
+    if (mode === 'station') $('station').classList.remove('hidden');
     done(b.dataset.pick);
+    if (mode === 'station') renderStation();
   };
 }
 const ENDINGS = {
@@ -701,13 +711,16 @@ function showEnding(pick) {
   clearComms();
   const [title, text] = ENDINGS[pick], s = G.stats;
   $('endtitle').innerHTML = neonText(title, '#ffb23e');
-  $('endtext').textContent = text;
+  $('endtext').textContent = [text, epilogue(pick)].filter(Boolean).join(' ');
   $('endstats').innerHTML = `Temps de jeu ${Math.round(s.time / 60)} min · ${fmt(s.kills)} appareils abattus · ${fmt(s.contracts)} contrats · ${fmt(s.earned)} CR gagnés<br><b>Merci d’avoir joué.</b>`;
+  $('endng').classList.toggle('hidden', !pick.startsWith('choeur') || !!G.flags.practice);
+  $('endcontinue').textContent = 'Continuer à explorer';
   show('ending', true);
   Sound.setLevel(0);
 }
 function closeEnding() {
   show('ending', false);
   mode = 'flight';
-  banner('SYSTÈME LIBRE', 'Contrats, commerce et exploration', '#4dffa6', 3500);
+  if (G.story === ACT1 && !G.flags.practice) banner('LA PORTE S’EST RALLUMÉE', 'L’acte II vous attend à la prochaine station', '#c070ff', 4500);
+  else banner('SYSTÈME LIBRE', 'Contrats, commerce et exploration', '#4dffa6', 3500);
 }

@@ -144,9 +144,9 @@ function spawnGuards(planet) {
   for (let i = 0; i < task.defenders; i++) {
     const a = i / task.defenders * TAU;
     const p = new V3(Math.cos(a) * 170, PAD_Y + 75 + (i % 2) * 30, Math.sin(a) * 170);
-    spawnEnemy(i === 0 ? 'fighter' : 'drone', p, 'consortium', { guard: true, dmgK: .6 });
+    spawnEnemy(i === 0 ? 'fighter' : 'drone', p, task.faction || 'consortium', { guard: true, dmgK: .6 });
   }
-  say([['echo', 'Des drones du Consortium gardent le site. Impossible de se poser tant qu’ils volent.']]);
+  say([['echo', task.faction === 'choir' ? 'Des drones du Chœur tournent au-dessus du site. Impossible de se poser tant qu’ils volent.' : 'Des drones du Consortium gardent le site. Impossible de se poser tant qu’ils volent.']]);
   Sound.fx.alarm();
 }
 function leaveAtmosphere() {
@@ -440,7 +440,8 @@ function step(dt) {
       if (mode === 'flight') { collideSpace(gdt); collideBoss(); updateMineAI(gdt); updateAmbient(gdt); }
     } else {
       collideSurface(gdt);
-      if (G.story === 8 && G.active && !enemies.some(e => e.guard) && planetHere.id === 'ossane') G.data.cleared = true;
+      const t = taskOf('story');
+      if (t?.type === 'land' && t.defenders && t.planet === planetHere.id && !enemies.some(e => e.guard)) G.data.cleared = true;
     }
   }
   if (mode === 'flight') {
@@ -477,7 +478,9 @@ function step(dt) {
     if (deadT > 2.6 && $('dead').classList.contains('hidden')) showDeadScreen();
   } else if (mode === 'choice' || mode === 'ending' || mode === 'arenaover') {
     stationAngle += dt * .2;
-    orbitCamera(player.pos, 18, 5, Math.atan2(-player.pos.x, -player.pos.z) + Math.sin(stationAngle) * .7);
+    const s = mode === 'choice' && choiceDocked && stationObj(dockedAt);
+    if (s) orbitCamera(s.pos, s.radius * 3.2 + 95, s.radius * .9 + 26, stationAngle * .25);
+    else orbitCamera(player.pos, 18, 5, Math.atan2(-player.pos.x, -player.pos.z) + Math.sin(stationAngle) * .7);
   }
 
   if (fx.fade > 0 && mode === 'flight') fx.fade = Math.max(0, fx.fade - dt * .7);
@@ -702,6 +705,7 @@ click('newgame', () => {
   if (loadSave() && !newArmed) { newArmed = true; $('newgame').textContent = 'Effacer la sauvegarde ?'; return; }
   store.del(SAVE_KEY);
   startNewGame();
+  playFilm(FILMS.intro());
 });
 click('helpbtn', () => openHelp('title'));
 click('pausehelp', () => openHelp('pause'));
@@ -739,13 +743,14 @@ function boot() {
   applyShip();
   showTitle();
   if (location.hash.includes('boss')) startPractice();
+  else if (location.hash.includes('acte2')) startAct2();
   window.__started = true;
   $('loading').style.opacity = 0;
   setTimeout(() => $('loading').remove(), 700);
   last = performance.now();
   requestAnimationFrame(frame);
 }
-if (location.hash.includes('debug')) window.__game = { foot, hero, rover, WRECKS, DECKS, ZONES, GATES, WHALES, jellies, patrol, spawnPatrol, repAdd, useAbility, breakSystem, wings,
+if (location.hash.includes('debug')) window.__game = { hurtBoss, killEnemy, SITES, GATES, film, FILMS, playFilm, STORY, startAct2, startNewGamePlus, showEnding, foot, hero, rover, WRECKS, DECKS, ZONES, GATES, WHALES, jellies, patrol, spawnPatrol, repAdd, useAbility, breakSystem, wings,
   get G() { return G; }, get mode() { return mode; }, get env() { return env; }, get planet() { return planetHere; },
   player, input, RT, enemies, boss, comms, items, chunks, fx, settings, stations: stationObjs, planets: PLANETS,
   spawnEnemy, spawnBoss, renderer, Sound, get rocks() { return rocks; }, get mines() { return mines; }, get lock() { return lockTarget; }, get ally() { return ally; }, get st() { return ST; },
