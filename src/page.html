@@ -476,8 +476,11 @@
   #footstick, #stick { border-color:rgba(190,225,240,.35); background:rgba(12,18,26,.28); } #footstick i, #stick i { background:rgba(210,240,250,.55); }
   #fbdash { --ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12a8 8 0 0 1 13.900-5.400L20 9M20 4v5h-5M20 12a8 8 0 0 1-13.900 5.400L4 15M4 20v-5h5'/%3E%3C/svg%3E"); } #fbdash.cooling { opacity:.55; }
   #fbnade { --ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='14.5' r='6'/%3E%3Cpath d='M9 8.500V6h4v2.500M13 6h3.500l1.500 3'/%3E%3C/svg%3E"); }
-  #btnover { --ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2.500l2.200 6.300 6.300 2.200-6.300 2.200L12 19.500l-2.200-6.300L3.500 11l6.300-2.200z'/%3E%3C/svg%3E"); color:#ffe2b0; border-color:#ffb23e !important; background:rgba(80,42,0,.6) !important; animation:stylepulse .7s infinite alternate; }
-  #footbtns { width:148px; flex-wrap:wrap; justify-content:flex-end; }
+  #btnover { position:absolute; right:100%; bottom:0; margin-right:9px; --ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2.500l2.200 6.300 6.300 2.200-6.300 2.200L12 19.500l-2.200-6.300L3.500 11l6.300-2.200z'/%3E%3C/svg%3E"); color:#ffe2b0; border-color:#ffb23e !important; background:rgba(80,42,0,.6) !important; animation:stylepulse .7s infinite alternate; }
+  body.lefty #btnover { right:auto; left:100%; margin:0 0 0 9px; }
+  #footbtns { display:grid; grid-template-columns:68px 68px; grid-template-rows:68px 68px; }                 /* places fixes : rien ne bouge sous le doigt */
+  #fbdash { grid-area:1/1; } #fbfire { grid-area:1/2; } #fbnade { grid-area:2/1; } #fbjump { grid-area:2/2; }
+  body:not(.touch) #footbtns { display:none; }
   #footjet { position:absolute; left:calc(var(--sal) + 14px); top:calc(var(--sat) + 96px); width:160px; font-size:12px; font-weight:600; color:#8fb6c8; }
   #footjet div { margin-top:4px; height:5px; border-radius:3px; overflow:hidden; background:rgba(255,255,255,.1); }
   #footjet i { display:block; height:100%; background:#ffb23e; transform-origin:left; }

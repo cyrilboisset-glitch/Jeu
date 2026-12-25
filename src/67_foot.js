@@ -355,6 +355,7 @@ function footHud() {
   gauge('foothpfill', foot.hp / 100);
   $('foothp').classList.toggle('hidden', !place.armed && foot.hp >= 100);
   $('fbfire').classList.toggle('hidden', !place.armed);
+  footPlusHud();
 }
 renderer.domElement.addEventListener('pointerdown', e => {
   if (mode !== 'foot') return;

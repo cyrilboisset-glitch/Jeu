@@ -120,7 +120,11 @@ function updateTrails(dt) {
     for (let k = TRAIL_N - 1; k > 0; k--) t.pts[k].copy(t.pts[k - 1]).add(trailShift);
     trailPoint(i, t.pts[0]);
     t.mesh.visible = t.power > .015;
-    if (!t.mesh.visible) return;
+    if (t.mesh.visible) shapeTrail(t, engine);
+  });
+}
+function faceTrails() { camera.getWorldPosition(trailEye); rig.trails.forEach((t, i) => { if (t.mesh.visible) shapeTrail(t, i >= 2); }); }      // photo : la caméra tourne, le temps non
+function shapeTrail(t, engine) {
     const pos = t.geo.attributes.position.array, col = t.geo.attributes.color.array, w0 = engine ? .17 : .06;
     for (let k = 0; k < TRAIL_N; k++) {
       const p = t.pts[k], q = t.pts[Math.min(TRAIL_N - 1, k + 1)], r = t.pts[Math.max(0, k - 1)];
@@ -133,7 +137,6 @@ function updateTrails(dt) {
       for (let v = 0; v < 2; v++) col.set([t.color.r * a, t.color.g * a, t.color.b * a], k * 6 + v * 3);
     }
     t.geo.attributes.position.needsUpdate = t.geo.attributes.color.needsUpdate = true;
-  });
 }
 function trailPoint(i, out) {
   if (i < 2) out.set((i ? 1 : -1) * shipDef.tips.x, shipDef.tips.y, shipDef.tips.z);

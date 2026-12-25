@@ -164,6 +164,7 @@ MODES.photo = () => {
   camera.position.set(photo.target.x + Math.sin(photo.yaw) * c * d, photo.target.y + Math.sin(photo.pitch) * d, photo.target.z + Math.cos(photo.yaw) * c * d);
   camera.up.set(0, 1, 0);
   camera.lookAt(photo.target);
+  camera.updateMatrixWorld(); faceTrails();
 };
 const zoomPhoto = k => { if (photo) photo.dist = clamp(photo.dist * k, 3.5, 140); };
 const pinch = new Map();

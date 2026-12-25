@@ -19,7 +19,7 @@ function footDash() {
 }
 /* déplacements supplémentaires ; rend vrai pendant l'esquive */
 function footExtras(dt) {
-  foot.dashCd -= dt; foot.aimT -= dt;
+  foot.dashCd -= dt; foot.aimT -= dt; footTrack(dt);
   if (foot.nades < 3 && (foot.nadeT -= dt) <= 0) { foot.nades++; foot.nadeT = 7; }
   if (foot.dash <= 0) return false;
   foot.dash -= dt;
@@ -41,6 +41,28 @@ function footJet(dt, jump, onGround) {
   }
   if (Math.random() < dt * 9) Sound.fx.jet();
 }
+/* écart entre le viseur et la direction tmp (unitaire) ; avec l'aide, la hauteur compte moins : une cible qui flotte juste au-dessus reste prenable */
+function footOff() {
+  let y = Math.atan2(-tmp.x, -tmp.z) - Math.atan2(-footAimDir.x, -footAimDir.z); y = Math.atan2(Math.sin(y), Math.cos(y));
+  return Math.hypot(y * Math.hypot(tmp.x, tmp.z), (Math.asin(clamp(tmp.y, -1, 1)) - Math.asin(clamp(footAimDir.y, -1, 1))) * (settings.aim ? .4 : 1));
+}
+/* pendant le tir, la vue accompagne la cible la plus proche du viseur : au doigt, on ne peut pas suivre et tirer à la fois */
+function footTrack(dt) {
+  if (!settings.aim || foot.aimT < 1.25 || foot.rover) return;
+  camera.getWorldDirection(footAimDir);
+  let best = null, bs = settings.aim > 1 ? 1 : .7;
+  for (const s of foot.place.sentries) {
+    if (!s.alive || !(s.awake || s.p.distanceToSquared(foot.p) < 400)) continue;
+    tmp.subVectors(s.p, camera.position); const d = tmp.length(); if (d > 34) continue;
+    tmp.divideScalar(d); const a = footOff() + d * .006; if (a < bs && clearLine(foot.p, s.p, foot.place.walls)) { bs = a; best = s; }
+  }
+  if (!best) return;
+  tmp.subVectors(best.p, camera.position).normalize();
+  let turn = Math.atan2(-tmp.x, -tmp.z) - Math.atan2(-footAimDir.x, -footAimDir.z); turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+  const k = 1 - Math.exp(-(settings.aim > 1 ? 5.5 : 3) * (isTouch ? 1.4 : 1) * dt);
+  foot.yaw += turn * k; const lift = (Math.asin(clamp(footAimDir.y, -1, 1)) - Math.asin(clamp(tmp.y, -1, 1))) * k;
+  if (lift > 0 ? foot.pitch < .45 : foot.pitch > -.22) foot.pitch += lift;                      // sans plaquer la caméra au sol quand la cible est au-dessus
+}
 /* point visé au centre de l'écran, aimanté par les cibles proches de l'axe */
 const footAimDir = new V3();
 function footAim(from, out) {
@@ -49,7 +71,7 @@ function footAim(from, out) {
   for (const s of foot.place.sentries) {
     if (!s.alive) continue;
     tmp.subVectors(s.p, camera.position); const d = tmp.length(); if (d > 60) continue;
-    const a = Math.acos(clamp(tmp.dot(footAimDir) / d, -1, 1)) - Math.atan((s.rad || .8) / d); if (a < bs) { bs = a; best = s; }
+    tmp.divideScalar(d); const a = footOff() - Math.atan((s.rad || .8) / d); if (a < bs && clearLine(foot.p, s.p, foot.place.walls)) { bs = a; best = s; }
   }
   foot.target = best;
   if (best) return out.subVectors(best.p, from).normalize();
@@ -143,13 +165,12 @@ function guardSite(place, p, level) {
   if (level > 1) list.push(guardian(place, ...spot(n), level));
   return () => list.some(s => s.alive);
 }
-hook('hud', () => {
-  if (mode !== 'foot') return;
+function footPlusHud() {                                        // appelé par footHud : l'affichage de vol s'arrête avant d'arriver ici
   const armed = foot.place.armed && !foot.rover;
   gauge('footjetfill', foot.jet / 100); $('footjet').classList.toggle('hidden', foot.rover || foot.jet >= 99.5 && foot.thrust < .05);
   $('footaim').classList.toggle('on', armed && (foot.sh > .4)); $('footaim').classList.toggle('lock', !!foot.target?.alive);
   $('fbnade').classList.toggle('hidden', !armed); $('fbdash').classList.toggle('hidden', !!foot.rover); $('fbdash').classList.toggle('cooling', foot.dashCd > 0);
   setText('fbnade', `Grenade ${foot.nades}`);
-});
+}
 for (const [id, fn] of [['fbdash', footDash], ['fbnade', footNade]]) $(id).addEventListener('pointerdown', e => { e.preventDefault(); Sound.init(); fn(); });
 addEventListener('keydown', e => { if (mode !== 'foot' || e.repeat || e.ctrlKey || e.metaKey) return; const k = e.key.toLowerCase(); if (k === 'r') footDash(); else if (k === 'g') footNade(); });
