@@ -99,7 +99,8 @@ function updatePrep() {
   const p = nearWorld();
   if (!p) { if (prep.planet && prep.planet.pos.distanceTo(player.pos) > prep.planet.R * 5 + 3000) { prep.planet = prep.steps = null; prep.ready = false; disposeSurface(); } return; }
   if (prep.planet !== p || weather.force === null && dayTime(p, weather.tod) !== weather.tod && (prep.steps || prep.ready) && prep.planet === p && surfGroup) { prep.planet = p; prep.ready = false; prep.steps = prepSteps(p); }      // autre lieu, ou autre heure
-  runPrep(player.cruise === 'on' ? 11 : p.pos.distanceTo(player.pos) < p.R * 1.7 ? 9 : 6);
+  const now = performance.now(), slow = now - (prep.at || 0) > 20 && now - (prep.at || 0) < 200, near = p.pos.distanceTo(player.pos) < p.R * 1.7; prep.at = now;
+  runPrep(near ? 9 : enemies.length || slow ? 2.5 : player.cruise === 'on' ? 9 : 5);              // discret tant que rien ne presse : l'image passe d'abord
 }
 const jumpBusy = () => typeof jumping !== 'undefined' && jumping;
 
