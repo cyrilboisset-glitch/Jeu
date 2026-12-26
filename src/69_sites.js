@@ -86,13 +86,13 @@ function farSpots(place) {
 
 /* ---------- Atterrissage libre ---------- */
 const treesAt = (x, z) => { const W = woodMask.value?.image; if (!W || W.width < 8) return 0; const u = Math.floor((x / HT_SIZE + .5) * W.width), v = Math.floor((z / HT_SIZE + .5) * W.width); return u < 0 || v < 0 || u >= W.width || v >= W.width ? 0 : W.data[u + v * W.width] / 255; };
-const landN = new V3();
+const landN = new V3(); let landWhy = '';                       // ce qui empêche de se poser, s'il y a lieu
 function landSpot() {                                          // terrain dégagé, assez plat, au sec : rend la hauteur du sol, ou null
-  const x = player.pos.x, z = player.pos.z; if (surfType === 'gas' || air.on || Math.hypot(x, z) < 150 || Math.hypot(x, z) > 2040) return null;
-  const y = meshAt(x, z), sea = surfType === 'terra' || surfType === 'ocean'; if (player.pos.y - y > 48 || player.speed > ST.speed * .95 || player.boosting) return null;
-  if (sea && y < 2.4 || surfType === 'lava' && y < 6 || treesAt(x, z) > .10) return null;
+  const x = player.pos.x, z = player.pos.z; landWhy = ''; if (surfType === 'gas' || air.on || Math.hypot(x, z) < 150 || Math.hypot(x, z) > 2040) return null;
+  const y = meshAt(x, z), sea = surfType === 'terra' || surfType === 'ocean'; if (player.pos.y - y > 48) return null; if (player.speed > ST.speed * .95 || player.boosting) { landWhy = 'trop vite'; return null; }
+  if (sea && y < 2.4 || surfType === 'lava' && y < 6) { landWhy = surfType === 'lava' ? 'lave' : 'eau'; return null; } if (treesAt(x, z) > .10) { landWhy = 'forêt'; return null; }
   const a = meshAt(x + 5, z), b = meshAt(x - 5, z), c = meshAt(x, z + 5), d = meshAt(x, z - 5); landN.set((b - a) / 10, 1, (d - c) / 10);
-  if (Math.hypot(landN.x, landN.z) > .34 || Math.max(a, b, c, d) - Math.min(a, b, c, d) > 4.2) return null; landN.normalize(); return y;
+  if (Math.hypot(landN.x, landN.z) > .34 || Math.max(a, b, c, d) - Math.min(a, b, c, d) > 4.2) { landWhy = 'pente trop forte'; return null; } landN.normalize(); return y;
 }
 function landHere() {
   const y0 = landSpot(); if (y0 === null) return;

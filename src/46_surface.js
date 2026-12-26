@@ -361,7 +361,7 @@ function* terrainMesh() {
 const flora = [], floraView = { dir: new V3(0, 0, 0), pos: new V3(1e9, 0, 0), half: 0, d: new V3() };
 function floraSet(mesh, lo, near = lo?.userData.near || .042) {
   const e = { mesh, low: null, near, src: null };
-  if (lo) { e.low = new THREE.InstancedMesh(lo, mesh.material, mesh.instanceMatrix.count); e.low.frustumCulled = false; e.low.receiveShadow = true; e.low.count = 0; mesh.add(e.low); }
+  if (lo) { e.low = new THREE.InstancedMesh(lo, mesh.material, mesh.instanceMatrix.count); e.low.frustumCulled = false; e.low.receiveShadow = true; e.low.count = 0; if (mesh.instanceColor) e.low.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count * 3), 3); mesh.add(e.low); }          // même format que l'original dès la création : un seul programme graphique
   flora.push(e);
   return mesh;
 }

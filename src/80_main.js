@@ -319,6 +319,7 @@ const fwdUp = () => forwardOf(player.q, tmp4).y;
 function contextAction() {
   if (mode === 'landed') return loadingCargo ? null : ['Décoller', takeOff];
   if (mode !== 'flight' || !player.alive || G.arena) return null;
+  if (air.auto) return ['Reprendre la main', () => endAuto('Pilotage manuel')];
   if (env === 'surface') {
     const dist = Math.hypot(player.pos.x, player.pos.z);
     if (!air.on && dist < 140 && player.pos.y < 240) return enemies.some(e => e.guard) ? null : ['Se poser', startLanding];
@@ -327,7 +328,6 @@ function contextAction() {
     return (player.pos.y > 420 || dist > 650 || visitedPad) && !raidList.length ? ['Regagner l’espace', leaveAtmosphere] : null;
   }
   if (player.cruise === 'on') return null;
-  if (air.auto) return ['Reprendre les commandes', () => endAuto('Pilotage manuel')];
   for (const f of ACTIONS) { const a = f(); if (a) return a; }
   for (const s of activeStations()) if (player.pos.distanceTo(s.dock) < 240 && !enemies.some(e => !e.passive && e.p.distanceTo(player.pos) < 350))
     return dockingRefused(s.def) ? ['Amarrage refusé', () => toast('Payez votre amende au Consortium depuis une autre station')] : [`S’amarrer · ${s.def.name}`, () => dockAt(s)];

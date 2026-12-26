@@ -206,9 +206,12 @@ function airPilot(dt, inp) {                                   // appelé par fl
     else {
       const x = player.pos.x + air.off.x, z = player.pos.z + air.off.z, far = Math.hypot(x, z), tx = far > 1 ? x / far * 560 : 0, tz = far > 1 ? z / far * 560 : 560;
       const flat = Math.hypot(tx - x, tz - z), drop = (H - 270) / (H > AIR.floor ? 1 + (airGain(H) - 1) * .75 : 1);
-      if (!air.on && (H < 330 || far < 640)) { player.throttle = .5; endAuto('Pilotage manuel'); return false; }
-      const pitch = clamp(Math.atan2(drop, Math.max(flat, 1)), .06, 1.05);
-      apPt.set(tx - x, 0, tz - z).normalize().multiplyScalar(Math.cos(pitch)).setY(-Math.sin(pitch)).add(player.pos);
+      forwardOf(player.q, airA).setY(0).normalize(); const faces = far > 1 ? -(airA.x * x + airA.z * z) / far : 1;
+      if (!air.on && (H < 330 || H < 700 && far < 720 && faces > .92)) { player.throttle = .5; endAuto('Pilotage manuel'); return false; }        // on rend la main face à la base
+      const pitch = clamp(Math.atan2(drop, Math.max(flat, 1)), .06, 1.05); apPt.set(tx - x, 0, tz - z);
+      if (drop > flat * 1.8 && H < 820) apPt.set(-x, 0, -z);
+      else if (drop > flat * 1.8) { apPt.set(-z, 0, x); if (apPt.dot(player.vel) < 0) apPt.negate(); if (far < 1) apPt.copy(air.way); apPt.normalize().addScaledVector(airV.set(tx - x, 0, tz - z), 1 / 420); }        // à la verticale de la base : on descend en spirale
+      apPt.normalize().multiplyScalar(Math.cos(pitch)).setY(-Math.sin(pitch)).add(player.pos);
     }
   } else {
     if (env === 'space') {

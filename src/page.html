@@ -358,6 +358,9 @@
     #bl { width:36vw; bottom:calc(var(--sab) + 156px); }
     #bc { left:calc(var(--sal) + 14px); transform:none; }
     #action { bottom:calc(var(--sab) + 230px); }
+    /* en vol, les boutons de tir occupent la droite : l'action se range du côté libre */
+    #hud:not(.grounded):not(.onfoot) #action { left:calc(var(--sal) + 14px); transform:none; max-width:calc(100vw - 206px); white-space:normal; font-size:14px; line-height:1.2; padding:11px 14px; }
+    body.lefty #hud:not(.grounded):not(.onfoot) #action { left:auto; right:calc(var(--sar) + 14px); }
     #toast { bottom:calc(var(--sab) + 282px); }
     #btnout { bottom:calc(var(--sab) + 288px); }
     #hud.canout #toast { bottom:calc(var(--sab) + 342px); }
@@ -437,7 +440,7 @@
   button.off { text-decoration:none; opacity:.55; }
   button.primary { font-size:16px; padding:14px 34px; color:#04141a; border:0; background:linear-gradient(180deg, #f2feff, #86eef8); box-shadow:0 0 34px rgba(39,243,255,.22), inset 0 -1px 0 rgba(0,40,50,.25); }
   button.primary:hover { background:linear-gradient(180deg, #ffffff, #a8f6ff); }
-  .label { color:var(--mut); font-weight:500; }
+  .label { color:#c3d3dc; font-weight:500; text-shadow:0 0 3px rgba(0,0,0,.9), 0 1px 5px rgba(0,0,0,.75); }
   .bar { height:6px; border:0; border-radius:4px; background:rgba(200,230,245,.15); }
   .bar i { border-radius:4px; }
   .note, .tag { color:var(--mut); } .note b { color:var(--ink); }
@@ -462,7 +465,7 @@
   #btndodge.cooling { background:linear-gradient(0deg, rgba(39,243,255,.28) var(--cd), rgba(12,18,26,.55) var(--cd)); }
   #throttle { border-radius:20px; border-color:rgba(190,225,240,.26); background:rgba(12,18,26,.55); overflow:visible; }
   #thrfill { left:4px; right:4px; top:4px; bottom:4px; border-radius:16px; background:linear-gradient(0deg, rgba(39,243,255,.35), rgba(150,245,255,.85)); }
-  #throttle span { top:-19px; font-size:12px; color:var(--mut); }
+  #throttle span { top:-19px; font-size:12px; color:#c3d3dc; text-shadow:0 0 3px rgba(0,0,0,.9), 0 1px 5px rgba(0,0,0,.75); }
   #speed { font-size:17px; margin-top:0; } #speed small { font-size:12px; font-weight:500; color:var(--mut); }
   #shieldfill { background:linear-gradient(90deg, #12a7c4, #7ff3ff); } #hullfill { background:linear-gradient(90deg, #d8641a, #ffc46a); } #bl.low #hullfill { background:var(--rd); }
   #boostfill { background:linear-gradient(90deg, #a81a86, #ff6ad6); }

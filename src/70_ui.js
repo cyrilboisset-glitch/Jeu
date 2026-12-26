@@ -286,7 +286,11 @@ function setAction(label, fn) {
 function doAction() { if (actionFn) { Sound.fx.ui(); actionFn(); } }
 function placeName() {
   if (air.on) { const k = 1.4 * Math.exp(Math.log(85) * (airH() - AIR.floor) / (AIR.top - AIR.floor)); return `${planetHere.name} · altitude ${k < 10 ? k.toFixed(1).replace('.', ',') : Math.round(k)} km`; }
-  if (env === 'surface') return `${planetHere.site} · ${planetHere.name}`;
+  if (env === 'surface') {
+    const over = Math.round(player.pos.y - meshAt(player.pos.x, player.pos.z)), far = Math.hypot(player.pos.x, player.pos.z) > 150;
+    if (mode !== 'flight' || surfType === 'gas' || !far || over > 160) return `${planetHere.site} · ${planetHere.name}`;
+    const no = landSpot() === null && over <= 48 ? landWhy : ''; return `${planetHere.name} · ${Math.max(over, 1)} m du sol${no ? ' · ' + no : ''}`;      // près du sol : la hauteur, et ce qui empêche de se poser
+  }
   for (const z of ZONES) if (z.pos.distanceTo(player.pos) < z.r) return z.name;
   for (const s of activeStations()) if (s.pos.distanceTo(player.pos) < 900) return s.def.name;
   for (const p of PLANETS) if (p.pos.distanceTo(player.pos) < p.R * 3.2) return 'Orbite de ' + p.name;
