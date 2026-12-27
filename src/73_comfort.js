@@ -52,6 +52,7 @@ if (settings.tilt && isTouch) {                                   // iPhone : l'
 function comfortOption(o) {
   if (o === 'cb') { settings.cb = (settings.cb + 1) % 4; store.set('nd6.cb', settings.cb); applyAccess(); }
   else if (o === 'lefty') { settings.lefty = !settings.lefty; store.set('nd6.lefty', settings.lefty ? '1' : '0'); applyAccess(); }
+  else if (o === 'slide') { settings.slide = (settings.slide + 1) % 4; store.set('nd12.slide', settings.slide); }
   else if (o === 'tilt') { if (settings.tilt) tiltOff(); else tiltOn(); }
   else if (o === 'lang') {                          // la page se recharge dans l'autre langue
     if (mode === 'pause') saveGame();
@@ -59,8 +60,9 @@ function comfortOption(o) {
     location.reload();
   }
 }
+const SLIDE_NAMES = ['Deux doigts : vitesse', 'Deux doigts : vitesse inversée', 'Deux doigts : altitude', 'Deux doigts : altitude inversée'];
 const comfortButtons = () => `<button data-opt="lang" data-noi18n>${LANG === 'en' ? 'Français' : 'English'}</button><button data-opt="cb" class="${settings.cb ? 'on' : ''}">${CB_NAMES[settings.cb]}</button>` +
-  (isTouch ? `<button data-opt="lefty" class="${settings.lefty ? 'on' : ''}">Main gauche</button><button data-opt="tilt" class="${settings.tilt ? 'on' : ''}">Incliner pour piloter</button>` : '');
+  (isTouch ? `<button data-opt="lefty" class="${settings.lefty ? 'on' : ''}">Main gauche</button><button data-opt="tilt" class="${settings.tilt ? 'on' : ''}">Incliner pour piloter</button>` : `<button data-opt="slide" class="${settings.slide ? 'on' : ''}">${SLIDE_NAMES[settings.slide]}</button>`);
 
 /* ---------- Tutoriel : les gestes, un par un, avec de vraies cibles ---------- */
 const tutoAuto = () => store.get('nd6.tuto') !== 'done' && (!location.hash.includes('debug') || location.hash.includes('tuto'));
@@ -79,7 +81,7 @@ function makeBuoy(p) {
 const TUTO = [
   { id: 'steer', say: ['Glissez le doigt sur l’écran pour diriger le vaisseau.', 'Bougez la souris, ou les flèches, pour diriger le vaisseau.'],
     enter: t => { t.q = player.q.clone(); t.turn = 0; }, done: t => { t.turn += t.q.angleTo(player.q); t.q.copy(player.q); return t.turn > 1.6; } },
-  { id: 'throttle', say: ['Réglez votre vitesse avec le curseur GAZ, à droite.', 'Réglez les gaz : molette, ou Z et S (W et S).'],
+  { id: 'throttle', say: ['Réglez votre vitesse avec le curseur GAZ, à droite.', 'Réglez les gaz : molette, deux doigts sur le pavé tactile, ou Z et S (W et S).'],
     enter: t => { t.v = player.throttle; }, done: t => Math.abs(player.throttle - t.v) > .2 },
   { id: 'targets', say: ['Détruisez les trois balises : visez-les et maintenez TIR.', 'Détruisez les trois balises : visez-les et tirez (clic ou Espace).'],
     enter: t => { t.list = [-1, 0, 1].map(i => makeBuoy(pointAhead(170 + Math.abs(i) * 30, 0).add(new V3(i * 36, Math.abs(i) * 8, 0).applyQuaternion(player.q)))); },

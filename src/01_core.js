@@ -56,7 +56,7 @@ const MAX = QUALITY.ultra;
 const settings = {
   quality: QUALITY[store.get('nd.quality')] ? store.get('nd.quality') : (isTouch ? 'medium' : 'ultra'),
   difficulty: store.get('nd2.difficulty') || 'normal', autofire: store.get('nd2.autofire') !== '0',
-  invertY: store.get('nd2.invertY') === '1',
+  invertY: store.get('nd2.invertY') === '1', slide: (+store.get('nd12.slide') || 0) & 3,          // deux doigts ou molette : 0 vitesse, 2 altitude ; + 1 : sens inversé
   voice: store.get('nd2.voice') === '1',
   view: store.get('nd3.view') || 'chase', sens: +(store.get('nd3.sens') || 1), damageNumbers: store.get('nd3.dmgnum') !== '0'
 };

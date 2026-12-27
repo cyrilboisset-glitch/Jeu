@@ -635,7 +635,23 @@ const release = e => {
 addEventListener('pointerup', release);
 addEventListener('pointercancel', release);
 addEventListener('contextmenu', e => e.preventDefault());
-addEventListener('wheel', e => { if (mode === 'flight') { player.throttle = clamp(player.throttle - e.deltaY * .0009, 0, 1); manualThrottle(); } }, { passive: true });
+/* Molette et pavé tactile envoient le même évènement, mais en sens contraire : rouler vers le haut donne un delta négatif,
+   glisser deux doigts vers le haut un delta positif (défilement naturel). On reconnaît une souris à ses crans entiers. */
+const swipe = { at: -1e9, pad: false };
+function slideUp(e) {                                          // positif quand la main va vers le haut
+  const dy = e.deltaY * (e.deltaMode === 1 ? 18 : 1), w = Math.abs(e.wheelDeltaY ?? (Number.isInteger(dy) && Math.abs(dy) >= 50 ? 120 : 1));
+  if (e.timeStamp - swipe.at > 300) swipe.pad = false;         // nouveau geste
+  swipe.at = e.timeStamp;
+  if (!w || w % 120 || w === Math.abs(dy) * 3) swipe.pad = true;
+  return dy * ((e.webkitDirectionInvertedFromDevice ?? swipe.pad) ? 1 : -1) * (settings.slide & 1 ? -1 : 1);
+}
+addEventListener('wheel', e => {
+  if (mode !== 'flight' || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;      // pincer ou glisser de côté : rien à voir
+  const up = slideUp(e);
+  if (settings.slide & 2) input.slide = clamp(input.slide + up * .006, -1, 1);
+  else { player.throttle = clamp(player.throttle + up * .0009, 0, 1); manualThrottle(); }
+}, { passive: true });
+hook('always', dt => { if (input.slide) { input.slide *= Math.exp(-5 * dt); if (mode !== 'flight' || Math.abs(input.slide) < .01) input.slide = 0; } });
 
 function holdButton(id, set) {
   const b = $(id);

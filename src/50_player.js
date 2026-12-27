@@ -73,7 +73,7 @@ function restoreShip() {                 // plein complet (amarrage, réappariti
 }
 
 /* ============================================================ Commandes */
-const input = { keys: new Set(), mx: 0, my: 0, holdX: -999, holdY: -999, useMouse: false, mouseFire: false, stick: null, sx: 0, sy: 0, fire: false, boost: false };
+const input = { keys: new Set(), mx: 0, my: 0, holdX: -999, holdY: -999, useMouse: false, mouseFire: false, stick: null, sx: 0, sy: 0, slide: 0, fire: false, boost: false };
 const isDown = (...codes) => codes.some(c => input.keys.has(c));
 function steering() {
   let x = (isDown('ArrowRight') ? 1 : 0) - (isDown('ArrowLeft') ? 1 : 0);
@@ -87,6 +87,7 @@ function steering() {
   }
   if (tilt.on && tilt.got && !input.stick) { x = tilt.x; y = tilt.y; }
   if (pad.x || pad.y) { x = pad.x; y = pad.y; }
+  if (input.slide) y = clamp(y - input.slide * (settings.invertY ? -1 : 1), -1, 1);         // deux doigts vers le haut : le nez monte
   return {
     x, y,
     roll: (isDown('KeyD') ? 1 : 0) - (isDown('KeyA') ? 1 : 0) + pad.roll,
