@@ -262,6 +262,10 @@
   .screen h2 svg { height:clamp(26px, 6vw, 44px); max-width:88vw; overflow:visible; }
   .row { display:flex; flex-wrap:wrap; justify-content:center; gap:7px; }
   .opts { display:flex; flex-direction:column; align-items:center; gap:8px; }
+  .look { display:flex; align-items:center; gap:9px; font-size:14px; font-weight:600; color:var(--mut); text-shadow:0 1px 3px rgba(0,0,0,.8); }
+  .look div { display:flex; padding:3px; gap:3px; border-radius:13px; border:1px solid var(--line); background:rgba(9,13,19,.62); }
+  .look button { min-height:38px; padding:8px 18px; border:0; border-radius:10px; background:transparent; color:var(--mut); }
+  .look button.on { background:#e9fbff; color:#04141a; }
   .opts button { font-size:12px; padding:8px 11px; }
   .note { font-size:13px; line-height:1.7; color:#9ab9c8; max-width:560px; text-shadow:0 1px 3px rgba(0,0,0,.8); }
   .note b { color:#dff; }
@@ -542,6 +546,7 @@
   @media (max-height:520px) and (min-width:700px) { #bc { right:auto; left:calc(var(--sal) + 14px); top:calc(var(--sat) + 78px); } body.lefty #bc { left:auto; right:calc(var(--sar) + 14px); } #fps { top:calc(var(--sat) + 54px); } }
   @media (max-height:520px) { #title { padding-top:calc(var(--sat) + 12px); } }
   @media (max-width:520px) { #tr button { width:42px; min-width:42px; height:42px; } #stabs, #ptabs { padding:0 4px; } #stabs button, #ptabs button { font-size:13px; padding:12px 3px; } table.market td { font-size:13.5px; padding:7px 2px; } table.market th { padding:4px 2px; } table.market button { min-height:38px; font-size:12.5px; padding:6px 7px; margin-left:2px; border-radius:8px; } .card h3 .pips i { width:10px; } }
+/*@@ANIME@@*/
 </style>
 <script type="importmap">
 {
@@ -608,6 +613,7 @@
 </div>
 <div id="stick" class="hidden"><i></i></div>
 <div id="popups"></div>
+<div id="sfx" aria-hidden="true"></div>
 <div id="banner"></div>
 <div id="comms" class="hidden"><div id="cportrait"></div><div><div id="cname"></div><div id="ctext" data-noi18n></div></div><div id="cnext">▶</div></div>
 
@@ -620,6 +626,7 @@
     <button class="primary" id="arenabtn">Arène (survie)</button>
   </div>
   <div class="row"><button id="dailybtn">Défi du jour</button><button id="rushbtn">Boss à la chaîne</button><button id="multibtn">À plusieurs</button></div>
+  <div class="look" id="titlelook"></div>
   <div class="note" id="saveinfo"></div>
   <div class="opts" id="titleopts"></div>
   <div class="row"><button id="optsbtn">Réglages</button><button id="helpbtn">Commandes</button><button id="keysbtn" class="nottouch">Touches</button><button id="savebtn">Sauvegarde</button></div>
@@ -629,6 +636,7 @@
   <h2 id="pausetitle"></h2>
   <button class="primary" id="resume">Reprendre</button>
   <div class="row"><button id="photobtn">Mode photo</button><button id="pausetuto">Tutoriel</button><button id="pausehelp">Commandes</button><button id="pausekeys" class="nottouch">Touches</button><button id="pausesave">Sauvegarde</button><button id="quit">Menu principal</button></div>
+  <div class="look" id="pauselook"></div>
   <div class="opts" id="pauseopts"></div>
 </div>
 

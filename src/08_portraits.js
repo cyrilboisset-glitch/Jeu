@@ -57,6 +57,7 @@ function frame52(color, body, defs = '') {
     `<rect width="64" height="64" fill="#070a10"/><rect width="64" height="64" fill="url(#bgG)"/>${body}</svg>`;
 }
 function portrait(who) {
+  if (isAnime()) return inkPortrait(who);
   const color = CHARS[who].color;
   if (who === 'echo') {
     const wave = [3, 6, 10, 15, 8, 18, 22, 12, 19, 9, 14, 7, 4].map((h, i) => `<rect x="${17 + i * 2.350}" y="${32 - h / 2}" width="1.200" height="${h}" rx=".6"/>`).join('');

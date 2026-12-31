@@ -46,6 +46,7 @@ function updateComms(dt) {
   if (!comms.cur) { if (comms.queue.length && !busy) nextLine(); return; }
   if (busy) return;
   const text = comms.cur.text;
+  if (isAnime()) $('cportrait').classList.toggle('talk', (comms.shown < text.length || settings.voice && !!window.speechSynthesis?.speaking) && (comms.flap = (comms.flap || 0) + dt * 8.5) % 2 < 1.1);      // la bouche suit la parole
   if (comms.shown < text.length) {
     comms.shown = Math.min(text.length, comms.shown + dt * 52);
     const n = Math.floor(comms.shown);
@@ -574,7 +575,7 @@ function drawMap() {
   g.textAlign = 'center';
   const boxes = [];
   const label = (d, x, y, r, strong) => {                              // les noms s'écartent plutôt que de se recouvrir
-    g.font = `${strong ? 600 : 500} 13px system-ui, sans-serif`;
+    g.font = `${strong ? 600 : 500} 13px ${canvasFont()}`;
     const tw = g.measureText(d.name).width;
     for (const [lx, ly] of [[x, y + r + 15], [x, y - r - 7], [x + r + 7 + tw / 2, y + 4], [x - r - 7 - tw / 2, y + 4], [x, y + r + 30], [x, y - r - 22]]) {
       const b = [lx - tw / 2 - 3, ly - 12, lx + tw / 2 + 3, ly + 4];
@@ -686,6 +687,8 @@ function renderOptions() {
     `<div class="row"><button data-opt="sfx" class="${Sound.sfxOn ? '' : 'off'}">Son</button><button data-opt="music" class="${Sound.musicOn ? '' : 'off'}">Musique</button><button data-opt="voice" class="${settings.voice ? 'on' : ''}">Voix</button></div>` +
     `<div class="row"><button data-opt="autofire" class="${settings.autofire ? 'on' : ''}">Tir auto</button><button data-opt="invert" class="${settings.invertY ? 'on' : ''}">Inverser Y</button>` +
     `<button data-opt="sens">Sensibilité ${settings.sens < .9 ? 'douce' : settings.sens > 1.1 ? 'vive' : 'normale'}</button><button data-opt="aim">Aide à la visée ${['aucune', 'légère', 'forte'][settings.aim]}</button><button data-opt="autospeed" class="${settings.autoSpeed ? 'on' : ''}">Vitesse assistée</button><button data-opt="camera">Caméra ${settings.camera === 'calm' ? 'calme' : 'vivante'}</button><button data-opt="dmgnum" class="${settings.damageNumbers ? 'on' : ''}">Dégâts chiffrés</button>${document.fullscreenEnabled ? '<button data-opt="full">Plein écran</button>' : ''}${comfortButtons()}</div>`;
+  const look = `Style<div>${[['real', 'Réaliste'], ['anime', 'Anime']].map(([k, n]) => `<button data-opt="look" data-arg="${k}" class="${settings.look === k ? 'on' : ''}" aria-pressed="${settings.look === k}">${n}</button>`).join('')}</div>`;
+  $('titlelook').innerHTML = $('pauselook').innerHTML = look;
   $('titleopts').innerHTML = html;
   $('pauseopts').innerHTML = html;
 }
@@ -695,6 +698,7 @@ function optionClick(e) {
   Sound.init(); Sound.fx.ui();
   const o = b.dataset.opt;
   if (o === 'q') setQuality(b.dataset.arg);
+  else if (o === 'look') setLook(b.dataset.arg);
   else if (o === 'diff') { settings.difficulty = b.dataset.arg; store.set('nd2.difficulty', settings.difficulty); }
   else if (o === 'sfx') Sound.setSfx(!Sound.sfxOn);
   else if (o === 'music') Sound.setMusic(!Sound.musicOn);

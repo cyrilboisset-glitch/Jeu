@@ -37,7 +37,7 @@ function updateLens(dt) {
   const want = mode === 'photo' ? [0, 4, 11][photoBlur] : mode === 'cine' && !lite.level ? 1.6 : 0;
   lens.dof = mode === 'photo' ? want : damp(lens.dof, want, 4, dt); if (lens.dof < .15) lens.dof = 0;
   lens.focus = Math.max(1.5, camera.position.distanceTo(mode === 'photo' ? photo.target : foot.on ? foot.p : player.pos));
-  const moving = settings.quality === 'ultra' && settings.camera !== 'calm' && !lite.level && (mode === 'flight' || mode === 'cine') && lens.fresh > 1;
+  const moving = !isAnime() && settings.quality === 'ultra' && settings.camera !== 'calm' && !lite.level && (mode === 'flight' || mode === 'cine') && lens.fresh > 1;
   lens.blur = moving ? clamp(.42 / Math.max(dt * 60, .5), .1, .6) : 0; lens.fresh = mode === 'flight' || mode === 'cine' ? lens.fresh + 1 : 0;
   p.enabled = lens.dof > 0 || lens.blur > 0;
 }

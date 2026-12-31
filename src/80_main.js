@@ -539,7 +539,7 @@ function render() {
   u.uDamage.value = fx.damage; u.uHeat.value = fx.heat; u.uFade.value = fx.fade;
   u.uPx.value.copy(finalShader.uniforms.uPx.value); u.uAspect.value = camera.aspect; u.uRays.value = Q.rays; u.uTone.value.set(1.05, 1.04, 1.01);
   u.uGrade.value = photo ? photo.filter : 0; u.uCB.value = settings.cb;
-  const at = performance.now(); updateLens(clamp((at - lens.at) / 1000, .001, .1)); lens.at = at;
+  const at = performance.now(); const ldt = clamp((at - lens.at) / 1000, .001, .1); updateLens(ldt); lens.at = at; if (isAnime()) updateToon(u, ldt);
   composer.render(); lensDone();
   takeSnapshot();
 }
@@ -686,7 +686,7 @@ click('helpbtn', () => openHelp('title'));
 click('pausehelp', () => openHelp('pause'));
 click('helpclose', closeHelp);
 click('titleopts', optionClick);
-click('pauseopts', optionClick);
+click('pauseopts', optionClick); click('titlelook', optionClick); click('pauselook', optionClick);
 click('resume', closePause);
 click('quit', () => { document.body.classList.remove('paused'); mode = pauseFrom; if (mode === 'station') saveGame(); showTitle(); });
 click('pausebtn', openPause);
@@ -731,7 +731,7 @@ function boot() {
   requestAnimationFrame(frame);
   setTimeout(warmPrograms, 900);
 }
-if (location.hash.includes('debug')) window.__game = { surfaceSteps, coneMesh, get surfSites() { return surfSites; }, landSpot, landHere, meshAt, wake, airflow, treesAt, leaveAtmosphere, air, AIR, prep, airH, airRTs: () => airRT, get ST0() { return ST; }, belt, BELT, clearLine, blocked, footShoot, footNade, footDash, crawler, guardian, keyHold: (c, on) => on ? input.keys.add(c) : input.keys.delete(c), raidList, makeContract, withBonus, acceptContract, squad, style, overdrive, drift, camFeel, pace, lite, torpedoes, launchTorpedo, falls, chunkPool, shatter, spawnGroup, settings, watchFluidity, net, coop, netCfg, hurtEnemy, openMulti, closeMulti, get tuto() { return tuto; }, get photo() { return photo; }, tilt, startTuto, openPhoto, closePhoto, dodge, steering, dailyMods, exportData, hurtBoss, killEnemy, SITES, GATES, film, FILMS, playFilm, STORY, startAct2, startNewGamePlus, showEnding, foot, hero, rover, WRECKS, DECKS, ZONES, GATES, WHALES, jellies, patrol, spawnPatrol, repAdd, useAbility, breakSystem, wings,
+if (location.hash.includes('debug')) window.__game = { hotToon(f) { toonFrag = f; if (isAnime()) { buildComposer(); resize(); tuneBloom(); applyLite(); } }, setLook, setQuality, toonFx, surfaceSteps, coneMesh, get surfSites() { return surfSites; }, landSpot, landHere, meshAt, wake, airflow, treesAt, leaveAtmosphere, air, AIR, prep, airH, airRTs: () => airRT, get ST0() { return ST; }, belt, BELT, clearLine, blocked, footShoot, footNade, footDash, crawler, guardian, keyHold: (c, on) => on ? input.keys.add(c) : input.keys.delete(c), raidList, makeContract, withBonus, acceptContract, squad, style, overdrive, drift, camFeel, pace, lite, torpedoes, launchTorpedo, falls, chunkPool, shatter, spawnGroup, settings, watchFluidity, net, coop, netCfg, hurtEnemy, openMulti, closeMulti, get tuto() { return tuto; }, get photo() { return photo; }, tilt, startTuto, openPhoto, closePhoto, dodge, steering, dailyMods, exportData, hurtBoss, killEnemy, SITES, GATES, film, FILMS, playFilm, STORY, startAct2, startNewGamePlus, showEnding, foot, hero, rover, WRECKS, DECKS, ZONES, GATES, WHALES, jellies, patrol, spawnPatrol, repAdd, useAbility, breakSystem, wings,
   get G() { return G; }, get mode() { return mode; }, get env() { return env; }, get planet() { return planetHere; },
   player, input, RT, enemies, boss, comms, items, chunks, fx, settings, stations: stationObjs, planets: PLANETS,
   spawnEnemy, spawnBoss, renderer, Sound, get rocks() { return rocks; }, get mines() { return mines; }, get lock() { return lockTarget; }, get ally() { return ally; }, get st() { return ST; },

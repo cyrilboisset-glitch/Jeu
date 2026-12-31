@@ -298,7 +298,7 @@ function damagePlayer(dmg, from) {
   if (from) damageFrom(from);
   dmg *= DIFFICULTY[settings.difficulty] || 1;
   player.shieldDelay = 4.4 - G.up.bouclier * .4;
-  let rest = dmg;
+  let rest = dmg; if (dmg > 13) comic('choc', player.pos);
   if (player.shield > 0) {
     const a = Math.min(player.shield, rest);
     player.shield -= a; rest -= a; shieldPulse = 1;

@@ -9,7 +9,7 @@ function tryDodge(dir) {
     const turn = input.stick ? input.sx : player.yr < -.2 ? 1 : player.yr > .2 ? -1 : 0;
     dir = turn > .1 ? 1 : turn < -.1 ? -1 : (Math.random() < .5 ? -1 : 1);
   }
-  dodge.dir = dir; dodge.t = DODGE_T; dodge.perfect = false;
+  dodge.dir = dir; dodge.t = DODGE_T; dodge.perfect = false; comic('file', player.pos);
   dodge.cd = dodge.max = 2.4 * (1 - .09 * skill('pilotage')) * (1 - modBonus('dodge'));
   player.invuln = Math.max(player.invuln, DODGE_T + .12);
   Sound.fx.dodge(); vibrate(15);
@@ -221,7 +221,7 @@ function buildCockpit() {
   cockpit = { root, frame, canvas: main.canvas, tex: main.tex, screen, side, radarM, t: 0 };
 }
 function drawCockpitScreen() {
-  const c = cockpit.canvas.getContext('2d'), F = (px, w = 500) => `${w} ${px}px "Segoe UI", system-ui, sans-serif`;
+  const c = cockpit.canvas.getContext('2d'), F = (px, w = 500) => `${w} ${px}px ${canvasFont()}`;
   const f = c.createLinearGradient(0, 0, 0, 200); f.addColorStop(0, '#07131b'); f.addColorStop(1, '#03080d');
   c.fillStyle = f; c.fillRect(0, 0, 1100, 200);
   c.textBaseline = 'middle'; c.textAlign = 'left';

@@ -124,6 +124,7 @@ function useAbility(id = G.ability) {
   if (abil.cd[id] > 0) { toast(`${a.long} : encore ${Math.ceil(abil.cd[id])} s`); return false; }
   abil.cd[id] = a.cd * (hasCrew('tech') ? .75 : 1);
   if (id === 'iem') {
+    comic('zap', player.pos);
     abil.wave = .001; emp.position.copy(player.pos); emp.material.uniforms.uC.value.set('#58c8ff');
     fx.flash = .7; fx.flashColor.set(.5, .85, 1); fx.trauma = Math.min(1, fx.trauma + .35); fx.aberr = 1;
     for (let i = enemies.length - 1; i >= 0; i--) {

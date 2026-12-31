@@ -166,6 +166,7 @@ function streak(p, vx, vy, vz, life, w, cr, cg, cb) {
   aP.needsUpdate = aV.needsUpdate = aC.needsUpdate = true; streakEnd = Math.max(streakEnd, streakClock.value + life);
 }
 function explode(pos, scale = 1, main = true) {
+  if (scale > 1.4) comic(scale > 5 ? 'geant' : 'boum', pos);
   const f = flashes.get(pos, 13 * scale, .26);
   f.mesh.material.uniforms.uColor.value.setRGB(1, rand(.5, .72), rand(.2, .4));
   f.mesh.material.uniforms.uSeed.value = rand(0, 50);

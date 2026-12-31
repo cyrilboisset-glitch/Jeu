@@ -20,7 +20,7 @@ function spawnBoss(kind, pos, onDeath) {
   const model = bossModels[kind] || (bossModels[kind] = def.model ? def.model() : kind === 'leviathan' ? leviathanModel() : oracleModel());
   model.group.scale.setScalar(def.K);
   model.core.visible = true;
-  scene.add(model.group);
+  scene.add(model.group); setTimeout(() => comic('gronde'), 2600);
   Object.assign(boss, { active: true, kind, def, model, K: def.K, shielded: true, phase: 'fight', t: 0, angle: 0, onDeath, name: def.name,
                         attackT: 4, coreT: 5, pattern: 0, spiral: 0, spiralT: 0, spiralA: 0, volleys: 0, volleyT: 0, rage: false, shieldHit: 0, dieT: 0, dieAcc: 0, puppet: false });
   boss.pos.copy(pos);

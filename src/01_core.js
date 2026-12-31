@@ -253,10 +253,10 @@ function buildComposer() {
   const current = renderPass ? renderPass.scene : scene;
   if (composer) { composer.passes.forEach(p => p.dispose && p.dispose()); composer.dispose(); }
   const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: Q.msaa });
-  if (Q.ao) target.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
+  if (Q.ao || isAnime()) target.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
   composer = new EffectComposer(renderer, target);
   renderPass = new RenderPass(current, camera);
-  { const draw = renderPass.render.bind(renderPass); renderPass.render = (rd, write, read, ...o) => { airViews(read); draw(rd, write, read, ...o); airDone(); }; }      // voir 49_air.js
+  { const draw = renderPass.render.bind(renderPass); renderPass.render = (rd, write, read, ...o) => { airViews(read); draw(rd, write, read, ...o); airDone(); if (read.depthTexture) { const e = camera.projectionMatrix.elements; aoShared.tDepth.value = read.depthTexture; aoShared.uP.value.set(e[0], e[5], e[10], e[14]); } }; }      // voir 49_air.js
   composer.addPass(renderPass);
   if (Q.ao) { composer.addPass(new AOPass()); composer.addPass(new LensPass()); }
   bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .34, .72, 1.0);
@@ -266,6 +266,7 @@ function buildComposer() {
   const baseSetSize = bloom.setSize.bind(bloom), k = Q.bloom;
   bloom.setSize = (w, h) => baseSetSize(Math.max(64, Math.round(w * k)), Math.max(64, Math.round(h * k)));
   composer.addPass(bloom);
-  finalPass = new ShaderPass(finalShader);
+  finalPass = isAnime() ? toonPass() : new ShaderPass(finalShader);
   composer.addPass(finalPass);
+  if (isAnime()) composer.addPass(toonSmooth());
 }

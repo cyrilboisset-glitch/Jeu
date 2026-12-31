@@ -14,6 +14,7 @@ const ACCENTS = { É: 'E', È: 'E', Ê: 'E', Ë: 'E', À: 'A', Â: 'A', Ç: 'C',
 let neonIds = 0;
 function neonText(text, color = '#27f3ff') {
   text = T(text).toUpperCase();
+  if (isAnime()) return `<span class="inkt" data-t="${text.replace(/"/g, '&quot;')}" style="--tc:${color}">${text}</span>`;
   let x = 0, d = '';
   for (const ch of text) {
     const glyph = GLYPHS[ACCENTS[ch] || ch];
