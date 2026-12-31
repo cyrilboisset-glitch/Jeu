@@ -24,10 +24,10 @@ function comic(kind, pos) {
   const now = performance.now() / 1000, [words, force, rest] = COMIC[kind];
   if (now < (comicState.next[kind] || 0) || now < comicState.until && force <= comicState.force) return;
   let x = innerWidth * .5, y = innerHeight * .34;
-  if (pos) { const s = project(pos); if (!s.on) return; x = s.x; y = s.y - innerHeight * .13; }
+  if (pos) { const s = project(pos); if (!s.on) return; x = s.x; y = s.y - innerHeight * .15; }
   const [big, small] = words[Math.floor(Math.random() * words.length)], el = $('sfx'), wide = innerWidth, k = kind === 'geant' || kind === 'gronde' ? 1.35 : kind === 'boum' || kind === 'zap' ? .8 : .62;
   el.dataset.t = big; el.innerHTML = `${big}<small>${T(small)}</small>`;
-  const w = el.offsetWidth * k, side = x > wide / 2 ? 1 : -1; x = clamp(x + side * wide * .06, w * .58 + 8, wide - w * .58 - 8); y = clamp(y, innerHeight * .24, innerHeight * .66);      // à l'écart du viseur, jamais hors de l'écran
+  const w = el.offsetWidth * k, side = x > wide / 2 ? 1 : -1; x = clamp(x + side * wide * .15, w * .58 + 8, wide - w * .58 - 8); y = clamp(y, innerHeight * .24, innerHeight * .66);      // à l'écart du viseur, jamais hors de l'écran
   const base = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px) translate(-50%, -50%) rotate(${(side * -rand(5, 11)).toFixed(1)}deg)`, at = (s, o, offset) => ({ transform: `${base} scale(${(s * k).toFixed(3)})`, opacity: o, offset });
   el.animate([at(.35, 1, 0), at(1.22, 1, .12), at(1, 1, .22), at(1.04, 1, .72), at(1.16, 0, 1)], { duration: force > 3 ? 1500 : 850 });
   comicState.until = now + (force > 3 ? 1.5 : .85); comicState.force = force; comicState.next[kind] = now + rest;

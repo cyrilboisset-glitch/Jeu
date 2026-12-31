@@ -12,6 +12,7 @@ for (const k of ['lights_physical_pars_fragment', 'lights_lambert_pars_fragment'
 const toonFx = { speed: 0, hit: 0 };                                 // lignes de vitesse, coup reçu
 const toonUniforms = () => ({ ...THREE.UniformsUtils.clone(finalShader.uniforms), tBloom: { value: null }, tDepth: aoShared.tDepth, uP: aoShared.uP, uExpo: { value: 1 }, uSpeed: { value: 0 }, uSeed: { value: 0 },
   uFocus: { value: new THREE.Vector2(.5, .5) }, uLeaf: { value: .3 }, uFar: { value: 900 }, uLine: { value: 2 }, uDof: { value: new THREE.Vector3() }, uAir: { value: 0 }, uThrift: { value: 0 } });
+let toonSpare = null, toonInk = null;
 let toonFrag = /* glsl */`
   precision highp float; varying vec2 vUv;
   uniform sampler2D tDiffuse, tBloom, tAO; uniform highp sampler2D tDepth; uniform vec4 uP; uniform vec2 uPx, uSunPos, uFocus; uniform vec3 uFlashColor, uSunCol, uDof;
@@ -21,7 +22,8 @@ let toonFrag = /* glsl */`
   float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
   float nr(float a, float n, float y){ vec2 p = vec2((a*.15915494 + .5)*n, y), i = floor(p), f = fract(p); f = f*f*(3.-2.*f); float x1 = mod(i.x + 1., n); return mix(mix(h2(i), h2(vec2(x1, i.y)), f.x), mix(h2(i+vec2(0,1)), h2(vec2(x1, i.y + 1.)), f.x), f.y); }
   float lu(vec3 c){ return dot(c, vec3(.299, .587, .114)); }
-  vec3 tap(vec2 p){ vec3 c = max(texture2D(tDiffuse, p).rgb, 0.); return c/(1. + max(c.r, max(c.g, c.b))); }                  // domaine compressé
+  float wv(vec2 p){ return .5 + .5*sin(p.x + 1.9*sin(p.y*.83 + .7) + p.y*.31); }                                            // ondulation lente, bien moins chère qu'un bruit
+  vec3 tap(vec2 p){ vec3 c = max(textureLod(tDiffuse, p, 0.).rgb, 0.); return c/(1. + max(c.r, max(c.g, c.b))); }                  // domaine compressé
   vec3 back(vec3 c){ return c/max(1. - max(c.r, max(c.g, c.b)), .004); }
   float iz(vec2 u){ return (textureLod(tDepth, u, 0.).r*2. - 1. + uP.z)/uP.w; }                                             // 1/distance : linéaire en profondeur
   vec3 aces(vec3 c){ c *= uExpo/.6; const mat3 A = mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777), B = mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);
@@ -36,18 +38,19 @@ let toonFrag = /* glsl */`
     if (uHeat > .01) uv += (vec2(n2(vUv*18. + uTime*9.), n2(vUv*18. - uTime*7.)) - .5)*.010*uHeat;
     float c = iz(uv), zc = 1./c; bool sky = textureLod(tDepth, uv, 0.).r >= 1.;
     /* encre : la dérivée seconde de 1/z est nulle sur tout plan, elle ne réagit donc qu'aux arêtes et aux silhouettes */
-    float pa = 2.*uPx.y/uP.y, R = max(.75, uLine*sc*(.60 + .5*n2(gl_FragCoord.xy*.02/sc + 40.))), e = 0., sil = 0.;
+    float pa = 2.*uPx.y/uP.y, R = max(.75, uLine*sc*(.60 + .5*wv(gl_FragCoord.xy*.045/sc))), e = 0., sil = 0.;
+    vec2 rp = R*uPx; float ip = 1./(R*pa);                              // boucles déroulées à la main : bien plus rapide sur les puces modestes
+    #define INK(D) { vec2 o = D*rp; float A = iz(uv + o), B = iz(uv - o), m = max(c, max(A, B)); e = max(e, abs(A + B - 2.*c)/m*ip); sil = max(sil, (m - min(c, min(A, B)))/m); }
     #if LVL > 0
-    for (int k=0;k<4;k++) { float a = float(k)*.7854;
+    INK(vec2(1., 0.)) INK(vec2(0., 1.)) if (!sky) { INK(vec2(.7071, .7071)) INK(vec2(-.7071, .7071)) }
     #else
-    for (int k=0;k<2;k++) { float a = float(k)*1.5708 + .3;
+    INK(vec2(.9553, .2955)) INK(vec2(-.2955, .9553))
     #endif
-      vec2 o = vec2(cos(a), sin(a))*R*uPx; float A = iz(uv + o), B = iz(uv - o), m = max(c, max(A, B)); e = max(e, abs(A + B - 2.*c)/m/(R*pa)); sil = max(sil, (m - min(c, min(A, B)))/m); }
     float detail = smoothstep(1.3, 2.4, e)*(1. - smoothstep(uFar*.35, uFar, zc)), outl = smoothstep(.10, .22, sil)*smoothstep(.8, 1.5, e);
     if (outl + detail > .01) {                                          // les poussières lointaines ne sont pas cernées, les feuillages à peine
     #if LVL > 0
-      float q[8]; float mz = c, ms = 0., tr = 0.; for (int k=0;k<8;k++) { float a = float(k)*.7854 + .3; q[k] = iz(uv + vec2(cos(a), sin(a))*6.*sc*uPx); mz = max(mz, q[k]); }
-      float pv = step(mz*.93, q[7]); for (int k=0;k<8;k++) { float b = step(mz*.93, q[k]); ms += step(mz*.6, q[k]); tr += abs(b - pv); pv = b; }
+      vec2 k0 = 6.*sc*uPx, a0 = vec2(.9553, .2955)*k0, a1 = vec2(.4666, .8845)*k0, a2 = vec2(-.2955, .9553)*k0, a3 = vec2(-.8845, .4666)*k0; vec4 q1 = vec4(iz(uv + a0), iz(uv + a1), iz(uv + a2), iz(uv + a3)), q2 = vec4(iz(uv - a0), iz(uv - a1), iz(uv - a2), iz(uv - a3)), mq = max(q1, q2); float mz = max(c, max(max(mq.x, mq.y), max(mq.z, mq.w)));
+      vec4 b1 = step(vec4(mz*.93), q1), b2 = step(vec4(mz*.93), q2), o4 = vec4(1.); float ms = dot(step(vec4(mz*.6), q1) + step(vec4(mz*.6), q2), o4), tr = dot(abs(b1 - vec4(b2.w, b1.xyz)) + abs(b2 - vec4(b1.w, b2.xyz)), o4);
       float keep = (1. - smoothstep(60., 220., 1./mz)*(1. - smoothstep(2.5, 4.5, ms + step(mz*.6, c))))*(1. - smoothstep(2.5, 4.5, tr)*uLeaf);
     #else
       vec4 q = vec4(iz(uv + vec2(4.8, 1.5)*uPx), iz(uv + vec2(-1.5, 4.8)*uPx), iz(uv + vec2(-4.8, -1.5)*uPx), iz(uv + vec2(1.5, -4.8)*uPx)); float mz = max(max(c, max(q.x, q.y)), max(q.z, q.w)), ms = dot(step(vec4(mz*.6), q), vec4(1.)) + step(mz*.6, c);
@@ -56,18 +59,24 @@ let toonFrag = /* glsl */`
       detail *= keep; outl *= keep; }
     float line = max(detail*.95, outl);
     /* aplats : chaque point prend la couleur du secteur voisin le plus calme */
-    vec3 m0 = tap(uv), best = m0; float gr = 0., pr = 4.2*sc, br = n2(gl_FragCoord.xy*.011/sc)*3.;            // br : le sens du pinceau change lentement d'un endroit à l'autre
-    #if LVL > 1
-    if (uThrift == 0) { vec3 r1[8], r3[8]; for (int k=0;k<8;k++) { float a = float(k)*.7854 + br; vec2 o = vec2(cos(a), sin(a))*pr*uPx; r1[k] = tap(uv + o*.42); r3[k] = tap(uv + o); }
-      float bv = 1e9; for (int k=0;k<8;k++) { int j = k == 7 ? 0 : k + 1; vec3 s = m0 + r1[k] + r1[j] + r3[k] + r3[j], s2 = m0*m0 + r1[k]*r1[k] + r1[j]*r1[j] + r3[k]*r3[k] + r3[j]*r3[j]; s *= .2; s2 = abs(s2*.2 - s*s); float v = s2.r + s2.g + s2.b; if (v < bv) { bv = v; best = s; } }
-      gr = length(vec2(lu(r1[0]) - lu(r1[4]), lu(r1[2]) - lu(r1[6]))); } else
-    #elif LVL > 0
-    if (uThrift == 0) { vec3 r1[4], r3[8]; for (int k=0;k<4;k++) { float a = float(k)*1.5708 + .7854 + br; r1[k] = tap(uv + vec2(cos(a), sin(a))*pr*.45*uPx); } for (int k=0;k<8;k++) { float a = float(k)*.7854 + br; r3[k] = tap(uv + vec2(cos(a), sin(a))*pr*uPx); }
-      float bv = 1e9; for (int k=0;k<4;k++) { int j = k*2, l = j + 1, m = k == 3 ? 0 : j + 2; vec3 s = m0 + r1[k] + r3[j] + r3[l] + r3[m], s2 = m0*m0 + r1[k]*r1[k] + r3[j]*r3[j] + r3[l]*r3[l] + r3[m]*r3[m]; s *= .2; s2 = abs(s2*.2 - s*s); float v = s2.r + s2.g + s2.b; if (v < bv) { bv = v; best = s; } }
-      gr = length(vec2(lu(r1[0]) - lu(r1[2]), lu(r1[1]) - lu(r1[3]))); } else
+    vec3 m0 = tap(uv), best = m0; float gr = 0., pr = 4.2*sc, br = wv(gl_FragCoord.xy*.021/sc + 9.)*2.4;            // br : le sens du pinceau change lentement d'un endroit à l'autre
+    #if LVL > 0
+    if (uThrift == 0) { vec2 e0 = vec2(cos(br), sin(br)), e1 = vec2(-e0.y, e0.x), d1 = (e0 + e1)*.7071, d2 = (e1 - e0)*.7071, P = pr*uPx, p = P*.45; e0 *= uPx*pr; e1 *= uPx*pr; float bv = 1e9; vec3 m2 = m0*m0;
+      #define SEC(A, B, C, D) { vec3 s = (m0 + A + B + C + D)*.2, w = (m2 + A*A + B*B + C*C + D*D)*.2 - s*s; float v = w.r + w.g + w.b; if (v < bv) { bv = v; best = s; } }
+      vec3 i1 = tap(uv + d1*p), i3 = tap(uv + d2*p), i5 = tap(uv - d1*p), i7 = tap(uv - d2*p), dv = max(max(abs(i1 - m0), abs(i3 - m0)), max(abs(i5 - m0), abs(i7 - m0))); gr = length(vec2(lu(i1) - lu(i5), lu(i3) - lu(i7)));
+      if (max(dv.r, max(dv.g, dv.b)) < .012) best = (m0 + i1 + i3 + i5 + i7)*.2; else {                                       // aplat déjà uni : rien à chercher
+        d1 *= P; d2 *= P; vec3 t0 = tap(uv + e0), t1 = tap(uv + d1), t2 = tap(uv + e1), t3 = tap(uv + d2), t4 = tap(uv - e0), t5 = tap(uv - d1), t6 = tap(uv - e1), t7 = tap(uv - d2);
+        #if LVL > 1
+        vec3 i0 = tap(uv + e0*.42), i2 = tap(uv + e1*.42), i4 = tap(uv - e0*.42), i6 = tap(uv - e1*.42);
+        SEC(i0, i1, t0, t1) SEC(i1, i2, t1, t2) SEC(i2, i3, t2, t3) SEC(i3, i4, t3, t4) SEC(i4, i5, t4, t5) SEC(i5, i6, t5, t6) SEC(i6, i7, t6, t7) SEC(i7, i0, t7, t0)
+        #else
+        SEC(i1, t0, t1, t2) SEC(i3, t2, t3, t4) SEC(i5, t4, t5, t6) SEC(i7, t6, t7, t0)
+        #endif
+      } } else
     #endif
     { vec3 a = tap(uv + vec2(1.3, .5)*uPx), b = tap(uv - vec2(1.3, .5)*uPx), g = tap(uv + vec2(-.5, 1.3)*uPx), h = tap(uv - vec2(-.5, 1.3)*uPx); float l = lu(m0), la = lu(a), lb = lu(b), lg = lu(g), lh = lu(h);     // version légère : on garde, de chaque paire, le côté le plus proche
       best = (m0*2. + (abs(la - l) < abs(lb - l) ? a : b) + (abs(lg - l) < abs(lh - l) ? g : h))*.25; gr = length(vec2(la - lb, lg - lh)); }
+    float near = smoothstep(1.3, 2.2, zc); best = mix(m0, best, near);                                                   // écrans du cockpit : le texte reste lisible
     vec3 raw = back(m0), soft = aces(raw), flat3 = aces(back(best)), glow = max(texture2D(tBloom, uv).rgb, 0.); float mx = max(raw.r, max(raw.g, raw.b));
     float ao = 1.; if (uAO > 0. && !sky) { ao = texture2D(tAO, uv).r; ao = mix(ao, 1., smoothstep(.9, 2.6, lu(raw))); }
     float tl = smoothstep(.13, .30, gr)*(sky ? 0. : 1. - smoothstep(uFar*.12, uFar*.5, zc));                               // traits de matière
@@ -75,7 +84,7 @@ let toonFrag = /* glsl */`
     vec3 cc = b*(sq + .02)/(l + .02); float g = lu(cc), veg = uAir*smoothstep(.0, .06, b.g - max(b.r, b.b)*1.02);      // la verdure est peinte, pas dessinée au trait cc = max(mix(vec3(g), cc, 1.34 + .14*uAir), 0.);
     cc = mix(cc + vec3(.42, .46, .86)*.10*(sky ? .14 : 1. - .7*smoothstep(300., 1500., zc)), cc, smoothstep(0., .34, g)); cc = pow(cc*vec3(1.03, 1.02, 1.) + .01, vec3(.88 - .17*uAir - .10*veg));
     if (uAir > 0.) { float y = lu(cc); cc = mix(cc, vec3(.50, 1.05, .34)*(y*1.12 + .03), .42*veg); cc = clamp(mix(vec3(y), cc, 1. + .38*uAir), 0., 1.); cc = mix(cc, cc*cc*(3. - 2.*cc), .40*uAir); }      // plein air : couleurs franches
-    vec3 lc = mix(cc*.22, vec3(.05, .05, .13), .6); float ln = max(line*(1. - .78*veg), tl*.55*(1. - .85*uAir))*(1. - smoothstep(1.6, 4., mx)*.8); lc = mix(lc, cc*.46, veg); if (g < .07 && outl > .2) lc = vec3(.31, .40, .66);
+    vec3 lc = mix(cc*.22, vec3(.05, .05, .13), .6); float ln = max(line*(1. - .78*veg), tl*.55*near*(1. - .85*uAir))*(1. - smoothstep(1.6, 4., mx)*.8); lc = mix(lc, cc*.46, veg); if (g < .07 && outl > .2) lc = vec3(.31, .40, .66);
     if (uDof.x > 0.) ln *= 1. - smoothstep(1., 5., min(abs(1. - uDof.y*c)*uDof.x, uDof.z));
     cc = clamp(mix(cc, lc, ln*.92), 0., 1.);
     vec3 gl = aces(glow*1.7); cc = 1. - (1. - cc)*(1. - gl*.8);
@@ -112,10 +121,17 @@ function toonPass() {
   const m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, defines: { LVL: settings.quality === 'ultra' ? 2 : settings.quality === 'medium' ? 1 : 0 }, uniforms: toonUniforms(), vertexShader: AO_VERT, fragmentShader: toonFrag });
   bloom.blendMaterial.colorWrite = false;                             // le halo est ajouté après l'encrage, pas avant
   const p = new ShaderPass(m), draw = p.render.bind(p);
-  p.render = (...a) => { m.uniforms.tBloom.value = bloom.renderTargetsHorizontal[0].texture; draw(...a); };
+  toonSpare?.dispose(); toonSpare = toonInk = null;
+  p.render = (r, write, read, ...a) => {
+    m.uniforms.tBloom.value = bloom.renderTargetsHorizontal[0].texture; toonInk = null;
+    if (!p.renderToScreen && write.depthTexture && write.depthTexture === aoShared.tDepth.value) {      // flou de profondeur actif : la cible porte la profondeur qu'on lit, on dessine à côté
+      toonSpare ||= new THREE.WebGLRenderTarget(write.width, write.height, { type: write.texture.type, depthBuffer: false }); toonSpare.setSize(write.width, write.height); toonInk = write = toonSpare;
+    }
+    draw(r, write, read, ...a);
+  };
   return p;
 }
-function toonSmooth() { return new ShaderPass(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { tDiffuse: { value: null }, uPx: finalShader.uniforms.uPx }, vertexShader: toonAA.vertexShader, fragmentShader: toonAA.fragmentShader })); }
+function toonSmooth() { const p = new ShaderPass(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { tDiffuse: { value: null }, uPx: finalShader.uniforms.uPx }, vertexShader: toonAA.vertexShader, fragmentShader: toonAA.fragmentShader })), draw = p.render.bind(p); p.render = (r, write, read, ...a) => draw(r, write, toonInk || read, ...a); return p; }
 /* à chaque image, juste avant le rendu */
 const toonV = new V3();
 function updateToon(u, dt) {
@@ -125,7 +141,7 @@ function updateToon(u, dt) {
   u.uFocus.value.set(.5, .5);
   if (fly && player.speed > 20) { toonV.copy(player.vel).normalize().multiplyScalar(5e3).add(camera.position).project(camera); if (toonV.z < 1) u.uFocus.value.set(clamp(toonV.x * .5 + .5, .3, .7), clamp(toonV.y * .5 + .5, .3, .7)); }
   const ground = env === 'surface' || mode === 'foot';
-  u.uExpo.value = renderer.toneMappingExposure; u.uLeaf.value = ground ? .88 : .3; u.uAir.value = damp(u.uAir.value, env === 'surface' && !weather.b?.night ? 1 : mode === 'foot' ? .5 : 0, 3, dt); u.uFar.value = ground ? 700 : 900; u.uThrift.value = lite.level > 1 ? 1 : 0;
+  u.uExpo.value = renderer.toneMappingExposure; u.uLeaf.value = ground ? .88 : .3; u.uAir.value = damp(u.uAir.value, env === 'surface' && !weather.b?.night ? (air.on ? 1 - airDense() : 1) : mode === 'foot' ? .12 : 0, 3, dt); u.uFar.value = ground ? 700 : 900; u.uThrift.value = lite.level > 1 ? 1 : 0;
   const h = innerHeight * renderer.getPixelRatio(); u.uDof.value.set(lens.dof * h / 800, lens.focus, Math.min(lens.dof, 13) * h / 800);
 }
 function setLook(name) {
