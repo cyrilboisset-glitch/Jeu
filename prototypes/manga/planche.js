@@ -1,0 +1,49 @@
+// compose une planche manga par style : node planche.js 1,2…
+const { chromium } = require('playwright'), fs = require('fs'), path = require('path'), { render } = require('./style'), L = require('./looks');
+const W = 1600, H = 2320, NAMES = { 1: ['Encre', 'noir et blanc, trames et aplats'], 2: ['Encre et néon', 'noir et blanc, trois couleurs vives'], 3: ['Anime', 'couleurs franches, ombres nettes'], 4: ['Rétro 80', 'dessin animé d’époque, grain et violets'], 5: ['Plume', 'hachures à la main sur papier'], 6: ['Pop', 'gros points d’imprimerie, couleurs vives'] };
+/* cases : image, rectangle de la prise, polygone */
+const P = [
+  { id: 'heros2', box: [0, 0, 1600, 760], poly: [[0, 0], [1600, 0], [1600, 690], [0, 760]], speed: .55, focus: [.42, .52], zoom: 1.0, c: [.5, .5] },
+  { id: 'leviathan', box: [40, 720, 1010, 480], poly: [[40, 780], [1050, 735.8], [960, 1200], [40, 1200]], zoom: 1.25, c: [.5, .5] },
+  { id: 'v-halden', box: [980, 712, 580, 488], poly: [[1071, 734.9], [1560, 713.5], [1560, 1200], [981, 1200]], zoom: 1.0, c: [.5, .5], face: 1 },
+  { id: 'boum', box: [40, 1222, 1000, 530], poly: [[40, 1222], [940, 1222], [1040, 1752], [40, 1752]], speed: .5, focus: [.55, .45], zoom: 1.3, c: [.56, .5], gain: { 3: .62, 4: .62 } },
+  { id: 'v-sacha', box: [962, 1222, 598, 530], poly: [[962, 1222], [1560, 1222], [1560, 1752], [1062, 1752]], zoom: 1.0, c: [.5, .5], face: 1 },
+  { id: 'ennemi', box: [40, 1774, 700, 480], poly: [[40, 1774], [736, 1774], [640, 2254], [40, 2254]], zoom: 1.12, c: [.52, .52] },
+  { id: 'verdance-pied', box: [660, 1774, 900, 480], poly: [[757, 1774], [1560, 1774], [1560, 2254], [661, 2254]], zoom: 1.0, c: [.5, .52], leaf: .8 }
+];
+const crop = (id, w, h, z, c) => { const m = JSON.parse(fs.readFileSync(`${__dirname}/raw/${id}.json`)), a = w / h, ar = m.w / m.h; let cw = a > ar ? 1 : a / ar, ch = a > ar ? ar / a : 1; cw /= z; ch /= z; const x = Math.min(1 - cw, Math.max(0, c[0] - cw / 2)), y = Math.min(1 - ch, Math.max(0, c[1] - ch / 2)); return [x, y, cw, ch]; };
+const T = { // couleurs de lettrage : page, gouttière, trait, bulle, texte, onomatopée (remplissage, contour, ombre)
+  1: { page: '#fbfaf6', ink: '#111', bub: '#fff', txt: '#111', s: ['#fff', '#111', '#111'], t: ['#fff', '#111'], cap: ['#111', '#fff'], f: 'ComicN', up: 1 },
+  2: { page: '#07070c', ink: '#fff', bub: '#fff', txt: '#0a0a10', bl: '#0a0a10', s: ['#ff2a94', '#07070c', '#00dcff'], ts: '#ff2a94', t: ['#00dcff', '#07070c'], cap: ['#ff2a94', '#fff'], f: 'ComicN', up: 1 },
+  3: { page: '#fffdf8', ink: '#1b2350', bub: '#fff', txt: '#1b2350', s: ['#ffe14a', '#1b2350', '#ff5a4a'], t: ['#fff', '#1b2350'], cap: ['#1b2350', '#fff'], f: 'RnR' },
+  4: { page: '#160726', ink: '#ff5ca8', bub: '#ffe9c4', txt: '#2a0d44', bl: '#2a0d44', s: ['#ffb04a', '#2a0d44', '#ff3c8c'], t: ['#ffd98a', '#2a0d44'], cap: ['#2a0d44', '#ffe14a'], f: 'Bebas', up: 1, k: 1.28 },
+  5: { page: '#efe5cf', ink: '#1f1614', bub: '#f8f1e0', txt: '#1f1614', s: ['#f8f1e0', '#1f1614', '#8a2f1c'], t: ['#f8f1e0', '#1f1614'], cap: ['#f8f1e0', '#1f1614'], f: 'Kalam', k: 1.02 },
+  6: { page: '#fdf3df', ink: '#14101f', bub: '#fff', txt: '#14101f', s: ['#ffe23a', '#14101f', '#e8203c'], t: ['#ffe23a', '#14101f'], cap: ['#e8203c', '#fff'], f: 'Bang', k: 1.22 } };
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+function bubble(t, x, y, w, h, tail, lines, size, spiky) {   // bulle : ellipse souple ou bulle criée
+  const c = t, k = c.k || 1, bl = c.bl || c.ink; let d = '';
+  if (spiky) { const n = 26, p = []; for (let i = 0; i < n * 2; i++) { const a = i / (n * 2) * Math.PI * 2, r = i % 2 ? 1.0 : 1.17 + .10 * Math.sin(i * 7.3); p.push([x + Math.cos(a) * w / 2 * r, y + Math.sin(a) * h / 2 * r]); } d = 'M' + p.map(q => q.map(v => v.toFixed(1)).join(' ')).join('L') + 'Z'; }
+  else { const n = 48, p = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, e = 2.5, cx = Math.cos(a), sy = Math.sin(a); p.push([x + Math.sign(cx) * Math.abs(cx) ** (2 / e) * w / 2, y + Math.sign(sy) * Math.abs(sy) ** (2 / e) * h / 2]); } d = 'M' + p.map(q => q.map(v => v.toFixed(1)).join(' ')).join('L') + 'Z'; }
+  const [tx, ty, bx, by, bw] = tail, dx = tx - bx, dy = ty - by, l = Math.hypot(dx, dy), nx = -dy / l * bw, ny = dx / l * bw, td = `M${bx + nx} ${by + ny}Q${bx + dx * .5 + nx * .2} ${by + dy * .5 + ny * .2} ${tx} ${ty}Q${bx + dx * .5 - nx * .5} ${by + dy * .5 - ny * .5} ${bx - nx} ${by - ny}Z`;
+  const s = size * k, lh = s * 1.16, y0 = y - (lines.length - 1) * lh / 2 + s * .34;
+  return `<g stroke="${bl}" stroke-width="9" stroke-linejoin="round" fill="${bl}"><path d="${d}"/><path d="${td}"/></g><g fill="${c.bub}"><path d="${d}"/><path d="${td}"/></g><g font-family="${c.f}" font-weight="${c.f === 'ComicN' || c.f === 'Kalam' ? 700 : 400}" font-size="${s}" fill="${c.txt}" text-anchor="middle" ${c.f === 'Bebas' || c.f === 'Bang' ? 'letter-spacing=".04em"' : ''}>${lines.map((q, i) => `<text x="${x}" y="${(y0 + i * lh).toFixed(1)}">${esc(c.up ? q.toUpperCase() : q)}</text>`).join('')}</g>`; }
+const sfx = (t, str, x, y, size, rot, f = 'Dela', sp = 0, kx = 1) => { const a = `x="0" y="0" font-family="${f}" font-size="${size}" text-anchor="middle" letter-spacing="${sp}"`; return `<g transform="translate(${x} ${y}) rotate(${rot}) skewX(-10) scale(${kx} 1)"><text ${a} transform="translate(${size * .07} ${size * .08})" fill="${t.s[2]}" stroke="${t.s[2]}" stroke-width="${size * .16}" stroke-linejoin="round">${str}</text><text ${a} fill="${t.s[1]}" stroke="${t.s[1]}" stroke-width="${size * .17}" stroke-linejoin="round">${str}</text><text ${a} fill="${t.s[0]}" stroke="${t.s[0]}" stroke-width="${size * .015}">${str}</text></g>`; };
+const cap = (t, str, x, y, size = 26) => { const k = t.k || 1, s = size * k, w = str.length * s * (t.f === 'Bebas' ? .46 : t.f === 'Bang' ? .47 : t.f === 'RnR' ? .60 : t.up ? .66 : .53) + 44; return `<g><rect x="${x}" y="${y}" width="${w}" height="${s * 1.75}" fill="${t.cap[0]}" stroke="${t.cap[1]}" stroke-width="3"/><text x="${x + w / 2}" y="${y + s * 1.2}" text-anchor="middle" font-family="${t.f}" font-weight="${t.f === 'ComicN' || t.f === 'Kalam' ? 700 : 400}" font-size="${s}" fill="${t.cap[1]}" ${t.f === 'Bebas' || t.f === 'Bang' ? 'letter-spacing=".05em"' : ''}>${esc(t.up ? str.toUpperCase() : str)}</text></g>`; };
+exports.go = async list => {
+  const jobs = [], M = id => fs.existsSync(`${__dirname}/raw/${id}.0`);
+  for (const p of P) if (M(p.id)) for (const s of list) { const [x, y, w, h] = p.box; jobs.push({ raw: p.id, style: s, out: `${__dirname}/cases/${p.id}-${s}.png`, w, h, crop: crop(p.id, w, h, p.zoom, p.c), speed: p.speed || 0, focus: p.focus && [p.focus[0], 1 - p.focus[1]], dot: p.face ? 9 : 8.5, line: p.face ? 1.6 : 2.3, tex: 5, leaf: p.leaf || .3, gain: p.gain && p.gain[s] || undefined, geo: p.face && [1, 2, 5].includes(s) ? 1 : undefined, seed: 3 }); }
+  await render(jobs); const b = await chromium.launch(), page = await b.newPage({ viewport: { width: W, height: H } }); fs.mkdirSync(`${__dirname}/planches`, { recursive: true });
+  for (const s of list) { const t = T[s], pic = id => 'data:image/png;base64,' + fs.readFileSync(`${__dirname}/cases/${id}-${s}.png`).toString('base64'), jp = s === 5 ? 'Reggae' : 'Dela';
+    const poly = p => p.poly.map(q => q.join(',')).join(' ');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${P.map((p, i) => `<clipPath id="c${i}"><polygon points="${poly(p)}"/></clipPath>`).join('')}</defs><rect width="${W}" height="${H}" fill="${t.page}"/>` +
+      P.map((p, i) => M(p.id) ? `<g clip-path="url(#c${i})"><image href="${pic(p.id)}" x="${p.box[0]}" y="${p.box[1]}" width="${p.box[2]}" height="${p.box[3]}"/></g><polygon points="${poly(p)}" fill="none" stroke="${t.ink}" stroke-width="${i ? 7 : 9}" stroke-linejoin="miter"/>` : '').join('') +
+      `<g transform="translate(66 142) skewX(-9)"><g font-family="Dela" font-size="104" letter-spacing="-2"><text x="8" y="9" fill="${t.ts || t.s[2]}" stroke="${t.ts || t.s[2]}" stroke-width="20" stroke-linejoin="round">NÉON DÉRIVE</text><text fill="${t.t[1]}" stroke="${t.t[1]}" stroke-width="20" stroke-linejoin="round">NÉON DÉRIVE</text><text fill="${t.t[0]}">NÉON DÉRIVE</text></g></g>` + cap(t, 'Chapitre 10 · Le Léviathan', 58, 178, 27) +
+      sfx(t, 'ゴオオオ', 1330, 470, 118, 14, jp, -6) + sfx(t, 'VRAOOOM', 1360, 590, 58, 9, 'Bang', 3) +
+      sfx(t, 'ゴゴゴ', 200, 1010, 92, -12, jp, 4) + bubble(t, 1414, 838, 262, 172, [1292, 1052, 1376, 900, 20], ['Vous ?', 'Avec ce courrier', 'rafistolé ?'], 25) + bubble(t, 1436, 1130, 214, 84, [1300, 1078, 1360, 1118, 17], ['Venez donc.'], 26) +
+      sfx(t, 'ドカァン!!', 380, 1372, 128, -9, jp, -6) + sfx(t, 'KRA-BOUM !!', 330, 1700, 74, -5, 'Bang', 4) + bubble(t, 1436, 1322, 220, 142, [1318, 1590, 1400, 1372, 19], ['Je suis', 'avec toi !'], 29) + bubble(t, 1440, 1650, 184, 128, [1330, 1622, 1380, 1640, 16], ['Vise', 'les nœuds !'], 27, 1) +
+      cap(t, 'À suivre… les Corbeaux', 62, 1796, 25) + cap(t, 'et Verdance, à pied', 1190, 1796, 25) +
+      `<text x="800" y="2299" text-anchor="middle" font-family="${t.f}" font-weight="${t.f === 'ComicN' || t.f === 'Kalam' ? 700 : 400}" font-size="${24 * (t.k || 1)}" fill="${s === 2 || s === 4 ? (s === 2 ? '#fff' : '#ffe9c4') : t.txt}">Planche ${s} · ${esc(NAMES[s][0])} — ${esc(NAMES[s][1])}</text></svg>`;
+    await page.setContent(`<style>${L.fonts()}${L.kana()}body{margin:0}svg{display:block}</style>${svg}`); await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(300); await page.screenshot({ path: `${__dirname}/planches/planche-${s}.png` }); console.log('planche', s); }
+  await b.close(); };
+exports.NAMES = NAMES; exports.T = T; exports.crop = crop;
+if (require.main === module) exports.go(process.argv[2].split(',').map(Number)).catch(e => { console.error(e); process.exit(1); });
